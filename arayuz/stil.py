@@ -162,6 +162,15 @@ QComboBox#hucreSecim {{
     font-family: {yazi}; font-size: 9.5pt; color: {murekkep};
 }}
 QComboBox#hucreSecim:hover {{ background: #EEF3F1; }}
+QDateEdit#hucreTarih {{
+    border: none; border-radius: 0; background: transparent; padding: 0 4px;
+    font-family: {sayi}; font-size: 10pt; color: {murekkep};
+}}
+QDateEdit#hucreTarih:hover {{ background: #EEF3F1; }}
+QDateEdit#hucreTarih:disabled {{ color: {ikincil}; }}
+QDateEdit:disabled {{ color: {ikincil}; background: #F4F7F5; }}
+QCheckBox {{ spacing: 7px; color: {ikincil}; font-size: 9pt; }}
+QCheckBox::indicator {{ width: 15px; height: 15px; }}
 
 /* ---------- personel ---------- */
 #kisaltmaRozet {{

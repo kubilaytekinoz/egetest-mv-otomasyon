@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor, QBrush, QFont
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, QPushButton,
                                QTableWidgetItem, QHeaderView, QFrame, QAbstractItemView, QComboBox,
                                QSizePolicy, QScrollArea, QLineEdit, QDateEdit, QStylePainter,
-                               QStyleOptionComboBox, QStyle)
+                               QStyleOptionComboBox, QStyle, QCheckBox)
 from openpyxl.utils import range_boundaries, get_column_letter
 
 from cekirdek.personel import personel_listesi
@@ -70,6 +70,19 @@ def excel_tarihine(d):
     return float((d - dt.date(1899, 12, 30)).days)
 
 
+class KaydirIc(QWidget):
+    """Kaydırılabilir alanın içi. Satır kayan yazıların (açıklamalar) gerçek yüksekliğini hesaba katar;
+    yoksa Qt içeriği birkaç piksel küçük kurar ve yazılar tabloların üstüne biner."""
+
+    def resizeEvent(self, e):
+        lay = self.layout()
+        if lay is not None and lay.hasHeightForWidth():
+            gereken = lay.totalHeightForWidth(self.width())
+            if self.minimumHeight() != gereken:
+                self.setMinimumHeight(gereken)
+        super().resizeEvent(e)
+
+
 class KisaltmaKutusu(QComboBox):
     """Tablodaki personel seçimi: kapalıyken sadece kısaltma (MAK), açılınca tam ad listesi."""
 
@@ -102,6 +115,16 @@ class GirisTablosu(QTableWidget):
         super().keyPressEvent(e)
 
 
+# Sütun türüne göre sabit genişlik (piksel). Sayılar 2-6 karakter olduğu için dar tutuluyor;
+# tablo ekrana yayılmıyor. Bir sütun için farklı genişlik istenirse JSON'da "genislik" verilir.
+GENISLIK = {"No": 48, "giris": 110, "secim": 110, "hesap": 120, "tarih": 124, "secim_tarih": 110,
+            "personel": 112, "secim_personel": 112, "kaynak": 110, "salt": 110}
+
+
+def sutun_genisligi(s):
+    return s.get("genislik") or GENISLIK.get("No" if s["baslik"] == "No" else s.get("tur"), 110)
+
+
 def tablo_hazirla(tablo, sutunlar, satir_sayisi):
     """Tablonun başlıklarını, satır yüksekliğini ve sütun genişliklerini ayarlar."""
     tablo.setColumnCount(len(sutunlar))
@@ -113,19 +136,38 @@ def tablo_hazirla(tablo, sutunlar, satir_sayisi):
     tablo.setSelectionMode(QAbstractItemView.SingleSelection)
     hh = tablo.horizontalHeader()
     hh.setHighlightSections(False)
+    hh.setStretchLastSection(False)
+    toplam = 0
     for i, s in enumerate(sutunlar):
-        if s["baslik"] == "No":
-            hh.setSectionResizeMode(i, QHeaderView.Fixed)
-            tablo.setColumnWidth(i, 48)
-        elif s.get("tur") in ("personel", "secim_personel", "kaynak"):
-            hh.setSectionResizeMode(i, QHeaderView.Fixed)
-            tablo.setColumnWidth(i, 120)
-        else:
-            hh.setSectionResizeMode(i, QHeaderView.Stretch)
+        hh.setSectionResizeMode(i, QHeaderView.Fixed)
+        tablo.setColumnWidth(i, sutun_genisligi(s))
+        toplam += sutun_genisligi(s)
     hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-    tablo.setFixedHeight(SATIR_YUKSEKLIGI * satir_sayisi + 38)
+    hh.setFixedHeight(36)
+    tablo.setFixedHeight(SATIR_YUKSEKLIGI * satir_sayisi + 36 + 4)   # satırlar + başlık + kenarlık
+    tablo.setFixedWidth(toplam + 2)
     tablo.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     tablo.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+
+class TarihHucresi(QDateEdit):
+    """Tablo içindeki tarih seçimi (takvimli)."""
+
+    def __init__(self, tarih=None):
+        super().__init__()
+        self.setObjectName("hucreTarih")
+        self.setCalendarPopup(True)
+        self.setDisplayFormat("dd.MM.yyyy")
+        tarih_yaz(self, tarih or dt.date.today())
+
+
+def tarih_yaz(kutu, d):
+    kutu.setDate(QDate(d.year, d.month, d.day))
+
+
+def tarih_oku(kutu):
+    q = kutu.date()
+    return dt.date(q.year(), q.month(), q.day())
 
 
 def hucre_ogesi(metin, tur, sola=False):
@@ -168,7 +210,7 @@ class VeriEkrani(QWidget):
         self.dosyadaki_secim_personel = []
         self.bilgi_alanlari = {}  # bilgi id -> giriş kutusu
         self._yukleniyor = False
-        genislik = 720            # tablolar geniş ekranda çok yayılmasın
+        genislik = 640            # açıklama yazıları çok uzun satırlara yayılmasın
 
         dis = QHBoxLayout(self)
         dis.setContentsMargins(0, 0, 0, 0)
@@ -178,7 +220,7 @@ class VeriEkrani(QWidget):
         kaydir = QScrollArea()
         kaydir.setWidgetResizable(True)
         kaydir.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        ic = QWidget()
+        ic = KaydirIc()
         ic.setObjectName("kaydirIc")
         kaydir.setWidget(ic)
         dis.addWidget(kaydir, 1)
@@ -187,7 +229,8 @@ class VeriEkrani(QWidget):
         kok.setSpacing(6)
 
         def ekle(w):
-            w.setMaximumWidth(genislik)
+            if not isinstance(w, QTableWidget):
+                w.setMaximumWidth(max(genislik, self._tablo_genisligi()))
             kok.addWidget(w)
             return w
 
@@ -255,6 +298,9 @@ class VeriEkrani(QWidget):
     # ------------------------------------------------------------------
     # Arayüz parçaları
     # ------------------------------------------------------------------
+    def _tablo_genisligi(self):
+        return sum(sutun_genisligi(s) for s in self.tanim["sutunlar"]) + 2
+
     def _bilgi_karti(self):
         kart = QFrame()
         kart.setObjectName("bilgiKart")
@@ -279,11 +325,17 @@ class VeriEkrani(QWidget):
                 w.setDisplayFormat("dd.MM.yyyy")
                 w.setFixedWidth(140)
                 w.dateChanged.connect(lambda _d, x=b: self._bilgi_degisti(x))
+                # işaretliyse üstteki tarih bütün satırlara gider; değilse satır satır seçilir
+                self.tarih_hepsi = QCheckBox("Hepsi aynı")
+                self.tarih_hepsi.setChecked(True)
+                self.tarih_hepsi.toggled.connect(self._tarih_hepsi_degisti)
             else:  # personel
                 w = QComboBox()
                 w.setMinimumWidth(230)
                 w.activated.connect(lambda _i, x=b: self._bilgi_degisti(x))
             kutu.addWidget(w)
+            if b["tur"] == "tarih":
+                kutu.addWidget(self.tarih_hepsi)
             self.bilgi_alanlari[b["id"]] = w
             l.addLayout(kutu)
         l.addStretch(1)
@@ -363,6 +415,11 @@ class VeriEkrani(QWidget):
                     kutu.activated.connect(lambda _i: self._personel_degisti())
                     self.tablo.setCellWidget(r, c, kutu)
                     continue
+                if s["tur"] == "tarih":
+                    t = TarihHucresi(excel_tarihinden(v))
+                    t.dateChanged.connect(lambda _d: self._satir_tarihi_degisti())
+                    self.tablo.setCellWidget(r, c, t)
+                    continue
                 if s["baslik"] == "No":
                     metin = sayi_yazisi(v, 0)
                 elif s["tur"] == "hesap":
@@ -377,8 +434,11 @@ class VeriEkrani(QWidget):
                 w.setText(sayi_yazisi(self.belge.deger(sayfa, aralik_hucreleri(b["hucreler"][0])[0]), 3))
                 w.setProperty("hatali", False)
             elif b["tur"] == "tarih":
-                d = excel_tarihinden(self.belge.deger(sayfa, aralik_hucreleri(b["hucreler"][0])[0])) or dt.date.today()
-                w.setDate(QDate(d.year, d.month, d.day))
+                tarihler = self._satir_tarihleri()
+                hepsi_ayni = len(set(tarihler)) <= 1
+                tarih_yaz(w, tarihler[0] if tarihler else dt.date.today())
+                self.tarih_hepsi.setChecked(hepsi_ayni)
+                self._tarih_kilitleri(hepsi_ayni)
             else:
                 self._ust_personeli_guncelle()
         self.hatali.clear()
@@ -419,6 +479,9 @@ class VeriEkrani(QWidget):
                 w.setProperty("hatali", True)
             w.style().unpolish(w)
             w.style().polish(w)
+        elif b["tur"] == "tarih":
+            if self.tarih_hepsi.isChecked():
+                self._tarihleri_esitle()
         elif b["tur"] == "personel":
             kisa = w.currentData()
             if kisa and self.personel_sutunu is not None:   # bütün satırlara uygula
@@ -429,6 +492,55 @@ class VeriEkrani(QWidget):
                     k.setCurrentIndex(k.findData(kisa))
             if self.secim:
                 self._secim_ciz()
+        QTimer.singleShot(60, self.sonuclari_yenile)
+        self.degisti.emit()
+
+    # ---- tarih -----------------------------------------------------------
+    def _tarih_sutunu(self):
+        return next((i for i, s in enumerate(self.tanim["sutunlar"]) if s["tur"] == "tarih"), None)
+
+    def _satir_tarihleri(self):
+        c = self._tarih_sutunu()
+        if c is None:
+            return []
+        return [tarih_oku(self.tablo.cellWidget(r, c)) for r in range(self.tablo.rowCount())
+                if self.tablo.cellWidget(r, c) is not None]
+
+    def _tarih_kilitleri(self, hepsi_ayni):
+        """Hepsi aynıysa satırlardaki tarihler kilitli (üstten değişir); değilse üstteki kilitli."""
+        c = self._tarih_sutunu()
+        if c is not None:
+            for r in range(self.tablo.rowCount()):
+                self.tablo.cellWidget(r, c).setEnabled(not hepsi_ayni)
+        if "tarih" in self.bilgi_alanlari:
+            self.bilgi_alanlari["tarih"].setEnabled(hepsi_ayni)
+
+    def _tarihleri_esitle(self):
+        c = self._tarih_sutunu()
+        if c is None:
+            return
+        d = tarih_oku(self.bilgi_alanlari["tarih"])
+        eski = self._yukleniyor
+        self._yukleniyor = True
+        for r in range(self.tablo.rowCount()):
+            tarih_yaz(self.tablo.cellWidget(r, c), d)
+        self._yukleniyor = eski
+
+    def _tarih_hepsi_degisti(self, isaretli):
+        if self._yukleniyor:
+            return
+        if isaretli:
+            self._tarihleri_esitle()
+        self._tarih_kilitleri(isaretli)
+        if self.secim:
+            self._secim_ciz()
+        self.degisti.emit()
+
+    def _satir_tarihi_degisti(self):
+        if self._yukleniyor:
+            return
+        if self.secim:
+            self._secim_ciz()
         QTimer.singleShot(60, self.sonuclari_yenile)
         self.degisti.emit()
 
@@ -467,6 +579,9 @@ class VeriEkrani(QWidget):
     def _secim_satir_sayisi(self):
         return self.secim["son_satir"] - self.secim["ilk_satir"] + 1
 
+    def _secim_tarih_sutunu(self):
+        return next((s["sutun"] for s in self.secim["sutunlar"] if s.get("tur") == "secim_tarih"), None)
+
     def _secim_personel_sutunu(self):
         return next((s["sutun"] for s in self.secim["sutunlar"] if s.get("tur") == "secim_personel"), None)
 
@@ -479,6 +594,9 @@ class VeriEkrani(QWidget):
                                 for i in range(n)]
         self.dosyadaki_secim_personel = [self.belge.deger(sayfa, "%s%d" % (psut, sec["ilk_satir"] + i)) if psut else None
                                          for i in range(n)]
+        tsut = self._secim_tarih_sutunu()
+        self.dosyadaki_secim_tarih = [excel_tarihinden(self.belge.deger(sayfa, "%s%d" % (tsut, sec["ilk_satir"] + i)))
+                                      if tsut else None for i in range(n)]
         ana = self._ana_degerler()
 
         def tutuyor(k, v):
@@ -512,7 +630,7 @@ class VeriEkrani(QWidget):
 
     def _secim_ciz(self):
         sec, sayfa = self.secim, self.tanim["sayfa"]
-        ana, per = self._ana_degerler(), self._satir_personeli()
+        ana, per, tar = self._ana_degerler(), self._satir_personeli(), self._satir_tarihleri()
         for r in range(self.secim_tablo.rowCount()):
             for c, s in enumerate(sec["sutunlar"]):
                 tur = s.get("tur")
@@ -520,6 +638,9 @@ class VeriEkrani(QWidget):
                     metin = "%d. ölçüm" % (self.secilenler[r] + 1) if self.secilenler else "–"
                 elif tur == "secim":
                     metin = sayi_yazisi(ana[self.secilenler[r]] if self.secilenler else self.dosyadaki_secim[r], 3)
+                elif tur == "secim_tarih":
+                    d = tar[self.secilenler[r]] if self.secilenler and tar else self.dosyadaki_secim_tarih[r]
+                    metin = d.strftime("%d.%m.%Y") if d else ""
                 elif tur == "secim_personel":
                     metin = (per[self.secilenler[r]] if self.secilenler and per
                              else self.dosyadaki_secim_personel[r]) or ""
@@ -527,7 +648,7 @@ class VeriEkrani(QWidget):
                     metin = sayi_yazisi(self.belge.deger(sayfa, self._hucre(r, s, sec)), 0)
                 else:
                     metin = sayi_yazisi(self.belge.deger(sayfa, self._hucre(r, s, sec)), 1, sade=False)
-                sola = tur in ("kaynak", "secim_personel") or s["baslik"] == "No"
+                sola = tur in ("kaynak", "secim_personel", "secim_tarih") or s["baslik"] == "No"
                 self.secim_tablo.setItem(r, c, hucre_ogesi(metin, "secim" if tur == "secim" else "salt", sola=sola))
         if self.secilenler:
             self.secim_uyari.setVisible(False)
@@ -543,8 +664,8 @@ class VeriEkrani(QWidget):
         if not self.secim:
             return {}
         sec, sayfa = self.secim, self.tanim["sayfa"]
-        ana, per = self._ana_degerler(), self._satir_personeli()
-        psut = self._secim_personel_sutunu()
+        ana, per, tar = self._ana_degerler(), self._satir_personeli(), self._satir_tarihleri()
+        psut, tsut = self._secim_personel_sutunu(), self._secim_tarih_sutunu()
         out = {}
         for i in range(self._secim_satir_sayisi()):
             satir = sec["ilk_satir"] + i
@@ -553,6 +674,9 @@ class VeriEkrani(QWidget):
                 out[(sayfa, "%s%d" % (sec["hedef_sutun"], satir))] = v
             if psut and self.secilenler and per:
                 out[(sayfa, "%s%d" % (psut, satir))] = per[self.secilenler[i]] or None
+            if tsut and self.secilenler and tar:
+                d = tar[self.secilenler[i]]
+                out[(sayfa, "%s%d" % (tsut, satir))] = excel_tarihine(d) if sadece_gecerli else d
         return out
 
     # ------------------------------------------------------------------
@@ -567,12 +691,11 @@ class VeriEkrani(QWidget):
                 if ("bilgi", b["id"]) in self.hatali:
                     continue
                 deger = sayi_oku(w.text())
-            elif b["tur"] == "tarih":
-                q = w.date()
-                d = dt.date(q.year(), q.month(), q.day())
+            elif b["tur"] == "tarih" and b.get("hucreler"):
+                d = tarih_oku(w)
                 deger = excel_tarihine(d) if onizleme else d
             else:
-                continue   # personel satır satır yazılır
+                continue   # tarih ve personel satır satır yazılır
             for aralik in b["hucreler"]:
                 for h in aralik_hucreleri(aralik):
                     out[(sayfa, h)] = deger
@@ -582,6 +705,7 @@ class VeriEkrani(QWidget):
         out = {}
         sayfa = self.tanim["sayfa"]
         per = self._satir_personeli()
+        tc = self._tarih_sutunu()
         for r in range(self.tablo.rowCount()):
             for c in self.giris_sutunlari:
                 if sadece_gecerli and (r, c) in self.hatali:
@@ -590,6 +714,9 @@ class VeriEkrani(QWidget):
             if self.personel_sutunu is not None:
                 s = self.tanim["sutunlar"][self.personel_sutunu]
                 out[(sayfa, self._hucre(r, s))] = per[r] or None
+            if tc is not None:
+                d = tarih_oku(self.tablo.cellWidget(r, tc))
+                out[(sayfa, self._hucre(r, self.tanim["sutunlar"][tc]))] = excel_tarihine(d) if sadece_gecerli else d
         return out
 
     def girisler(self):

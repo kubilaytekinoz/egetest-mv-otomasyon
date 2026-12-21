@@ -18,7 +18,7 @@
           "tur": "salt"
         },
         {
-          "baslik": "Okunan değer (ppm)",
+          "baslik": "Okunan (ppm)",
           "sutun": "D",
           "tur": "giris"
         },
@@ -26,6 +26,11 @@
           "baslik": "% Geri kazanım",
           "sutun": "E",
           "tur": "hesap"
+        },
+        {
+          "baslik": "Tarih",
+          "sutun": "F",
+          "tur": "tarih"
         },
         {
           "baslik": "Analizi yapan",
@@ -84,7 +89,7 @@
       "secim": {
         "_aciklama": "LOQ teyit: yukarıdaki ölçümlerden rastgele seçilen satırların değerleri bu hücrelere yazılır.",
         "baslik": "LOQ teyit",
-        "aciklama": "Yukarıdaki 10 ölçümden rastgele seçilen 5 ölçüm. Okunan değer ve analizi yapan, seçilen ölçümden gelir.",
+        "aciklama": "Yukarıdaki 10 ölçümden rastgele seçilen 5 ölçüm. Okunan değer, tarih ve analizi yapan seçilen ölçümden gelir.",
         "ilk_satir": 23,
         "son_satir": 27,
         "hedef_sutun": "D",
@@ -100,7 +105,7 @@
             "tur": "kaynak"
           },
           {
-            "baslik": "Okunan değer (ppm)",
+            "baslik": "Okunan (ppm)",
             "sutun": "D",
             "tur": "secim"
           },
@@ -108,6 +113,11 @@
             "baslik": "% Geri kazanım",
             "sutun": "E",
             "tur": "hesap"
+          },
+          {
+            "baslik": "Tarih",
+            "sutun": "F",
+            "tur": "secim_tarih"
           },
           {
             "baslik": "Analizi yapan",
@@ -132,16 +142,14 @@
           "id": "tarih",
           "ad": "Tarih",
           "tur": "tarih",
-          "hucreler": [
-            "F4:F13",
-            "F23:F27"
-          ]
+          "_aciklama": "'Hepsi aynı' işaretliyse bütün satırlara uygulanır; değilse satır satır değiştirilir.",
+          "satir_sutunu": "F"
         },
         {
           "id": "personel",
           "ad": "Analizi yapan",
           "tur": "personel",
-          "_aciklama": "Seçilince tablodaki bütün satırlara uygulanır; satır satır da değiştirilebilir.",
+          "_aciklama": "Seçilince bütün satırlara uygulanır; satır satır da değiştirilebilir.",
           "satir_sutunu": "G"
         }
       ]

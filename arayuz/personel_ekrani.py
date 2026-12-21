@@ -31,6 +31,7 @@ class PersonelEkrani(QWidget):
         kok = QVBoxLayout(ic)
         kok.setContentsMargins(36, 30, 36, 30)
         kok.setSpacing(6)
+        kok.setSizeConstraint(QVBoxLayout.SetMinimumSize)
 
         b = QLabel("Personel")
         b.setObjectName("sayfaBaslik")

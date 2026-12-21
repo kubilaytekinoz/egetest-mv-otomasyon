@@ -16,6 +16,7 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - **Personel** ayrı bir sayfada bir kez girilir; kısaltma ad soyaddan üretilir (Merve Akarı → MA, Mehmet Akif Kızılkaya → MAK), elle değiştirilebilir. Excel'e kısaltma yazılır.
 - Sol menü bir düğmeyle **daraltılıp açılabilir** (durum hatırlanır).
 - Sayılar sade gösterilir (10,000 → 10 ; 10,400 → 10,4); % geri kazanım hep tek ondalık.
+- Tablo sütunları içeriğe göre sabit genişlikte; tablolar ekrana yayılmaz.
 - Kaydetme şekli Ayarlar'dan seçilir: **üzerine yaz** ya da **her kayıtta yeni kopya**.
 - Personel sayısı değişirse (4, 5 kişi) Excel'e **yeni sütun eklenebilir** (sırası gelince ele alınacak).
 - Her değişiklik GitHub'a gönderilecek; kodlarda anlaşılır Türkçe yorumlar olacak.
@@ -26,10 +27,11 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 |---|---|---|---|---|
 | 1 | loq | Okunan değer (ppm) | D4 – D13 | 10 değer, elle girilir |
 | 1a | loq | Gerçek değer (ppm) | C4 – C13, C23 – C27 | **Bir kez** girilir, hepsine yazılır |
-| 1b | loq | Tarih | F4 – F13, F23 – F27 | Bir kez seçilir (takvim) |
+| 1b | loq | Tarih | F4 – F13 | "Hepsi aynı" işaretliyse üstten bir kez seçilir; değilse satır satır (takvim) |
 | 1c | loq | Analizi yapan | G4 – G13 | Üstten seçilince hepsine uygulanır; satır satır değiştirilebilir |
 | 2 | loq | LOQ teyit okunan değer | D23 – D27 | Yukarıdaki 10 ölçümden **rastgele 5'i** seçilir ("Başka 5 seç" ile yeniden seçilir) |
 | 2a | loq | LOQ teyit analizi yapan | G23 – G27 | Seçilen ölçümün personeli kendiliğinden gelir |
+| 2b | loq | LOQ teyit tarihi | F23 – F27 | Seçilen ölçümün tarihi kendiliğinden gelir |
 
 Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine bir bölüm eklenir.
 
