@@ -16,7 +16,7 @@ from .metot_sayfasi import MetotSayfasi
 from .ayarlar_ekrani import AyarlarEkrani
 from .personel_ekrani import PersonelEkrani
 
-SURUM = "2.7.0"
+SURUM = "2.8.0"
 
 
 class YeniMetotPenceresi(QDialog):

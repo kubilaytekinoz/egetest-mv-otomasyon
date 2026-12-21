@@ -352,6 +352,12 @@ class MetotSayfasi(QWidget):
                 self._durum_yaz("%s ekranında sayı olmayan hücre var; kırmızı hücreleri düzeltin."
                                 % e.tanim["baslik"], "hata")
                 return
+        for e in self.veri_ekranlari:
+            engel = getattr(e, "kaydetme_engeli", lambda: None)()
+            if engel:
+                self._goster(e)
+                self._durum_yaz("%s: kaydedilemedi. Ekrandaki uyarıya bakın." % e.tanim["baslik"], "hata")
+                return
         # aynı dosyaya giden girişler tek seferde yazılır
         girisler = {}
         for e in self.veri_ekranlari:

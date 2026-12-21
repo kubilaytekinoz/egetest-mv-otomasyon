@@ -36,9 +36,13 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 | 3a | loq doğrulaması | t tablo değeri | C2 | n girilince `veriler/t_tablosu.json`'dan bulunur: f = n − 1, %97,5 sütunu (α = 0,05 iki yönlü) |
 | 4 | TA1 | Ölçümler (3 derişim × 3 analist × 7 tekrar) | B6 – J12 | Tabloya yazılır ya da Excel'den Ctrl+V ile yapıştırılır |
 | 4a | TA1 | Analiz tarihi | A6 | Bir kez seçilir |
-| 4b | TA1 | Analistler | B5 – J5 | 3 analist bir kez seçilir; her derişime aynı sırayla yazılır |
+| 4b | TA1 | Analistler | B5 – J5 | "+ Analist ekle" ile seçilir (sayısı serbest); her derişime aynı sırayla yazılır |
+| 4c | TA-ANOVA | Ölçüm kopyası + Anova: Tek Etken | C4:K11, C17:H59 | Formül değil; kaydederken yeniden hesaplanıp yazılır (Excel çıktısıyla birebir) |
 
 **TA1 notları**
+- Ekran analist sayısından bağımsız: her analist bir satır, her derişim bir kart. Karta tıklanınca değer penceresi açılır.
+- Excel şablonunda derişim başına 3 sütun var. Analist sayısı 3 değilse ekran uyarır ve **kaydetmez**
+  (Excel'e sütun ekleme/çıkarma sonraki adım). ANOVA ve kart kontrolleri her sayıda çalışır.
 - İstatistikler (ortalama, SD, %RSD, Grubbs, Horrat r, r) ve uygunluklar Excel'den okunur, ekranda gösterilir.
 - B41 "En kötü durum" = MAX(B24:G24): 100 mg/L sütunlarına (H–J) bakmıyor. Sorulacak.
 - RA'nın değerleri sayfadaki tartım tablosundan (V–Z, Z sütunu formül) geliyor ama D/G/J'ye sayı olarak kopyalanmış. Tartımdan otomatik gelsin mi? Sorulacak.
@@ -67,6 +71,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - [ ] Diğer veri giriş alanları (kullanıcı sırayla söyleyecek)
 - [ ] Personel sayısına göre Excel'e sütun ekleme
 - [ ] LOQ doğrulaması: n değerinin nereden geleceği netleşince otomatik yap; D16 için kalite birimi cevabı
+- [ ] Analist sayısına göre Excel'e sütun ekleme/çıkarma (TA1, TA-ANOVA, TÜ...) — formül aralıkları da genişlemeli
 - [ ] Arayüzün genel elden geçirilmesi (kullanıcı hâlâ beğenmiyor)
 - [ ] Güncelleme düğmesi (exe için GitHub üzerinden yeni sürüm indirme)
 

@@ -241,7 +241,7 @@
       "baslik": "Tekrarlanabilirlik (TA1)",
       "dosya": "mv",
       "sayfa": "TA1",
-      "aciklama": "Üç derişimde, üç analist aynı gün yedişer tekrar ölçüm yapar. Analistleri ve tarihi bir kez seçin, ölçümleri tabloya yazın; istatistikler ve uygunluk kontrolleri Excel formülleriyle kendiliğinden hesaplanır.",
+      "aciklama": "Analistleri ekleyin (1, 2, 3 ... kişi olabilir); her analist için derişim başına bir kart açılır. Karta tıklayıp tekrarları girin. İstatistikler ve uygunluklar Excel formüllerinden gelir; ANOVA kaydederken TA-ANOVA sayfasına yazılır.",
       "_aciklama": "B6:J12 ölçümler (3 derişim x 3 analist x 7 tekrar). A6 tarih (A6:A12 birleşik). B5:J5 analist kısaltmaları: her derişimde aynı sıra.",
       "ilk_satir": 6,
       "son_satir": 12,
@@ -251,7 +251,8 @@
       },
       "analist": {
         "satir": 5,
-        "sayi": 3
+        "sayi": 3,
+        "_aciklama": "Excel şablonunda her derişim için bu kadar sütun var (gruplar.sutunlar). Analist sayısı farklıysa ekran uyarır, kaydetmez."
       },
       "gruplar": [
         {
@@ -296,7 +297,8 @@
           "ondalik": 2,
           "karar_satiri": 26,
           "limit": "< 7,3",
-          "aciklama": "AOAC tablosu: 10 ppm için %RSDr sınırı 7,3."
+          "aciklama": "AOAC tablosu: 10 ppm için %RSDr sınırı 7,3.",
+          "limit_degeri": 7.3
         },
         {
           "ad": "Grubb low",
@@ -326,7 +328,8 @@
           "ad": "r = Sr × 2,80",
           "satir": 32,
           "ondalik": 2,
-          "aciklama": "Excel'de: Tekrarlanabilirllik standart sapması (r) = SD × 2,8"
+          "aciklama": "Excel'de: Tekrarlanabilirllik standart sapması (r) = SD × 2,8 (r = Sr × 2,80)",
+          "baslik": "r"
         }
       ],
       "sonuclar": [
@@ -363,8 +366,50 @@
             "B26:J26",
             "B30:J30"
           ]
+        },
+        {
+          "ad": "ANOVA (F < F ölçütü)",
+          "tur": "anova_ozet"
         }
-      ]
+      ],
+      "anova": {
+        "_aciklama": "TA-ANOVA formül değil; ölçümlerin kopyası ve Anova: Tek Etken çıktısı sabit sayı olarak yazılır.",
+        "sayfa": "TA-ANOVA",
+        "tarih": "B5",
+        "analist_satiri": 4,
+        "veri_ilk_satir": 5,
+        "veri_sutunlari": [
+          [
+            "C",
+            "D",
+            "E"
+          ],
+          [
+            "F",
+            "G",
+            "H"
+          ],
+          [
+            "I",
+            "J",
+            "K"
+          ]
+        ],
+        "bloklar": [
+          {
+            "ozet_ilk_satir": 17,
+            "anova_satir": 24
+          },
+          {
+            "ozet_ilk_satir": 33,
+            "anova_satir": 40
+          },
+          {
+            "ozet_ilk_satir": 49,
+            "anova_satir": 56
+          }
+        ]
+      }
     }
   ]
 }

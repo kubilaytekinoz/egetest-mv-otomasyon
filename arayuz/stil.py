@@ -173,11 +173,43 @@ QDateEdit:disabled {{ color: {ikincil}; background: #F4F7F5; }}
 QCheckBox {{ spacing: 7px; color: {ikincil}; font-size: 9pt; padding-top: 2px; }}
 QCheckBox::indicator {{ width: 15px; height: 15px; }}
 
-/* ---------- matris ekranı (TA1): 9 sayı sütunu, iç boşluk daha dar ---------- */
+/* ---------- matris ekranı (TA1): analist x derişim kartları ---------- */
 QTableWidget#matrisTablo {{ font-size: 10pt; }}
-QTableWidget#matrisTablo::item {{ padding: 0 5px; }}
-QTableWidget#matrisTablo QHeaderView::section {{ padding: 6px 5px; }}
-#istEtiket {{ background: transparent; color: {murekkep}; font-size: 9.5pt; }}
+QTableWidget#matrisTablo::item {{ padding: 0 6px; }}
+QTableWidget#matrisTablo QHeaderView::section {{ padding: 4px 6px; font-size: 8.5pt; }}
+#izgara {{ background: {yuzey}; border: 1px solid {cizgi}; border-radius: 6px; }}
+#izgaraBaslik {{ font-weight: 600; color: {murekkep}; padding-bottom: 2px; border-bottom: 2px solid {vurgu}; }}
+#analistAd {{ font-weight: 600; font-size: 9.5pt; }}
+#analistOzeti {{ color: {ikincil}; font-size: 10pt; }}
+QToolButton#kucukDugme {{
+    border: none; background: transparent; color: {ikincil}; padding: 1px 5px; font-size: 8.5pt; border-radius: 3px;
+}}
+QToolButton#kucukDugme:hover {{ background: #EEF3F1; color: {vurgu}; }}
+QToolButton#kucukDugme:disabled {{ color: #C9D3CF; }}
+#olcumKarti {{ background: #FAFCFB; border: 1px solid {cizgi}; border-radius: 6px; }}
+#olcumKarti:hover {{ border-color: {vurgu}; background: #FFFFFF; }}
+#olcumKarti[durum="bos"] {{ background: transparent; border: 1px dashed #B9C7C2; }}
+#olcumKarti[durum="bos"]:hover {{ border-color: {vurgu}; background: #F4F9F8; }}
+#olcumKarti[durum="degil"] {{ border-color: #E7B4AE; background: #FFF8F7; }}
+#kartUst {{ color: {ikincil}; font-size: 8.5pt; }}
+#kartDurum {{ font-size: 8pt; font-weight: 700; }}
+#kartDurum[durum="uygun"] {{ color: {uygun}; }}
+#kartDurum[durum="degil"] {{ color: {hata}; }}
+#kartDurum[durum="eksik"] {{ color: #A86A12; }}
+#kartOrt {{ font-family: {sayi}; font-size: 17pt; color: {murekkep}; }}
+#kartAlt {{ font-family: {sayi}; color: {ikincil}; font-size: 9pt; }}
+#kartBos {{ color: {vurgu}; font-weight: 600; }}
+#bosDurum {{ color: {ikincil}; }}
+#uyariKart {{
+    background: #FDF6E9; border: 1px solid #EBCF9B; border-radius: 4px; padding: 10px 12px; color: #6E4A0E;
+    margin-bottom: 8px;
+}}
+#degerPenceresi {{ background: {zemin}; }}
+QLineEdit#degerKutusu {{ font-family: {sayi}; font-size: 11pt; }}
+QLineEdit#degerKutusu[hatali="true"] {{ border: 1px solid {hata}; background: #FDF1EF; }}
+#pencereOzet {{ background: {yuzey}; border: 1px solid {cizgi}; border-radius: 6px; }}
+#pencereDeger {{ font-family: {sayi}; font-size: 11pt; }}
+#pencereDeger[kotu="true"] {{ color: {hata}; font-weight: 700; }}
 
 /* ---------- form ekranı (LOQ doğrulaması) ---------- */
 #formAlanAd {{ font-weight: 600; }}

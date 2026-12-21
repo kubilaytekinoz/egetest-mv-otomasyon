@@ -336,7 +336,7 @@ class EkranIskeleti(QWidget):
             ay.setObjectName("ayirici")
             pl.addWidget(ay)
             satir = QWidget()
-            dikey = s.get("vurgu") or s.get("tur") in ("karar", "karar_ozet")
+            dikey = s.get("vurgu") or s.get("tur") in ("karar", "karar_ozet", "anova_ozet")
             sl = QVBoxLayout(satir) if dikey else QHBoxLayout(satir)
             sl.setContentsMargins(0, 8, 0, 8)
             sl.setSpacing(2)
@@ -369,6 +369,8 @@ class EkranIskeleti(QWidget):
     def _sonuclari_goster(self):
         """Sağ paneldeki sonuçları (Excel formüllerinin güncel değerleri) yazar."""
         for s, etiket in self.sonuc_etiketleri:
+            if s.get("tur") == "anova_ozet":
+                continue   # ekranın kendisi doldurur (matris ekranı)
             if s.get("tur") == "karar_ozet":
                 # birçok "UYGUN / UYGUN DEĞİL" hücresini tek satırda özetler
                 hucreler = [h for a in s["araliklar"] for h in aralik_hucreleri(a)]

@@ -1,136 +1,424 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# MATRİS EKRANI  (derişim x analist x tekrar tablosu — ör. TA1 tekrarlanabilirlik)
+# MATRİS EKRANI  (derişim x analist x tekrar — ör. TA1 tekrarlanabilirlik)
 # JSON'da "tur": "matris" olan ekranlar bununla açılır.
-#   - bilgi kartı: analiz tarihi + analistler (her derişimde aynı sıra)
-#   - ölçüm tablosu: iki katlı başlık (üstte derişim, altta analist kısaltması)
-#   - istatistik tablosu: Excel'in hesapladığı ortalama, SD, %RSD, Grubbs, Horrat... aynı sütun hizasında
-#   - sağda sonuçlar paneli (ortak iskelet)
-# Excel'den kopyalanan bloğu Ctrl+V ile tabloya yapıştırmak mümkündür.
+#
+# Analist sayısı SABİT DEĞİL (1, 2, 3, 4, 5 ...). Ekran personel sayısına göre kurulur:
+#   - her analist bir satır, her derişim bir sütun; kesişimde bir ölçüm kartı
+#   - karta tıklayınca küçük pencere açılır, o analistin o derişimdeki tekrarları girilir
+#   - analist eklenir / çıkarılır / sırası değiştirilir; kartlar kendiliğinden yeniden dizilir
+#
+# Veriler önce ekranın kendi modelinde durur (self.veri), Excel'e kaydederken hücrelere dağıtılır.
+# Excel şablonunda her derişim için kaç analist sütunu varsa (şu an 3) o kadar analistle
+# kaydedilebilir. Farklı sayıda analist için Excel'e sütun ekleme/çıkarma sonraki adımda yapılacak;
+# o zamana kadar ekran uyarı gösterir ve kaydetmeye izin vermez (formüller bozulmasın diye).
+#
+# TA-ANOVA sayfası formül değil, sabit sayı: kaydederken ANOVA burada yeniden hesaplanıp yazılır.
 # ---------------------------------------------------------------------------
+import math
 import re
 
-from PySide6.QtCore import Qt, QTimer, QRect
-from PySide6.QtGui import QColor, QBrush, QFont, QPainter, QPen, QKeySequence, QGuiApplication
-from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QComboBox, QDateEdit, QHeaderView,
-                               QTableWidgetItem, QAbstractItemView, QSizePolicy, QStylePainter,
-                               QStyleOptionComboBox, QStyle)
+from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QKeySequence, QGuiApplication, QFont
+from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QDateEdit,
+                               QPushButton, QMenu, QDialog, QLineEdit, QWidget, QTableWidget,
+                               QTableWidgetItem, QHeaderView, QAbstractItemView, QSizePolicy,
+                               QMessageBox, QToolButton)
 
+from cekirdek.personel import personel_listesi
+from motor.anova import tek_etken
 from .stil import RENK
-from .veri_ekrani import (EkranIskeleti, GirisTablosu, sayi_yazisi, sayi_oku, personel_doldur,
-                          excel_tarihinden, excel_tarihine, tarih_yaz, tarih_oku, hucre_ogesi,
-                          SATIR_YUKSEKLIGI)
+from .veri_ekrani import (EkranIskeleti, sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine,
+                          tarih_yaz, tarih_oku)
 
-ETIKET_GENISLIGI = 112     # soldaki satır adı sütunu (iki tabloda da aynı, sütunlar alt alta hizalı)
-UST_KAT = 26               # başlığın üst katı (derişim adı)
-ALT_KAT = 32               # başlığın alt katı (analist kısaltması)
-IST_SATIR = 42             # istatistik satırları iki katlı (ad + sınır), biraz daha yüksek
+SATIR_BASI = 168       # kart ızgarasında soldaki analist sütunu
+KART_YUKSEKLIGI = 104
 
 
 # ---------------------------------------------------------------------------
-# Yardımcı parçalar
+# Hesap yardımcıları (pencerede ve kartlarda anında gösterilen değerler için)
+# Kaydedilen dosyadaki asıl sonuçlar her zaman Excel formüllerinden gelir.
 # ---------------------------------------------------------------------------
-class AdKutusu(QComboBox):
-    """Personel seçimi: dar yerde ad sığmazsa '…' ile kısaltılır (yazı kutudan taşmaz)."""
+def yerel_istatistik(degerler):
+    """[x, ...] -> {'n', 'ort', 'sd', 'rsd', 'glow', 'ghigh'} (Excel'deki ORT, SD, %RSD, Grubb low/High)"""
+    x = [v for v in degerler if v is not None]
+    n = len(x)
+    if n == 0:
+        return {"n": 0}
+    ort = sum(x) / n
+    s = {"n": n, "ort": ort}
+    if n >= 2:
+        sd = math.sqrt(sum((v - ort) ** 2 for v in x) / (n - 1))
+        s["sd"] = sd
+        s["rsd"] = sd / ort * 100 if ort else None
+        if sd:
+            s["glow"] = (ort - min(x)) / sd
+            s["ghigh"] = (max(x) - ort) / sd
+    return s
+
+
+def kisi_bul(ayarlar, kisa):
+    """Kısaltmadan personel: tam eşleşme, yoksa kısaltması onunla başlayan tek kişi (ST -> STS)."""
+    liste = personel_listesi(ayarlar)
+    for p in liste:
+        if p["kisa"] == kisa:
+            return p
+    aday = [p for p in liste if kisa and p["kisa"].startswith(kisa)]
+    return aday[0] if len(aday) == 1 else None
+
+
+# ---------------------------------------------------------------------------
+# Küçük görsel parçalar
+# ---------------------------------------------------------------------------
+class NoktaSeridi(QWidget):
+    """Tekrarların ortalama çevresindeki dağılımı: her ölçüm bir nokta. Aykırı değer göze batar."""
+
+    def __init__(self, yukseklik=18, parent=None):
+        super().__init__(parent)
+        self.degerler = []
+        self.setFixedHeight(yukseklik)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def ayarla(self, degerler):
+        self.degerler = [v for v in degerler if v is not None]
+        self.update()
 
     def paintEvent(self, _e):
-        p = QStylePainter(self)
-        opt = QStyleOptionComboBox()
-        self.initStyleOption(opt)
-        alan = self.style().subControlRect(QStyle.CC_ComboBox, opt, QStyle.SC_ComboBoxEditField, self)
-        opt.currentText = self.fontMetrics().elidedText(opt.currentText, Qt.ElideRight, alan.width() - 4)
-        p.drawComplexControl(QStyle.CC_ComboBox, opt)
-        p.drawControl(QStyle.CE_ComboBoxLabel, opt)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w, h = self.width(), self.height()
+        orta = h / 2
+        p.setPen(QPen(QColor(RENK["cizgi"]), 1))
+        p.drawLine(QPointF(4, orta), QPointF(w - 4, orta))
+        if len(self.degerler) < 2:
+            return
+        ort = sum(self.degerler) / len(self.degerler)
+        sapma = max(abs(v - ort) for v in self.degerler) or 1
+        p.setPen(QPen(QColor(RENK["ikincil"]), 1))
+        p.drawLine(QPointF(w / 2, orta - 5), QPointF(w / 2, orta + 5))     # ortalama
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(QColor(RENK["vurgu"])))
+        r = 3.2
+        for v in self.degerler:
+            x = w / 2 + (v - ort) / sapma * (w / 2 - 8)
+            p.drawEllipse(QRectF(x - r, orta - r, 2 * r, 2 * r))
 
-    def showPopup(self):
-        self.view().setMinimumWidth(max(self.width(), 260))
-        super().showPopup()
 
-
-class GrupluBaslik(QHeaderView):
-    """İki katlı başlık: üst katta derişim adı (birkaç sütunu kaplar), alt katta sütun başlığı."""
+class OlcumKarti(QFrame):
+    """Bir analistin bir derişimdeki ölçümleri. Tıklanınca giriş penceresi açılır."""
+    tiklandi = Signal()
 
     def __init__(self, parent=None):
-        super().__init__(Qt.Horizontal, parent)
-        self.gruplar = []    # [(ad, ilk sütun, son sütun)]
-        self.setFixedHeight(UST_KAT + ALT_KAT)
+        super().__init__(parent)
+        self.setObjectName("olcumKarti")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedHeight(KART_YUKSEKLIGI)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setSpacing(2)
+        ust = QHBoxLayout()
+        ust.setSpacing(6)
+        self.sayi = QLabel()
+        self.sayi.setObjectName("kartUst")
+        self.durum = QLabel()
+        self.durum.setObjectName("kartDurum")
+        ust.addWidget(self.sayi)
+        ust.addStretch(1)
+        ust.addWidget(self.durum)
+        lay.addLayout(ust)
+        self.ort = QLabel()
+        self.ort.setObjectName("kartOrt")
+        lay.addWidget(self.ort)
+        alt = QHBoxLayout()
+        alt.setSpacing(10)
+        self.rsd = QLabel()
+        self.rsd.setObjectName("kartAlt")
+        self.serit = NoktaSeridi(14)
+        alt.addWidget(self.rsd)
+        alt.addWidget(self.serit, 1)
+        lay.addLayout(alt)
+        self.bos = QLabel("+  Değer gir")
+        self.bos.setObjectName("kartBos")
+        self.bos.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.bos)
 
-    def paintSection(self, painter, rect, index):
-        painter.save()
-        painter.fillRect(rect, QColor(RENK["yuzey"]))
-        painter.restore()
-        super().paintSection(painter, rect.adjusted(0, UST_KAT, 0, 0), index)
+    def goster(self, degerler, tekrar, istat, durum):
+        """durum: 'uygun' | 'degil' | 'eksik' | 'bos'"""
+        bos = durum == "bos"
+        for w in (self.sayi, self.durum, self.ort, self.rsd, self.serit):
+            w.setVisible(not bos)
+        self.bos.setVisible(bos)
+        self.setProperty("durum", durum)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        if bos:
+            return
+        self.sayi.setText("%d / %d değer" % (istat["n"], tekrar))
+        self.durum.setText({"uygun": "✓ UYGUN", "degil": "✕ UYGUN DEĞİL", "eksik": "eksik"}[durum])
+        self.durum.setProperty("durum", durum)
+        self.durum.style().unpolish(self.durum)
+        self.durum.style().polish(self.durum)
+        self.ort.setText(sayi_yazisi(istat["ort"], 3, sade=False))
+        self.ort.setToolTip("ORT")
+        self.rsd.setText("%%RSD  %s" % (sayi_yazisi(istat["rsd"], 2, sade=False) if istat.get("rsd") is not None else "–"))
+        self.serit.ayarla(degerler)
 
-    def paintEvent(self, e):
-        super().paintEvent(e)
-        p = QPainter(self.viewport())
-        f = QFont(self.font())
-        f.setPointSizeF(9.5)
-        f.setWeight(QFont.DemiBold)
-        p.setFont(f)
-        for ad, ilk, son in self.gruplar:
-            x1 = self.sectionViewportPosition(ilk)
-            x2 = self.sectionViewportPosition(son) + self.sectionSize(son)
-            p.setPen(QColor(RENK["murekkep"]))
-            p.drawText(QRect(x1, 4, x2 - x1, UST_KAT - 6), Qt.AlignCenter, ad)
-            p.setPen(QPen(QColor(RENK["vurgu"]), 2))          # derişimin altına ince vurgu çizgisi
-            p.drawLine(x1 + 10, UST_KAT - 1, x2 - 10, UST_KAT - 1)
-            p.setPen(QPen(QColor(RENK["cizgi"]), 1))          # derişimler arası dikey ayırıcı
-            p.drawLine(x1, 0, x1, self.height())
-        p.end()
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.tiklandi.emit()
+        super().mousePressEvent(e)
 
 
-class MatrisTablo(GirisTablosu):
-    """Derişim grupları arasında dikey ayırıcı çizen tablo. Ctrl+V ile Excel'den yapıştırılabilir."""
+class AnalistBasligi(QFrame):
+    """Izgaranın solundaki analist satırı: kısaltma rozeti, ad, sıra ve çıkarma düğmeleri."""
 
-    def __init__(self, ekran):
+    def __init__(self, kisa, ad, ilk, son, yukari, asagi, cikar, parent=None):
+        super().__init__(parent)
+        self.setObjectName("analistBaslik")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 8, 0)
+        lay.setSpacing(8)
+        rozet = QLabel(kisa or "?")
+        rozet.setObjectName("kisaltmaRozet")
+        rozet.setAlignment(Qt.AlignCenter)
+        rozet.setFixedSize(44, 26)
+        lay.addWidget(rozet, 0, Qt.AlignTop)
+        yazi = QVBoxLayout()
+        yazi.setSpacing(4)
+        adl = QLabel(ad or "(listede yok)")
+        adl.setObjectName("analistAd")
+        adl.setWordWrap(True)
+        yazi.addWidget(adl)
+        dugmeler = QHBoxLayout()
+        dugmeler.setSpacing(2)
+        for metin, ipucu, f, etkin in (("▲", "Yukarı taşı", yukari, not ilk), ("▼", "Aşağı taşı", asagi, not son),
+                                       ("Çıkar", "Bu analisti ve değerlerini çıkar", cikar, True)):
+            d = QToolButton()
+            d.setObjectName("kucukDugme")
+            d.setText(metin)
+            d.setToolTip(ipucu)
+            d.setEnabled(etkin)
+            d.setCursor(Qt.PointingHandCursor)
+            d.clicked.connect(f)
+            dugmeler.addWidget(d)
+        dugmeler.addStretch(1)
+        yazi.addLayout(dugmeler)
+        yazi.addStretch(1)
+        lay.addLayout(yazi, 1)
+
+
+# ---------------------------------------------------------------------------
+# Değer giriş penceresi
+# ---------------------------------------------------------------------------
+class DegerKutusu(QLineEdit):
+    """Tek tekrar kutusu. Birden çok satırlık yapıştırmayı alt kutulara dağıtır."""
+
+    def __init__(self, pencere, sira):
         super().__init__()
-        self.ekran = ekran
-        self.ayirici_sutunlar = []
-
-    def paintEvent(self, e):
-        super().paintEvent(e)
-        p = QPainter(self.viewport())
-        p.setPen(QPen(QColor(RENK["cizgi"]), 1))
-        for c in self.ayirici_sutunlar:
-            x = self.columnViewportPosition(c)
-            p.drawLine(x, 0, x, self.viewport().height())
-        p.end()
+        self.pencere, self.sira = pencere, sira
+        self.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.setObjectName("degerKutusu")
 
     def keyPressEvent(self, e):
-        if e.matches(QKeySequence.Paste) and self.ekran is not None:
-            self.ekran.yapistir(QGuiApplication.clipboard().text())
+        if e.matches(QKeySequence.Paste):
+            metin = QGuiApplication.clipboard().text()
+            if "\n" in metin.strip() or "\t" in metin:
+                self.pencere.yapistir(metin, self.sira)
+                return
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self.pencere.sonraki_kutu(self.sira)
             return
         super().keyPressEvent(e)
 
 
-def matris_tablosu_hazirla(tablo, satir_sayisi, sutun_sayisi, ilk_baslik, satir_yuksekligi=SATIR_YUKSEKLIGI):
-    """İki tablo da aynı ölçülerde kurulur ki sütunlar alt alta hizalı dursun."""
-    baslik = GrupluBaslik(tablo)
-    tablo.setHorizontalHeader(baslik)
-    tablo.setColumnCount(sutun_sayisi + 1)
-    tablo.setRowCount(satir_sayisi)
-    it = QTableWidgetItem(ilk_baslik)
-    it.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-    tablo.setHorizontalHeaderItem(0, it)
-    tablo.verticalHeader().setVisible(False)
-    tablo.verticalHeader().setDefaultSectionSize(satir_yuksekligi)
-    tablo.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
-    tablo.setShowGrid(False)
-    tablo.setSelectionMode(QAbstractItemView.SingleSelection)
-    baslik.setHighlightSections(False)
-    baslik.setMinimumSectionSize(40)
-    baslik.setSectionResizeMode(0, QHeaderView.Fixed)
-    tablo.setColumnWidth(0, ETIKET_GENISLIGI)
-    for c in range(1, sutun_sayisi + 1):
-        baslik.setSectionResizeMode(c, QHeaderView.Stretch)
-    tablo.setFixedHeight(satir_yuksekligi * satir_sayisi + UST_KAT + ALT_KAT + 4)
-    tablo.setMinimumWidth(ETIKET_GENISLIGI + sutun_sayisi * 62 + 4)   # 100,15 gibi sayılar kesilmesin
-    tablo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-    tablo.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-    tablo.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-    tablo.setObjectName("matrisTablo")   # sayı hücrelerinde iç boşluk daha dar (stil.py)
-    return baslik
+class DegerPenceresi(QDialog):
+    """Bir analistin bir derişimdeki tekrarlarını girdiği küçük pencere."""
+
+    def __init__(self, ekran, s, a, parent=None):
+        super().__init__(parent)
+        self.ekran, self.s, self.a = ekran, s, a
+        self.sonraki_istendi = False
+        self.setWindowTitle("Değer girişi")
+        self.setModal(True)
+        self.setObjectName("degerPenceresi")
+        kisa = ekran.analistler[a]
+        kisi = kisi_bul(ekran.ayarlar, kisa)
+        tekrar = ekran.tekrar
+
+        kok = QVBoxLayout(self)
+        kok.setContentsMargins(24, 20, 24, 18)
+        kok.setSpacing(16)
+        bas = QHBoxLayout()
+        bas.setSpacing(12)
+        rozet = QLabel(kisa)
+        rozet.setObjectName("kisaltmaRozet")
+        rozet.setAlignment(Qt.AlignCenter)
+        rozet.setFixedSize(48, 30)
+        bas.addWidget(rozet)
+        bl = QVBoxLayout()
+        bl.setSpacing(0)
+        b1 = QLabel(kisi["ad"] if kisi else kisa)
+        b1.setObjectName("bolumBaslik")
+        b2 = QLabel("%s  ·  %d tekrar" % (ekran.seviye_adlari[s], tekrar))
+        b2.setObjectName("ipucu")
+        bl.addWidget(b1)
+        bl.addWidget(b2)
+        bas.addLayout(bl, 1)
+        kok.addLayout(bas)
+
+        govde = QHBoxLayout()
+        govde.setSpacing(24)
+        # sol: tekrar kutuları
+        sol = QGridLayout()
+        sol.setHorizontalSpacing(10)
+        sol.setVerticalSpacing(6)
+        self.kutular = []
+        mevcut = ekran.veri.get((s, a)) or [None] * tekrar
+        self._ilk_yazi = []
+        for i in range(tekrar):
+            n = QLabel(str(i + 1))
+            n.setObjectName("ipucu")
+            n.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            n.setFixedWidth(16)
+            k = DegerKutusu(self, i)
+            k.setFixedSize(120, 32)
+            yazi = sayi_yazisi(mevcut[i], 3) if mevcut[i] is not None else ""
+            k.setText(yazi)
+            self._ilk_yazi.append(yazi)
+            k.textChanged.connect(lambda _t: self._yenile())
+            sol.addWidget(n, i, 0)
+            sol.addWidget(k, i, 1)
+            self.kutular.append(k)
+        govde.addLayout(sol)
+        # sağ: anında hesap
+        sag = QFrame()
+        sag.setObjectName("pencereOzet")
+        sag.setFixedWidth(230)
+        sl = QVBoxLayout(sag)
+        sl.setContentsMargins(16, 14, 16, 14)
+        sl.setSpacing(8)
+        self.ozet = {}
+        for anahtar, ad in (("ort", "ORT"), ("sd", "SD"), ("rsd", "%RSD"), ("glow", "Grubb low"), ("ghigh", "Grubb High")):
+            satir = QHBoxLayout()
+            l = QLabel(ad)
+            l.setObjectName("sonucAd")
+            v = QLabel("–")
+            v.setObjectName("pencereDeger")
+            v.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            satir.addWidget(l)
+            satir.addStretch(1)
+            satir.addWidget(v)
+            sl.addLayout(satir)
+            self.ozet[anahtar] = v
+        sl.addSpacing(6)
+        self.serit = NoktaSeridi(22)
+        sl.addWidget(self.serit)
+        self.not_ = QLabel()
+        self.not_.setObjectName("ipucu")
+        self.not_.setWordWrap(True)
+        sl.addWidget(self.not_)
+        sl.addStretch(1)
+        govde.addWidget(sag)
+        kok.addLayout(govde)
+
+        alt = QHBoxLayout()
+        alt.setSpacing(8)
+        yap = QPushButton("Panodan yapıştır")
+        yap.setObjectName("metinDugme")
+        yap.setToolTip("Excel'den kopyaladığınız bir sütunu (alt alta değerler) kutulara dağıtır.")
+        yap.clicked.connect(lambda: self.yapistir(QGuiApplication.clipboard().text(), 0))
+        alt.addWidget(yap)
+        alt.addStretch(1)
+        vaz = QPushButton("Vazgeç")
+        vaz.setObjectName("ikinciDugme")
+        vaz.clicked.connect(self.reject)
+        self.tamam = QPushButton("Kaydet")
+        self.tamam.setObjectName("ikinciDugme")
+        self.tamam.clicked.connect(lambda: self._kabul())
+        self.sonraki = QPushButton("Kaydet, sonrakine geç")
+        self.sonraki.setObjectName("anaDugme")
+        self.sonraki.clicked.connect(lambda: self._kabul(sonraki=True))
+        self.sonraki.setVisible(ekran.sonraki_kart(s, a) is not None)
+        for d in (yap, vaz, self.tamam, self.sonraki):
+            d.setCursor(Qt.PointingHandCursor)
+            d.setAutoDefault(False)
+        for d in (vaz, self.tamam, self.sonraki):
+            alt.addWidget(d)
+        kok.addLayout(alt)
+        self._yenile()
+        self.kutular[0].setFocus()
+
+    # --------------------------------------------------------------
+    def _degerler(self):
+        """Kutulardaki değerler; dokunulmayan kutu dosyadaki tam değeri korur. Hatalılar ayrıca döner."""
+        mevcut = self.ekran.veri.get((self.s, self.a)) or [None] * self.ekran.tekrar
+        out, hatali = [], []
+        for i, k in enumerate(self.kutular):
+            if k.text() == self._ilk_yazi[i]:
+                out.append(mevcut[i])
+                continue
+            try:
+                out.append(sayi_oku(k.text()))
+            except ValueError:
+                out.append(None)
+                hatali.append(i)
+        return out, hatali
+
+    def _yenile(self):
+        degerler, hatali = self._degerler()
+        for i, k in enumerate(self.kutular):
+            k.setProperty("hatali", i in hatali)
+            k.style().unpolish(k)
+            k.style().polish(k)
+        ist = yerel_istatistik(degerler)
+        limit = self.ekran.grubbs_limiti()
+        for anahtar, v in self.ozet.items():
+            x = ist.get(anahtar)
+            v.setText("–" if x is None else sayi_yazisi(x, 2 if anahtar == "rsd" else 3, sade=False))
+            kotu = x is not None and ((anahtar == "rsd" and x >= self.ekran.rsd_limiti())
+                                      or (anahtar in ("glow", "ghigh") and bool(limit) and x >= limit))
+            v.setProperty("kotu", kotu)
+            v.style().unpolish(v)
+            v.style().polish(v)
+        self.serit.ayarla(degerler)
+        if hatali:
+            self.not_.setText("Kırmızı kutular sayı değil. Örnek: 10,4")
+        else:
+            self.not_.setText("Sınırlar: Grubb < %s, %%RSD < %s"
+                              % (sayi_yazisi(limit, 2), sayi_yazisi(self.ekran.rsd_limiti(), 1)))
+        self.tamam.setEnabled(not hatali)
+        self.sonraki.setEnabled(not hatali)
+
+    def sonraki_kutu(self, i):
+        if i + 1 < len(self.kutular):
+            self.kutular[i + 1].setFocus()
+            self.kutular[i + 1].selectAll()
+        elif self.sonraki.isVisible() and self.sonraki.isEnabled():
+            self._kabul(sonraki=True)
+        elif self.tamam.isEnabled():
+            self._kabul()
+
+    def yapistir(self, metin, baslangic):
+        """Excel'den kopyalanan sütunu (ya da satırı) kutulara dağıtır; sayı olmayanları atlar."""
+        sayilar = []
+        for x in re.split(r"[\t\r\n;]+", metin):
+            try:
+                if x.strip() and sayi_oku(x) is not None:
+                    sayilar.append(x.strip())
+            except ValueError:
+                pass
+        for j, x in enumerate(sayilar):
+            if baslangic + j < len(self.kutular):
+                self.kutular[baslangic + j].setText(x)
+
+    def _kabul(self, sonraki=False):
+        degerler, hatali = self._degerler()
+        if hatali:
+            return
+        self.ekran.veri[(self.s, self.a)] = degerler
+        self.sonraki_istendi = sonraki
+        self.accept()
 
 
 # ---------------------------------------------------------------------------
@@ -142,67 +430,108 @@ class MatrisEkrani(EkranIskeleti):
         super().__init__(tanim, belge, parent)
         self.sayfa = tanim["sayfa"]
         self.gruplar = tanim["gruplar"]
-        self.sutunlar = [s for g in self.gruplar for s in g["sutunlar"]]      # B..J
-        self.satir_sayisi = tanim["son_satir"] - tanim["ilk_satir"] + 1
-        self.analist_sayisi = tanim["analist"]["sayi"]
+        self.kapasite = len(self.gruplar[0]["sutunlar"])    # Excel şablonundaki analist sütunu sayısı
+        self.tekrar = tanim["son_satir"] - tanim["ilk_satir"] + 1
         self.istatistikler = tanim.get("istatistikler", [])
+        self.anova = tanim.get("anova")
+        self.analistler = []    # ['ST', 'MA', ...] — sayısı serbest
+        self.veri = {}          # (derişim no, analist no) -> [tekrar değerleri]
+        self.seviye_adlari = []
+        self.anova_sonuclari = []
+        self.kartlar = {}
+        self._ist_satirlari = []
 
         self.ekle(self._bilgi_karti())
-        self._kok.addSpacing(26)
+        self._kok.addSpacing(22)
 
+        # ---- ölçümler: kart ızgarası ----
+        bw = QWidget()
+        bas = QHBoxLayout(bw)
+        bas.setContentsMargins(0, 0, 0, 0)
         b = QLabel("Ölçümler")
         b.setObjectName("bolumBaslik")
-        self.ekle(b)
+        bas.addWidget(b)
+        bas.addStretch(1)
+        tablo_yap = QPushButton("Excel'den tablo yapıştır")
+        tablo_yap.setObjectName("metinDugme")
+        tablo_yap.setCursor(Qt.PointingHandCursor)
+        tablo_yap.setToolTip("TA1 sayfasındaki gibi kopyalanmış bütün bloğu yapıştırır: "
+                             "her derişim için analistler yan yana, tekrarlar alt alta.")
+        tablo_yap.clicked.connect(lambda: self.yapistir(QGuiApplication.clipboard().text()))
+        bas.addWidget(tablo_yap)
+        self.ekle(bw)
         self._kok.addSpacing(6)
-        self.tablo = MatrisTablo(self)
-        self.baslik = matris_tablosu_hazirla(self.tablo, self.satir_sayisi, len(self.sutunlar), "Tekrar")
-        self.tablo.setEditTriggers(QAbstractItemView.AllEditTriggers)
-        self.tablo.itemChanged.connect(self._hucre_degisti)
-        self.ekle(self.tablo)
-        ipucu = QLabel("Beyaz hücrelere yazın; Enter ile alt satıra geçilir. Excel'den kopyaladığınız "
-                       "bloğu ilk hücreyi seçip Ctrl+V ile yapıştırabilirsiniz.")
-        ipucu.setObjectName("ipucu")
-        ipucu.setWordWrap(True)
-        self.ekle(ipucu)
+        self.uyari = QLabel()
+        self.uyari.setObjectName("uyariKart")
+        self.uyari.setWordWrap(True)
+        self.ekle(self.uyari)
+        self.izgara_kap = QFrame()
+        self.izgara_kap.setObjectName("izgara")
+        self.izgara = QGridLayout(self.izgara_kap)
+        self.izgara.setContentsMargins(16, 12, 16, 16)
+        self.izgara.setHorizontalSpacing(10)
+        self.izgara.setVerticalSpacing(10)
+        self.ekle(self.izgara_kap)
+        ip0 = QLabel("Karta tıklayın; açılan pencerede tekrarları yazın (Enter ile alttakine geçilir).")
+        ip0.setObjectName("ipucu")
+        self.ekle(ip0)
 
-        if self.istatistikler:
+        # ---- istatistikler: her satır bir analist, her sütun bir istatistik ----
+        self._kok.addSpacing(26)
+        b2 = QLabel("İstatistikler")
+        b2.setObjectName("bolumBaslik")
+        self.ekle(b2)
+        self._kok.addSpacing(6)
+        self.ist_tablo = QTableWidget()
+        self.ist_tablo.setObjectName("matrisTablo")
+        self._tablo_ortak(self.ist_tablo)
+        self.ekle(self.ist_tablo)
+        ip = QLabel("Değerler Excel formüllerinden gelir. Kırmızı hücreler sınırı geçenlerdir.")
+        ip.setObjectName("ipucu")
+        self.ekle(ip)
+
+        # ---- ANOVA ----
+        if self.anova:
             self._kok.addSpacing(26)
-            b2 = QLabel("İstatistikler")
-            b2.setObjectName("bolumBaslik")
-            self.ekle(b2)
+            b3 = QLabel("ANOVA: Tek Etken")
+            b3.setObjectName("bolumBaslik")
+            self.ekle(b3)
             self._kok.addSpacing(6)
-            self.ist_tablo = MatrisTablo(None)
-            satir = len(self.istatistikler) + 1          # + en altta sütun sütun "Uygunluk"
-            self.ist_baslik = matris_tablosu_hazirla(self.ist_tablo, satir, len(self.sutunlar), "",
-                                                     satir_yuksekligi=IST_SATIR)
-            self.ist_tablo.setEditTriggers(QAbstractItemView.NoEditTriggers)
-            self.ist_tablo.setSelectionMode(QAbstractItemView.NoSelection)
-            self.ist_tablo.setFocusPolicy(Qt.NoFocus)
-            self.ekle(self.ist_tablo)
-            ip2 = QLabel("Kırmızı hücreler sınırı geçen değerlerdir; üzerine gelince sınır görünür.")
-            ip2.setObjectName("ipucu")
-            self.ekle(ip2)
-
-        # derişim grupları ve aralarındaki ayırıcılar
-        ilk = 1
-        for t in [self.tablo] + ([self.ist_tablo] if self.istatistikler else []):
-            t.ayirici_sutunlar = []
-        for g in self.gruplar:
-            for t in [self.tablo] + ([self.ist_tablo] if self.istatistikler else []):
-                t.ayirici_sutunlar.append(ilk)
-            ilk += len(g["sutunlar"])
+            self.anova_tablo = QTableWidget()
+            self.anova_tablo.setObjectName("matrisTablo")
+            self._tablo_ortak(self.anova_tablo)
+            self.ekle(self.anova_tablo)
+            ip3 = QLabel("Analistler arasında fark var mı? F < F ölçütü ise UYGUN. "
+                         "Kaydedince TA-ANOVA sayfasına yazılır.")
+            ip3.setObjectName("ipucu")
+            ip3.setWordWrap(True)
+            self.ekle(ip3)
 
         self._iskeleti_bitir()
         self.yukle()
 
+    @staticmethod
+    def _tablo_ortak(t):
+        t.verticalHeader().setVisible(False)
+        t.setShowGrid(False)
+        t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        t.setSelectionMode(QAbstractItemView.NoSelection)
+        t.setFocusPolicy(Qt.NoFocus)
+        t.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        t.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        t.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        t.horizontalHeader().setHighlightSections(False)
+
+    def _icerik_en_az(self):
+        return 640
+
     # ------------------------------------------------------------------
     def _bilgi_karti(self):
-        """Üstte analiz tarihi, altında üç analist yan yana (adlar sığacak genişlikte)."""
         kart = QFrame()
         kart.setObjectName("bilgiKart")
         g = QGridLayout(kart)
-        g.setContentsMargins(20, 16, 20, 16)
-        g.setHorizontalSpacing(16)
+        g.setContentsMargins(20, 14, 20, 14)
+        g.setHorizontalSpacing(24)
         g.setVerticalSpacing(6)
         et = QLabel(self.tanim["tarih"]["ad"])
         et.setObjectName("alanEtiket")
@@ -212,36 +541,35 @@ class MatrisEkrani(EkranIskeleti):
         self.tarih.setDisplayFormat("dd.MM.yyyy")
         self.tarih.setFixedSize(140, 34)
         self.tarih.dateChanged.connect(lambda _d: self._degisti())
-        g.addWidget(self.tarih, 1, 0, Qt.AlignLeft)
-        g.setRowMinimumHeight(2, 14)
-        self.analist_kutulari = []
-        for i in range(self.analist_sayisi):
-            e = QLabel("%d. analist" % (i + 1))
-            e.setObjectName("alanEtiket")
-            g.addWidget(e, 3, i)
-            k = AdKutusu()
-            k.setFixedHeight(34)
-            k.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-            k.activated.connect(lambda _i: self._analist_degisti())
-            g.addWidget(k, 4, i)
-            self.analist_kutulari.append(k)
-            g.setColumnStretch(i, 1)
-        not_ = QLabel("Her derişimde analistler bu sırayla ölçer; tablo başlıkları buradan gelir.")
-        not_.setObjectName("ipucu")
-        g.addWidget(not_, 5, 0, 1, self.analist_sayisi)
+        g.addWidget(self.tarih, 1, 0)
+        et2 = QLabel("Analistler")
+        et2.setObjectName("alanEtiket")
+        g.addWidget(et2, 0, 1)
+        sat = QHBoxLayout()
+        sat.setSpacing(12)
+        self.analist_ozeti = QLabel()
+        self.analist_ozeti.setObjectName("analistOzeti")
+        sat.addWidget(self.analist_ozeti)
+        sat.addStretch(1)
+        self.ekle_dugme = QPushButton("+  Analist ekle")
+        self.ekle_dugme.setObjectName("ikinciDugme")
+        self.ekle_dugme.setCursor(Qt.PointingHandCursor)
+        self.ekle_dugme.clicked.connect(self._analist_menusu)
+        sat.addWidget(self.ekle_dugme)
+        g.addLayout(sat, 1, 1)
+        g.setColumnStretch(1, 1)
         return kart
 
     # ------------------------------------------------------------------
-    def _hucre(self, sutun, satir_no):
-        return "%s%d" % (sutun, self.tanim["ilk_satir"] + satir_no)
+    # Excel'den okuma
+    # ------------------------------------------------------------------
+    def _hucre(self, sutun, tekrar_no):
+        return "%s%d" % (sutun, self.tanim["ilk_satir"] + tekrar_no)
 
-    def _analist_hucreleri(self, i):
-        """i. analistin kısaltmasının yazıldığı hücreler (her derişimde bir tane)."""
-        satir = self.tanim["analist"]["satir"]
-        return ["%s%d" % (g["sutunlar"][i], satir) for g in self.gruplar]
-
-    def _grup_adlari(self):
-        return [str(self.belge.deger(self.sayfa, g["ad_hucresi"]) or "").strip() for g in self.gruplar]
+    def _sutun(self, s, a):
+        """Derişim s, analist a için Excel sütunu (şablonda yoksa None)."""
+        sut = self.gruplar[s]["sutunlar"]
+        return sut[a] if a < len(sut) else None
 
     def yukle(self):
         self._yukleniyor = True
@@ -249,172 +577,474 @@ class MatrisEkrani(EkranIskeleti):
         d = excel_tarihinden(self.belge.deger(s, self.tanim["tarih"]["hucre"]))
         if d:
             tarih_yaz(self.tarih, d)
-        for i, k in enumerate(self.analist_kutulari):
-            personel_doldur(k, self.ayarlar, str(self.belge.deger(s, self._analist_hucreleri(i)[0]) or ""), "Seçin")
-        self._dosyadaki = {}   # (satır, sütun) -> (ekrandaki yazı, dosyadaki tam değer)
-        for r in range(self.satir_sayisi):
-            no = hucre_ogesi("%d" % (r + 1), "salt", sola=True)
-            self.tablo.setItem(r, 0, no)
-            for c, sut in enumerate(self.sutunlar):
-                v = self.belge.deger(s, self._hucre(sut, r))
-                yazi = sayi_yazisi(v, 3)
-                self._dosyadaki[(r, c + 1)] = (yazi, v)
-                self.tablo.setItem(r, c + 1, hucre_ogesi(yazi, "giris"))
-        ilk = 1
-        self.baslik.gruplar = []
-        for ad, g in zip(self._grup_adlari(), self.gruplar):
-            self.baslik.gruplar.append((ad, ilk, ilk + len(g["sutunlar"]) - 1))
-            ilk += len(g["sutunlar"])
-        if self.istatistikler:
-            self.ist_baslik.gruplar = list(self.baslik.gruplar)
-            for r, ist in enumerate(self.istatistikler):
-                self.ist_tablo.setItem(r, 0, hucre_ogesi("", "salt"))
-                self.ist_tablo.setCellWidget(r, 0, self._ist_etiketi(ist))
-            self.ist_tablo.setItem(len(self.istatistikler), 0, hucre_ogesi("", "salt"))
-            self.ist_tablo.setCellWidget(len(self.istatistikler), 0, self._ist_etiketi({"ad": "Uygunluk"}, kalin=True))
+        self.seviye_adlari = [str(self.belge.deger(s, g["ad_hucresi"]) or "Derişim %d" % (i + 1)).strip()
+                              for i, g in enumerate(self.gruplar)]
+        satir = self.tanim["analist"]["satir"]
+        self.analistler, self.veri = [], {}
+        for a in range(self.kapasite):
+            kisa = str(self.belge.deger(s, "%s%d" % (self._sutun(0, a), satir)) or "").strip()
+            dolu = any(self.belge.deger(s, self._hucre(self._sutun(si, a), r)) is not None
+                       for si in range(len(self.gruplar)) for r in range(self.tekrar))
+            if not kisa and not dolu:
+                continue
+            ai = len(self.analistler)
+            self.analistler.append(kisa)
+            for si in range(len(self.gruplar)):
+                self.veri[(si, ai)] = [self.belge.deger(s, self._hucre(self._sutun(si, a), r))
+                                       for r in range(self.tekrar)]
         self._yukleniyor = False
         self.hatali.clear()
-        self._basliklari_yaz()
+        self._yeniden_diz()
+
+    # ------------------------------------------------------------------
+    # Analist işlemleri
+    # ------------------------------------------------------------------
+    def _secili_kisiler(self):
+        return [kisi_bul(self.ayarlar, k) for k in self.analistler]
+
+    def _analist_menusu(self):
+        m = QMenu(self)
+        secili = [p["kisa"] for p in self._secili_kisiler() if p]
+        liste = [p for p in personel_listesi(self.ayarlar)
+                 if p["kisa"] not in secili and p["kisa"] not in self.analistler]
+        if not liste:
+            a = m.addAction("Eklenecek kişi yok. Personel sayfasından ekleyin.")
+            a.setEnabled(False)
+        for p in liste:
+            m.addAction("%s  –  %s" % (p["kisa"], p["ad"]), lambda k=p["kisa"]: self._analist_ekle(k))
+        m.exec(self.ekle_dugme.mapToGlobal(self.ekle_dugme.rect().bottomLeft()))
+
+    def _analist_ekle(self, kisa):
+        a = len(self.analistler)
+        self.analistler.append(kisa)
+        for s in range(len(self.gruplar)):
+            self.veri[(s, a)] = [None] * self.tekrar
+        self._yeniden_diz()
+        self._degisti()
+
+    def _analist_cikar(self, a):
+        dolu = any(v is not None for s in range(len(self.gruplar)) for v in (self.veri.get((s, a)) or []))
+        if dolu and QMessageBox.question(
+                self, "Analisti çıkar", "%s ve girdiği bütün değerler çıkarılsın mı?" % self.analistler[a]
+        ) != QMessageBox.Yes:
+            return
+        del self.analistler[a]
+        yeni = {}
+        for (s, b), v in self.veri.items():
+            if b != a:
+                yeni[(s, b if b < a else b - 1)] = v
+        self.veri = yeni
+        self._yeniden_diz()
+        self._degisti()
+
+    def _analist_tasi(self, a, yon):
+        b = a + yon
+        if not 0 <= b < len(self.analistler):
+            return
+        self.analistler[a], self.analistler[b] = self.analistler[b], self.analistler[a]
+        for s in range(len(self.gruplar)):
+            self.veri[(s, a)], self.veri[(s, b)] = self.veri.get((s, b)), self.veri.get((s, a))
+        self._yeniden_diz()
+        self._degisti()
+
+    # ------------------------------------------------------------------
+    # Izgara
+    # ------------------------------------------------------------------
+    def _yeniden_diz(self):
+        """Analist sayısı ya da sırası değişince kart ızgarasını ve tabloları baştan kurar."""
+        while self.izgara.count():
+            it = self.izgara.takeAt(0)
+            w = it.widget()
+            if w:
+                w.hide()               # hemen gizle; yoksa silinene kadar eskisi üstte görünür
+                w.setParent(None)
+                w.deleteLater()
+        self.kartlar = {}
+        k = QLabel("Analist")
+        k.setObjectName("alanEtiket")
+        self.izgara.addWidget(k, 0, 0, Qt.AlignBottom)
+        for s, ad in enumerate(self.seviye_adlari):
+            l = QLabel(ad)
+            l.setObjectName("izgaraBaslik")
+            l.setAlignment(Qt.AlignCenter)
+            self.izgara.addWidget(l, 0, s + 1)
+        n = len(self.analistler)
+        for a, kisa in enumerate(self.analistler):
+            kisi = kisi_bul(self.ayarlar, kisa)
+            bas = AnalistBasligi(kisa, kisi["ad"] if kisi else None, a == 0, a == n - 1,
+                                 lambda _c=False, x=a: self._analist_tasi(x, -1),
+                                 lambda _c=False, x=a: self._analist_tasi(x, +1),
+                                 lambda _c=False, x=a: self._analist_cikar(x))
+            bas.setFixedWidth(SATIR_BASI)
+            self.izgara.addWidget(bas, a + 1, 0)
+            for s in range(len(self.gruplar)):
+                kart = OlcumKarti()
+                kart.tiklandi.connect(lambda x=s, y=a: self.pencere_ac(x, y))
+                self.izgara.addWidget(kart, a + 1, s + 1)
+                self.kartlar[(s, a)] = kart
+        if not n:
+            bos = QLabel("Henüz analist yok. Yukarıdan  “+ Analist ekle”  ile başlayın; "
+                         "her analist için derişim başına bir kart açılır.")
+            bos.setObjectName("bosDurum")
+            bos.setWordWrap(True)
+            bos.setAlignment(Qt.AlignCenter)
+            bos.setMinimumHeight(90)
+            self.izgara.addWidget(bos, 1, 0, 1, len(self.gruplar) + 1)
+        self.izgara.setColumnMinimumWidth(0, SATIR_BASI)
+        for s in range(len(self.gruplar)):
+            self.izgara.setColumnStretch(s + 1, 1)
+        self._istatistik_tablosunu_kur()
+        if self.anova:
+            self._anova_tablosunu_kur()
+        self._uyumu_goster()
         self.sonuclari_yenile()
 
-    def _ist_siniri(self, ist):
-        """'< 7,3' gibi sınır yazısı (varsa). Grubbs sınırı Excel'deki tablo değeri hücresinden okunur."""
-        if ist.get("limit_hucresi"):
-            return "< " + sayi_yazisi(self.belge.deger(self.sayfa, ist["limit_hucresi"]), 2)
-        return ist.get("limit", "")
+    def _uyumu_goster(self):
+        n = len(self.analistler)
+        self.analist_ozeti.setText("%d analist" % n if n else "Analist seçilmedi")
+        engel = self.kaydetme_engeli() if n else None   # analist yokken boş ızgara zaten anlatıyor
+        self.uyari.setVisible(bool(engel))
+        self.uyari.setText(engel or "")
 
-    def _ist_etiketi(self, ist, kalin=False):
-        """İstatistik satırının adı; sınırı varsa altında küçük gri yazıyla."""
-        sinir = self._ist_siniri(ist)
-        et = QLabel()
-        et.setObjectName("istEtiket")
-        et.setText("<span style='font-weight:%d'>%s</span>%s" % (
-            700 if kalin else 500, ist.get("kisa_ad", ist["ad"]),
-            "<br><span style='color:#7C8B86; font-size:8pt'>sınır %s</span>" % sinir.replace("<", "&lt;") if sinir else ""))
-        et.setContentsMargins(10, 0, 4, 0)
-        if ist.get("aciklama"):
-            et.setToolTip(ist["aciklama"])
-        return et
+    def kaydetme_engeli(self):
+        """Kaydetmeye engel bir durum varsa açıklaması (metot sayfası kaydetmeden önce sorar)."""
+        n = len(self.analistler)
+        if n == self.kapasite:
+            return None
+        if n == 0:
+            return "Analist seçilmedi."
+        return ("Excel şablonunda her derişim için %d analist sütunu var, şu an %d analist seçili. "
+                "Değerleri girip sonuçları görebilirsiniz; Excel'e sütun ekleme/çıkarma henüz yapılmadığı için "
+                "bu haliyle kaydedilemez (formüller bozulmasın diye)." % (self.kapasite, n))
 
-    def _basliklari_yaz(self):
-        """Alt kat başlıkları: analist kısaltmaları (kutulardan)."""
-        kisalar = [k.currentData() or "–" for k in self.analist_kutulari]
-        for t in [self.tablo] + ([self.ist_tablo] if self.istatistikler else []):
-            for c in range(len(self.sutunlar)):
-                it = QTableWidgetItem(kisalar[c % self.analist_sayisi])
-                it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                t.setHorizontalHeaderItem(c + 1, it)
+    def sonraki_kart(self, s, a):
+        """Pencerede 'sonrakine geç' için sıra: aynı analistin sonraki derişimi, sonra alttaki analist."""
+        s += 1
+        if s >= len(self.gruplar):
+            s, a = 0, a + 1
+        return (s, a) if a < len(self.analistler) else None
 
-    # ------------------------------------------------------------------
-    def _analist_degisti(self):
-        self._basliklari_yaz()
-        self._degisti()
-
-    def _degisti(self):
-        if self._yukleniyor:
-            return
-        QTimer.singleShot(60, self.sonuclari_yenile)
-        self.degisti.emit()
-
-    def _hucre_degisti(self, it):
-        if self._yukleniyor or it.column() == 0:
-            return
-        anahtar = (it.row(), it.column())
-        try:
-            sayi = sayi_oku(it.text())
-            self.hatali.discard(anahtar)
-            it.setBackground(QBrush(QColor("#FFFFFF")))
-            it.setToolTip("")
-            self._yukleniyor = True
-            it.setText(sayi_yazisi(sayi, 3))
-            self._yukleniyor = False
-        except ValueError:
-            self.hatali.add(anahtar)
-            it.setBackground(QBrush(QColor("#F8E3E0")))
-            it.setToolTip("Sayı değil. Örnek: 10,4")
-        self._degisti()
+    def pencere_ac(self, s, a):
+        while True:
+            p = DegerPenceresi(self, s, a, self)
+            if p.exec() != QDialog.Accepted:
+                return
+            self._degisti()
+            if not p.sonraki_istendi:
+                return
+            nxt = self.sonraki_kart(s, a)
+            if nxt is None:
+                return
+            s, a = nxt
 
     def yapistir(self, metin):
-        """Excel'den kopyalanan bloğu seçili hücreden başlayarak yapıştırır.
-        Sayı olmayan satırlar (başlık satırı: ST MA RA...) atlanır. Blok tablodan bir sütun genişse
-        ilk sütun (tarih sütunu) atlanır."""
-        satirlar = [s.split("\t") for s in metin.replace("\r", "").split("\n") if s.strip()]
-
-        def sayi_mi(x):
-            try:
-                return sayi_oku(x) is not None
-            except ValueError:
-                return False
-        satirlar = [s for s in satirlar if any(sayi_mi(x) for x in s[1:] or s)]
-        if not satirlar:
+        """Excel'den kopyalanan bloğu dağıtır: sütunlar derişim sırasıyla, her derişimde analistler yan yana.
+        Başlık satırı (ST MA RA ...) ve baştaki tarih sütunu atlanır."""
+        n = len(self.analistler)
+        if not n:
+            QMessageBox.information(self, "Yapıştır", "Önce analistleri ekleyin; sütunlar onlara göre dağıtılır.")
             return
-        if max(len(s) for s in satirlar) == len(self.sutunlar) + 1:
-            satirlar = [s[1:] for s in satirlar]   # baştaki tarih sütunu
-        r0 = max(self.tablo.currentRow(), 0)
-        c0 = max(self.tablo.currentColumn(), 1)
-        for i, satir in enumerate(satirlar):
-            for j, x in enumerate(satir):
-                r, c = r0 + i, c0 + j
-                if r < self.satir_sayisi and 1 <= c <= len(self.sutunlar):
-                    self.tablo.item(r, c).setText(re.sub(r"\s", "", x))   # _hucre_degisti kontrol eder
+        satirlar = [x.split("\t") for x in metin.replace("\r", "").split("\n") if x.strip()]
+
+        def sayi(x):
+            try:
+                return sayi_oku(x)
+            except ValueError:
+                return None
+        satirlar = [r for r in satirlar if sum(sayi(x) is not None for x in r) >= 2]
+        beklenen = n * len(self.gruplar)
+        satirlar = [r[1:] if len(r) == beklenen + 1 else r for r in satirlar]
+        if not satirlar or max(len(r) for r in satirlar) < beklenen:
+            QMessageBox.information(self, "Yapıştır", "Panodaki blokta %d sütun bekleniyordu (%d derişim × %d analist)."
+                                    % (beklenen, len(self.gruplar), n))
+            return
+        for s in range(len(self.gruplar)):
+            for a in range(n):
+                sutun = s * n + a
+                self.veri[(s, a)] = [sayi(satirlar[r][sutun]) if r < len(satirlar) and sutun < len(satirlar[r]) else None
+                                     for r in range(self.tekrar)]
+        self._degisti()
 
     # ------------------------------------------------------------------
+    # Girişler ve hesap
+    # ------------------------------------------------------------------
+    def _analist_degerleri(self, s, a):
+        if a < len(self.analistler):
+            return self.veri.get((s, a)) or [None] * self.tekrar
+        return [None] * self.tekrar
+
     def _girisler(self, onizleme):
-        s = self.sayfa
+        s0 = self.sayfa
         out = {}
         d = tarih_oku(self.tarih)
-        out[(s, self.tanim["tarih"]["hucre"])] = excel_tarihine(d) if onizleme else d
-        for i, k in enumerate(self.analist_kutulari):
-            for h in self._analist_hucreleri(i):
-                out[(s, h)] = k.currentData() or None
-        for r in range(self.satir_sayisi):
-            for c, sut in enumerate(self.sutunlar):
-                if (r, c + 1) in self.hatali:
-                    continue
-                yazi = self.tablo.item(r, c + 1).text()
-                eski = self._dosyadaki.get((r, c + 1))
-                # dokunulmayan hücre dosyadaki tam değeriyle kalır (10,450000000000044 gibi; yuvarlanmaz)
-                out[(s, self._hucre(sut, r))] = eski[1] if eski and eski[0] == yazi else sayi_oku(yazi)
+        out[(s0, self.tanim["tarih"]["hucre"])] = excel_tarihine(d) if onizleme else d
+        satir = self.tanim["analist"]["satir"]
+        for s in range(len(self.gruplar)):
+            for a in range(self.kapasite):        # şablondaki her sütun: analist yoksa boşaltılır
+                sut = self._sutun(s, a)
+                out[(s0, "%s%d" % (sut, satir))] = self.analistler[a] if a < len(self.analistler) else None
+                degerler = self._analist_degerleri(s, a)
+                for r in range(self.tekrar):
+                    out[(s0, self._hucre(sut, r))] = degerler[r]
+        if not onizleme and self.anova:
+            out.update(self._anova_girisleri(d))
+        return out
+
+    def _anova_girisleri(self, tarih):
+        """TA-ANOVA sayfası: ölçümlerin kopyası + her derişim için Anova: Tek Etken tablosu (sabit sayılar)."""
+        an, out = self.anova, {}
+        sa = an["sayfa"]
+        out[(sa, an["tarih"])] = tarih
+        for s, cols in enumerate(an["veri_sutunlari"]):
+            for a, sut in enumerate(cols):
+                out[(sa, "%s%d" % (sut, an["analist_satiri"]))] = self.analistler[a] if a < len(self.analistler) else None
+                degerler = self._analist_degerleri(s, a)
+                for r in range(self.tekrar):
+                    out[(sa, "%s%d" % (sut, an["veri_ilk_satir"] + r))] = degerler[r]
+        for s, blok in enumerate(an["bloklar"]):
+            res = self.anova_sonuclari[s] if s < len(self.anova_sonuclari) else None
+            for i in range(len(an["veri_sutunlari"][s])):
+                r = blok["ozet_ilk_satir"] + i
+                o = res["ozet"][i] if res and i < len(res["ozet"]) else None
+                for col, key in zip("CDEF", ("say", "toplam", "ortalama", "varyans")):
+                    out[(sa, "%s%d" % (col, r))] = o[key] if o else None
+            r = blok["anova_satir"]
+            for col, key in zip("CDEFGH", ("ss_ara", "df_ara", "ms_ara", "F", "p", "F_kritik")):
+                out[(sa, "%s%d" % (col, r))] = res[key] if res else None
+            for col, key in zip("CDE", ("ss_ic", "df_ic", "ms_ic")):
+                out[(sa, "%s%d" % (col, r + 1))] = res[key] if res else None
+            for col, key in zip("CD", ("ss_top", "df_top")):
+                out[(sa, "%s%d" % (col, r + 3))] = res[key] if res else None
         return out
 
     def girisler(self):
         return self._girisler(onizleme=False)
 
+    def _degisti(self):
+        if self._yukleniyor:
+            return
+        QTimer.singleShot(30, self.sonuclari_yenile)
+        self.degisti.emit()
+
+    def grubbs_limiti(self):
+        for ist in self.istatistikler:
+            if ist.get("limit_hucresi"):
+                return self.belge.deger(self.sayfa, ist["limit_hucresi"])
+        return None
+
+    def rsd_limiti(self):
+        for ist in self.istatistikler:
+            if ist.get("limit_degeri") is not None:
+                return ist["limit_degeri"]
+        return 7.3
+
+    def _anovalari_hesapla(self):
+        """Her derişim için analistler arası tek etkenli ANOVA (en az 2 analist, değerler tam olmalı)."""
+        self.anova_sonuclari = []
+        for s in range(len(self.gruplar)):
+            gruplar = [self.veri.get((s, a)) or [] for a in range(len(self.analistler))]
+            if len(gruplar) >= 2 and all(len(g) == self.tekrar and all(v is not None for v in g) for g in gruplar):
+                try:
+                    self.anova_sonuclari.append(tek_etken(gruplar))
+                    continue
+                except ZeroDivisionError:
+                    pass
+            self.anova_sonuclari.append(None)
+
     def sonuclari_yenile(self):
         self.belge.onizle(self._girisler(onizleme=True))
-        if self.istatistikler:
-            self._istatistikleri_yaz()
+        self._anovalari_hesapla()
+        self._kartlari_yaz()
+        self._istatistikleri_yaz()
+        if self.anova:
+            self._anova_yaz()
         self._sonuclari_goster()
 
+    # ------------------------------------------------------------------
+    # Kartlar
+    # ------------------------------------------------------------------
+    def _kart_durumu(self, s, a):
+        degerler = self.veri.get((s, a)) or []
+        dolu = sum(v is not None for v in degerler)
+        if dolu == 0:
+            return "bos"
+        if dolu < self.tekrar:
+            return "eksik"
+        if len(self.analistler) == self.kapasite:      # Excel'in kendi UYGUN / UYGUN DEĞİL hücreleri
+            sut = self._sutun(s, a)
+            kararlar = [str(self.belge.deger(self.sayfa, "%s%d" % (sut, ist["karar_satiri"])) or "")
+                        for ist in self.istatistikler if ist.get("karar_satiri")]
+            return "degil" if any("DEĞİL" in k.upper() or not k for k in kararlar) else "uygun"
+        ist = yerel_istatistik(degerler)       # Excel sütunu yoksa ekranda aynı sınırlarla kontrol
+        lim = self.grubbs_limiti() or 99
+        iyi = (ist.get("rsd") or 0) < self.rsd_limiti() and (ist.get("glow") or 0) < lim and (ist.get("ghigh") or 0) < lim
+        return "uygun" if iyi else "degil"
+
+    def _kartlari_yaz(self):
+        for (s, a), kart in self.kartlar.items():
+            degerler = self.veri.get((s, a)) or [None] * self.tekrar
+            kart.goster(degerler, self.tekrar, yerel_istatistik(degerler), self._kart_durumu(s, a))
+
+    # ------------------------------------------------------------------
+    # İstatistik tablosu: satırlar derişim > analist, sütunlar Excel'deki istatistikler
+    # ------------------------------------------------------------------
+    def _istatistik_tablosunu_kur(self):
+        t = self.ist_tablo
+        t.clear()
+        t.clearSpans()
+        basliklar = [""]
+        for ist in self.istatistikler:
+            sinir = self._sinir(ist)
+            basliklar.append(ist.get("baslik", ist["ad"]) + ("\n" + sinir if sinir else ""))
+        basliklar.append("Uygunluk")
+        t.setColumnCount(len(basliklar))
+        for i, b in enumerate(basliklar):
+            it = QTableWidgetItem(b)
+            it.setTextAlignment((Qt.AlignLeft if i == 0 else Qt.AlignRight) | Qt.AlignVCenter)
+            if 0 < i <= len(self.istatistikler) and self.istatistikler[i - 1].get("aciklama"):
+                it.setToolTip(self.istatistikler[i - 1]["aciklama"])
+            t.setHorizontalHeaderItem(i, it)
+        hh = t.horizontalHeader()
+        hh.setFixedHeight(48)
+        hh.setSectionResizeMode(0, QHeaderView.Fixed)
+        t.setColumnWidth(0, 84)
+        for i in range(1, len(basliklar) - 1):
+            hh.setSectionResizeMode(i, QHeaderView.Stretch)
+        hh.setSectionResizeMode(len(basliklar) - 1, QHeaderView.Fixed)
+        t.setColumnWidth(len(basliklar) - 1, 78)
+        n = len(self.analistler)
+        satir_sayisi = len(self.gruplar) * (n + 1) if n else 0
+        t.setRowCount(satir_sayisi)
+        self._ist_satirlari = []    # (satır, derişim, analist)
+        r = 0
+        for s, ad in enumerate(self.seviye_adlari if n else []):
+            t.setSpan(r, 0, 1, len(basliklar))
+            bas = QTableWidgetItem(ad)
+            f = QFont()
+            f.setWeight(QFont.DemiBold)
+            bas.setFont(f)
+            bas.setBackground(QBrush(QColor("#EEF3F1")))
+            t.setItem(r, 0, bas)
+            t.setRowHeight(r, 28)
+            r += 1
+            for a in range(n):
+                kisi = kisi_bul(self.ayarlar, self.analistler[a])
+                it = QTableWidgetItem(self.analistler[a])
+                it.setToolTip(kisi["ad"] if kisi else "")
+                t.setItem(r, 0, it)
+                t.setRowHeight(r, 32)
+                self._ist_satirlari.append((r, s, a))
+                r += 1
+        yuks = sum(t.rowHeight(i) for i in range(satir_sayisi))
+        t.setFixedHeight(yuks + 48 + 4)
+        t.setVisible(bool(n))
+
+    def _sinir(self, ist):
+        if ist.get("limit_hucresi"):
+            return "< " + sayi_yazisi(self.belge.deger(self.sayfa, ist["limit_hucresi"]), 2)
+        return ist.get("limit", "")
+
     def _istatistikleri_yaz(self):
-        s = self.sayfa
-        kotu_renk, kotu_zemin = QColor(RENK["hata"]), QColor("#FBE4E1")
-        sutun_iyi = [True] * len(self.sutunlar)
-        for r, ist in enumerate(self.istatistikler):
-            for c, sut in enumerate(self.sutunlar):
-                v = self.belge.deger(s, "%s%d" % (sut, ist["satir"]))
-                it = hucre_ogesi(sayi_yazisi(v, ist.get("ondalik", 3), sade=False) if v is not None else "–", "salt")
-                it.setForeground(QBrush(QColor(RENK["murekkep"])))
-                if ist.get("aciklama"):
-                    it.setToolTip(ist["aciklama"])
-                if ist.get("karar_satiri"):
-                    karar = str(self.belge.deger(s, "%s%d" % (sut, ist["karar_satiri"])) or "")
-                    if "DEĞİL" in karar.upper() or not karar:
-                        sutun_iyi[c] = False
-                        it.setForeground(QBrush(kotu_renk))
-                        kf = QFont()
-                        kf.setWeight(QFont.DemiBold)
-                        it.setFont(kf)
-                        it.setBackground(QBrush(kotu_zemin))
-                        it.setToolTip("UYGUN DEĞİL  ·  sınır %s" % self._ist_siniri(ist))
-                self.ist_tablo.setItem(r, c + 1, it)
-        son = len(self.istatistikler)
-        kalin = QFont()
-        kalin.setWeight(QFont.Bold)
-        kalin.setPointSizeF(12)
-        for c, iyi in enumerate(sutun_iyi):
-            it = hucre_ogesi("✓" if iyi else "✕", "salt")
-            it.setForeground(QBrush(QColor(RENK["uygun"] if iyi else RENK["hata"])))
-            it.setFont(kalin)
-            it.setToolTip("Bu sütunun bütün kontrolleri uygun." if iyi else "Bu sütunda uygun olmayan kontrol var.")
-            self.ist_tablo.setItem(son, c + 1, it)
+        t = self.ist_tablo
+        uyumlu = len(self.analistler) == self.kapasite
+        for r, s, a in self._ist_satirlari:
+            sut = self._sutun(s, a) if uyumlu else None
+            yerel = yerel_istatistik(self.veri.get((s, a)) or [])
+            for c, ist in enumerate(self.istatistikler):
+                if sut is not None:
+                    v = self.belge.deger(self.sayfa, "%s%d" % (sut, ist["satir"]))
+                else:   # Excel'de karşılığı yok: ekranda hesaplanabilenler gösterilir
+                    v = {13: yerel.get("ort"), 14: yerel.get("sd"), 25: yerel.get("rsd"),
+                         17: yerel.get("glow"), 20: yerel.get("ghigh")}.get(ist["satir"])
+                it = QTableWidgetItem(sayi_yazisi(v, ist.get("ondalik", 3), sade=False) if isinstance(v, (int, float)) else "–")
+                it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if ist.get("karar_satiri") and sut is not None:
+                    k = str(self.belge.deger(self.sayfa, "%s%d" % (sut, ist["karar_satiri"])) or "")
+                    if "DEĞİL" in k.upper():
+                        it.setForeground(QBrush(QColor(RENK["hata"])))
+                        it.setBackground(QBrush(QColor("#FBE4E1")))
+                        it.setToolTip("UYGUN DEĞİL  ·  sınır %s" % self._sinir(ist))
+                t.setItem(r, c + 1, it)
+            durum = self._kart_durumu(s, a)
+            it = QTableWidgetItem({"uygun": "✓", "degil": "✕", "eksik": "eksik", "bos": "–"}[durum])
+            it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            renk = RENK["uygun"] if durum == "uygun" else RENK["hata"] if durum == "degil" else RENK["ikincil"]
+            it.setForeground(QBrush(QColor(renk)))
+            f = QFont()
+            f.setWeight(QFont.Bold)
+            it.setFont(f)
+            t.setItem(r, len(self.istatistikler) + 1, it)
+
+    # ------------------------------------------------------------------
+    # ANOVA tablosu
+    # ------------------------------------------------------------------
+    def _anova_tablosunu_kur(self):
+        t = self.anova_tablo
+        t.clear()
+        bas = ["", "F", "P-değeri", "F ölçütü", "Sonuç"]
+        t.setColumnCount(len(bas))
+        for i, b in enumerate(bas):
+            it = QTableWidgetItem(b)
+            it.setTextAlignment((Qt.AlignLeft if i == 0 else Qt.AlignRight) | Qt.AlignVCenter)
+            t.setHorizontalHeaderItem(i, it)
+        hh = t.horizontalHeader()
+        hh.setFixedHeight(36)
+        hh.setSectionResizeMode(0, QHeaderView.Fixed)
+        t.setColumnWidth(0, 84)
+        for i in range(1, len(bas)):
+            hh.setSectionResizeMode(i, QHeaderView.Stretch)
+        t.setRowCount(len(self.gruplar))
+        for s, ad in enumerate(self.seviye_adlari):
+            t.setItem(s, 0, QTableWidgetItem(ad))
+            t.setRowHeight(s, 32)
+        t.setFixedHeight(32 * len(self.gruplar) + 36 + 4)
+
+    def _anova_yaz(self):
+        t = self.anova_tablo
+        for s, res in enumerate(self.anova_sonuclari):
+            if res is None:
+                neden = "en az 2 analist gerekir" if len(self.analistler) < 2 else "değerler eksik"
+                for c, x in enumerate(["–", "–", "–", neden]):
+                    it = QTableWidgetItem(x)
+                    it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    it.setForeground(QBrush(QColor(RENK["ikincil"])))
+                    t.setItem(s, c + 1, it)
+                continue
+            uygun = res["F"] < res["F_kritik"]
+            for c, x in enumerate([sayi_yazisi(res["F"], 4, sade=False), sayi_yazisi(res["p"], 4, sade=False),
+                                   sayi_yazisi(res["F_kritik"], 4, sade=False), "UYGUN" if uygun else "UYGUN DEĞİL"]):
+                it = QTableWidgetItem(x)
+                it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if c == 3:
+                    it.setForeground(QBrush(QColor(RENK["uygun"] if uygun else RENK["hata"])))
+                    f = QFont()
+                    f.setWeight(QFont.DemiBold)
+                    it.setFont(f)
+                t.setItem(s, c + 1, it)
+
+    # ------------------------------------------------------------------
+    def _sonuclari_goster(self):
+        super()._sonuclari_goster()
+        uyumlu = len(self.analistler) == self.kapasite
+        for s, etiket in self.sonuc_etiketleri:
+            if s.get("tur") == "anova_ozet":
+                bitmis = [r for r in self.anova_sonuclari if r]
+                kotu = sum(1 for r in bitmis if r["F"] >= r["F_kritik"])
+                if not bitmis:
+                    etiket.setText("–")
+                    etiket.setObjectName("sonucDeger")
+                elif kotu:
+                    etiket.setText("✕  %d / %d uygun değil" % (kotu, len(self.gruplar)))
+                    etiket.setObjectName("kararDegil")
+                else:
+                    etiket.setText("✓  %d / %d uygun" % (len(bitmis), len(self.gruplar)))
+                    etiket.setObjectName("kararUygun")
+                etiket.style().unpolish(etiket)
+                etiket.style().polish(etiket)
+            elif not uyumlu:
+                # analist sayısı şablonla aynı değilken Excel'in birleşik sonuçları yanıltıcı olur
+                etiket.setText("–")
+                etiket.setObjectName("sonucDeger")
+                etiket.setToolTip("Analist sayısı Excel şablonuyla aynı olunca hesaplanır.")
+                etiket.style().unpolish(etiket)
+                etiket.style().polish(etiket)
