@@ -7,9 +7,10 @@
 # ---------------------------------------------------------------------------
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
-                               QFrame, QMessageBox, QScrollArea)
+                               QFrame, QScrollArea)
 
 from cekirdek.personel import kisaltma_uret, personel_listesi, personel_ekle, personel_sil
+from .parcalar import sor
 
 
 class PersonelEkrani(QWidget):
@@ -29,7 +30,7 @@ class PersonelEkrani(QWidget):
         ic.setObjectName("kaydirIc")
         kaydir.setWidget(ic)
         kok = QVBoxLayout(ic)
-        kok.setContentsMargins(36, 30, 36, 30)
+        kok.setContentsMargins(32, 22, 32, 28)
         kok.setSpacing(6)
         kok.setSizeConstraint(QVBoxLayout.SetMinimumSize)
 
@@ -92,7 +93,9 @@ class PersonelEkrani(QWidget):
         kok.addSpacing(6)
         self.liste = QVBoxLayout()
         self.liste.setSpacing(0)
-        lw = QWidget()
+        self.liste.setContentsMargins(20, 4, 12, 4)
+        lw = QFrame()
+        lw.setObjectName("kart")
         lw.setLayout(self.liste)
         lw.setMaximumWidth(640)
         kok.addWidget(lw)
@@ -120,9 +123,8 @@ class PersonelEkrani(QWidget):
         self.degisti.emit()
 
     def _sil(self, p):
-        if QMessageBox.question(self, "Personeli sil",
-                                "%s (%s) listeden silinsin mi?\nExcel dosyalarındaki kayıtlar değişmez."
-                                % (p["ad"], p["kisa"])) != QMessageBox.Yes:
+        if not sor(self, "Personeli sil", "%s (%s) listeden silinsin mi? Excel dosyalarındaki kayıtlar değişmez."
+                   % (p["ad"], p["kisa"]), "Sil", tehlike=True):
             return
         personel_sil(self.ayarlar, p["kisa"])
         self.listeyi_ciz()
@@ -139,16 +141,20 @@ class PersonelEkrani(QWidget):
         if not kisiler:
             bos = QLabel("Henüz personel eklenmedi.")
             bos.setObjectName("dosyaYok")
+            bos.setContentsMargins(0, 12, 0, 12)
             self.liste.addWidget(bos)
             return
-        for p in kisiler:
+        for i, p in enumerate(kisiler):
+            if i:
+                c = QFrame()
+                c.setObjectName("ayiriciInce")
+                self.liste.addWidget(c)
             satir = QFrame()
-            satir.setObjectName("satir")
             l = QHBoxLayout(satir)
             l.setContentsMargins(0, 10, 0, 10)
             kisa = QLabel(p["kisa"])
             kisa.setObjectName("kisaltmaRozet")
-            kisa.setFixedWidth(56)
+            kisa.setFixedSize(56, 28)
             kisa.setAlignment(Qt.AlignCenter)
             l.addWidget(kisa)
             l.addSpacing(10)

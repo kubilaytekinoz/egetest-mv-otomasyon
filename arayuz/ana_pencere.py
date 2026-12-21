@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # ANA PENCERE
-#   solda: metot validasyonları listesi (AKM, Florür, Klorür ...) + "Yeni metot" + Ayarlar
-#   sağda: seçilen metodun sayfası (arayuz/metot_sayfasi.py) ya da Ayarlar
+#   solda: kategoriler > metotlar > açık metodun adımları (durum işaretleriyle), altta Personel ve Ayarlar
+#          daraltılınca adımlar sadece işaret olarak kalır; buradan da gezilebilir
+#   sağda: seçilen metodun sayfası (arayuz/metot_sayfasi.py), Personel ya da Ayarlar
 # ---------------------------------------------------------------------------
-from PySide6.QtCore import Qt, QVariantAnimation, QEasingCurve
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
                                QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox,
                                QDialogButtonBox, QScrollArea)
@@ -15,8 +16,10 @@ from cekirdek.metotlar import (metotlari_listele, metot_olustur, metot_sil, hazi
 from .metot_sayfasi import MetotSayfasi
 from .ayarlar_ekrani import AyarlarEkrani
 from .personel_ekrani import PersonelEkrani
+from .parcalar import ikon, durum_ikonu, stil_yenile
+from .stil import RENK
 
-SURUM = "2.10.0"
+SURUM = "3.0.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -37,12 +40,12 @@ class YeniMetotPenceresi(QDialog):
         a.setWordWrap(True)
         l.addWidget(a)
         l.addSpacing(12)
-        l.addWidget(QLabel("Ad"))
+        l.addWidget(self._etiket("Ad"))
         self.ad = QLineEdit()
         self.ad.setPlaceholderText("ör. Florür (KMVÖ12)")
         l.addWidget(self.ad)
         l.addSpacing(10)
-        l.addWidget(QLabel("Kategori"))
+        l.addWidget(self._etiket("Kategori"))
         self.kategori = QComboBox()
         self.kategori.setEditable(True)          # listede yoksa yeni kategori yazılabilir
         self.kategori.addItems(kategorileri_listele())
@@ -50,7 +53,7 @@ class YeniMetotPenceresi(QDialog):
         self.kategori.lineEdit().setPlaceholderText("Seçin ya da yeni kategori yazın")
         l.addWidget(self.kategori)
         l.addSpacing(10)
-        l.addWidget(QLabel("Hazır veri ekranları"))
+        l.addWidget(self._etiket("Hazır veri ekranları"))
         self.tanim = QComboBox()
         self.tanim.addItem("Yok, sonra tanımlanacak", None)
         for t in hazir_tanimlar(program_klasoru()):
@@ -70,6 +73,12 @@ class YeniMetotPenceresi(QDialog):
         self.tamam.setEnabled(False)
         self.ad.textChanged.connect(lambda t: self.tamam.setEnabled(bool(t.strip())))
 
+    @staticmethod
+    def _etiket(yazi):
+        e = QLabel(yazi)
+        e.setObjectName("alanEtiket")
+        return e
+
     def _tanim_secildi(self):
         t = self.tanim.currentData()
         if not t:
@@ -81,7 +90,7 @@ class YeniMetotPenceresi(QDialog):
 
 
 class AnaPencere(QMainWindow):
-    GENIS, DAR = 248, 52     # sol menünün açık ve daraltılmış genişliği
+    GENIS, DAR = 244, 56     # sol menünün açık ve daraltılmış genişliği
 
     def __init__(self, ayarlar):
         super().__init__()
@@ -93,7 +102,7 @@ class AnaPencere(QMainWindow):
         self.liste_ogeleri = []     # menüdeki tüm başlık/metot düğmeleri (yeniden kurarken silinir)
 
         self.setWindowTitle("Egetest Metot Validasyon")
-        self.resize(1260, 800)
+        self.resize(1320, 820)
         self.setMinimumSize(1000, 640)
 
         merkez = QWidget()
@@ -108,7 +117,7 @@ class AnaPencere(QMainWindow):
         self.kenar.setObjectName("kenarCubugu")
         self.kenar.setFixedWidth(self.GENIS)
         m = QVBoxLayout(self.kenar)
-        m.setContentsMargins(16, 18, 16, 18)
+        m.setContentsMargins(12, 14, 12, 12)
         m.setSpacing(2)
         ust = QHBoxLayout()
         ust.setContentsMargins(0, 0, 0, 0)
@@ -123,9 +132,12 @@ class AnaPencere(QMainWindow):
         mk.addWidget(m1)
         mk.addWidget(m2)
         ust.addWidget(self.marka_kutusu, 1)
-        self.daralt_dugme = QPushButton("‹")
+        self.daralt_dugme = QPushButton()
+        self.daralt_dugme.setIcon(ikon("sol"))
         self.daralt_dugme.setObjectName("daralt")
         self.daralt_dugme.setFixedSize(30, 30)
+        self.daralt_dugme.setFocusPolicy(Qt.NoFocus)
+        self.daralt_dugme.setShortcut("Ctrl+B")
         self.daralt_dugme.setToolTip("Menüyü daralt")
         self.daralt_dugme.clicked.connect(self.menuyu_daralt_ac)
         ust.addWidget(self.daralt_dugme, 0, Qt.AlignTop)
@@ -136,11 +148,7 @@ class AnaPencere(QMainWindow):
         mg = QVBoxLayout(self.menu_govde)
         mg.setContentsMargins(0, 0, 0, 0)
         mg.setSpacing(2)
-        mg.addSpacing(24)
-        mb = QLabel("Metot validasyonları")
-        mb.setObjectName("menuBaslik")
-        mg.addWidget(mb)
-        mg.addSpacing(4)
+        mg.addSpacing(12)
 
         # metot listesi (çok metot olursa kaydırılabilir)
         liste_kap = QScrollArea()
@@ -156,26 +164,39 @@ class AnaPencere(QMainWindow):
         liste_kap.setWidget(liste_ic)
         mg.addWidget(liste_kap, 1)
 
-        yeni = QPushButton("+  Yeni metot")
+        yeni = QPushButton("Yeni metot")
+        yeni.setIcon(ikon("arti", RENK["vurgu_koyu"]))
         yeni.setObjectName("yeniMetot")
         yeni.clicked.connect(self.yeni_metot)
         mg.addWidget(yeni)
-        mg.addSpacing(14)
+        mg.addSpacing(6)
         ayr = QFrame()
         ayr.setObjectName("menuAyirici")
         mg.addWidget(ayr)
-        mg.addSpacing(8)
+        mg.addSpacing(6)
         self.personel_dugme = QPushButton("Personel")
+        self.personel_dugme.setIcon(self._menu_ikonu("kisi"))
         self.personel_dugme.setCheckable(True)
         mg.addWidget(self.personel_dugme)
         self.ayar_dugme = QPushButton("Ayarlar")
+        self.ayar_dugme.setIcon(self._menu_ikonu("ayar"))
         self.ayar_dugme.setCheckable(True)
         mg.addWidget(self.ayar_dugme)
         sv = QLabel("Sürüm %s" % SURUM)
-        sv.setObjectName("kayitBilgi")
-        mg.addSpacing(8)
+        sv.setObjectName("surum")
+        sv.setContentsMargins(10, 6, 0, 0)
         mg.addWidget(sv)
         m.addWidget(self.menu_govde, 1)
+
+        # dar mod: açık metodun adımları sadece işaret olarak
+        self.dar_govde = QWidget()
+        self.dar_liste = QVBoxLayout(self.dar_govde)
+        self.dar_liste.setContentsMargins(0, 12, 0, 0)
+        self.dar_liste.setSpacing(4)
+        self.dar_govde.setVisible(False)
+        m.addWidget(self.dar_govde, 1)
+        self.adim_dugmeleri = []    # [(adım, düğme)] açık menü
+        self.dar_dugmeleri = []     # [(adım, düğme)] dar menü
         yatay.addWidget(self.kenar)
 
         self.menu_grubu = QButtonGroup(self)
@@ -204,6 +225,79 @@ class AnaPencere(QMainWindow):
         if self.ayarlar["menu_dar"]:
             self._menu_genisligi(self.DAR, anim=False)
 
+    @staticmethod
+    def _menu_ikonu(ad):
+        """Seçiliyken beyaz, değilken koyu görünen menü ikonu."""
+        from PySide6.QtGui import QIcon
+        ic = QIcon()
+        for boy in (16, 32):
+            ic.addPixmap(ikon(ad).pixmap(boy, boy), QIcon.Normal, QIcon.Off)
+            ic.addPixmap(ikon(ad, "#FFFFFF").pixmap(boy, boy), QIcon.Normal, QIcon.On)
+        return ic
+
+    # ------------------------------------------------------------------
+    # Açık metodun adımları (metodun altında girintili; dar modda sadece işaret)
+    # ------------------------------------------------------------------
+    def _adim_ikonu(self, sayfa, a):
+        d = sayfa.adim_durumu(a)
+        return durum_ikonu(d) if d else ikon({"ozet": "liste", "dosyalar": "dosya"}[a["tur"]])
+
+    def _adimlari_ciz(self):
+        for _a, d in self.adim_dugmeleri:
+            self.liste.removeWidget(d)
+            d.setParent(None)
+            d.deleteLater()
+        while self.dar_liste.count():
+            w = self.dar_liste.takeAt(0).widget()
+            if w:
+                w.setParent(None)
+                w.deleteLater()
+        self.adim_dugmeleri, self.dar_dugmeleri = [], []
+        s = self._aktif_sayfa()
+        for kod, d in self.dugmeler.items():
+            stil_yenile(d, acik=bool(s and s.metot.kod == kod))
+        if s and s.metot.kod in self.dugmeler:
+            ana = self.dugmeler[s.metot.kod]
+            yer = self.liste.indexOf(ana) + 1
+            for i, a in enumerate(s.adimlar):
+                d = QPushButton(a["ad"])
+                d.setObjectName("adim")
+                d.setCheckable(True)
+                d.setToolTip(a["ad"])
+                d.clicked.connect(lambda _=False, w=a["w"]: s._goster(w))
+                d.setVisible(not ana.isHidden())
+                self.liste.insertWidget(yer + i, d)
+                self.adim_dugmeleri.append((a, d))
+                k = QPushButton()
+                k.setObjectName("adimDar")
+                k.setCheckable(True)
+                k.setFixedSize(32, 32)
+                k.setToolTip(a["ad"])
+                k.clicked.connect(lambda _=False, w=a["w"]: s._goster(w))
+                self.dar_liste.addWidget(k)
+                self.dar_dugmeleri.append((a, k))
+        self.dar_liste.addStretch(1)
+        for ad, yazi, kod in (("kisi", "Personel", "__personel__"), ("ayar", "Ayarlar", None)):
+            k = QPushButton()
+            k.setObjectName("adimDar")
+            k.setIcon(ikon(ad))
+            k.setFixedSize(32, 32)
+            k.setToolTip(yazi)
+            k.clicked.connect(lambda _=False, x=kod: self._sec(x))
+            self.dar_liste.addWidget(k)
+        self._adimlari_isaretle()
+
+    def _adimlari_isaretle(self):
+        """Durum işaretlerini ve seçili adımı yeniler (veri girdikçe çağrılır)."""
+        s = self._aktif_sayfa()
+        if not s:
+            return
+        acik = s.acik_adim()
+        for a, d in self.adim_dugmeleri + self.dar_dugmeleri:
+            d.setIcon(self._adim_ikonu(s, a))
+            d.setIconSize(QSize(16, 16))
+            d.setChecked(a is acik)
+
     # ------------------------------------------------------------------
     # Sol menüyü daraltma / açma
     # ------------------------------------------------------------------
@@ -230,27 +324,12 @@ class AnaPencere(QMainWindow):
 
     def _menu_genisligi(self, hedef, anim=True):
         dar = hedef == self.DAR
-        self.daralt_dugme.setText("›" if dar else "‹")
+        self.daralt_dugme.setIcon(ikon("sag" if dar else "sol"))
         self.daralt_dugme.setToolTip("Menüyü aç" if dar else "Menüyü daralt")
-        self.kenar.layout().setContentsMargins(11 if dar else 16, 18, 11 if dar else 16, 18)
-        if dar:   # daralırken içerik hemen gizlensin, açılırken animasyon bitince görünsün
-            self.marka_kutusu.setVisible(False)
-            self.menu_govde.setVisible(False)
-
-        def bitti():
-            if not dar:
-                self.marka_kutusu.setVisible(True)
-                self.menu_govde.setVisible(True)
-
-        if not anim:
-            self.kenar.setFixedWidth(hedef)
-            bitti()
-            return
-        self._anim = QVariantAnimation(self, startValue=self.kenar.width(), endValue=hedef, duration=180)
-        self._anim.setEasingCurve(QEasingCurve.OutCubic)
-        self._anim.valueChanged.connect(lambda v: self.kenar.setFixedWidth(int(v)))
-        self._anim.finished.connect(bitti)
-        self._anim.start()
+        self.marka_kutusu.setVisible(not dar)
+        self.menu_govde.setVisible(not dar)
+        self.dar_govde.setVisible(dar)
+        self.kenar.setFixedWidth(hedef)
 
     def _personel_degisti(self):
         """Personel listesi değişince açık veri ekranlarındaki seçim kutuları yenilensin."""
@@ -260,7 +339,7 @@ class AnaPencere(QMainWindow):
     def _bos_ekran(self):
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(36, 90, 36, 30)
+        l.setContentsMargins(32, 80, 32, 28)
         l.setSpacing(10)
         b = QLabel("Henüz metot eklenmedi")
         b.setObjectName("sayfaBaslik")
@@ -290,6 +369,11 @@ class AnaPencere(QMainWindow):
             w.setParent(None)
             w.deleteLater()
         self.liste_ogeleri, self.dugmeler, self.kategori_dugmeleri = [], {}, {}
+        for _a, d in self.adim_dugmeleri:
+            self.liste.removeWidget(d)
+            d.setParent(None)
+            d.deleteLater()
+        self.adim_dugmeleri = []
         kapali = set(self.ayarlar["kapali_kategoriler"] or [])
         metotlar = metotlari_listele()
         gruplar = {}
@@ -308,12 +392,10 @@ class AnaPencere(QMainWindow):
             for mt in sorted(gruplar[kat], key=lambda m: m.ad.lower()):
                 d = QPushButton(self._kisalt(mt.ad))
                 d.setObjectName("metotDugme")
-                d.setCheckable(True)
                 d.setToolTip(mt.ad)
                 d.setProperty("kategori", kat)
                 d.clicked.connect(lambda _=False, k=mt.kod: self._sec(k))
                 d.setVisible(kat not in kapali)
-                self.menu_grubu.addButton(d)
                 self.liste.insertWidget(i, d)
                 self.liste_ogeleri.append(d)
                 self.dugmeler[mt.kod] = d
@@ -325,9 +407,12 @@ class AnaPencere(QMainWindow):
             self._sec(sorted(gruplar[sira[0]], key=lambda m: m.ad.lower())[0].kod)
         else:
             self.yigin.setCurrentWidget(self.bos)
+            self._adimlari_ciz()
 
     def _kategori_yazisi(self, kat, adet, acik):
-        self.kategori_dugmeleri[kat].setText("%s   %s  (%d)" % ("▾" if acik else "▸", kat, adet))
+        self.kategori_dugmeleri[kat].setText("%s  (%d)" % (kat, adet))
+        self.kategori_dugmeleri[kat].setIcon(ikon("asagi" if acik else "sag", RENK["soluk"], 12))
+        self.kategori_dugmeleri[kat].setIconSize(QSize(12, 12))
 
     def _kategori_ac_kapa(self, kat):
         kapali = set(self.ayarlar["kapali_kategoriler"] or [])
@@ -339,6 +424,10 @@ class AnaPencere(QMainWindow):
             if d.property("kategori") == kat:
                 d.setVisible(acik)
                 adet += 1
+        s = self._aktif_sayfa()
+        if s and s.metot.kategori == kat:
+            for _a, d in self.adim_dugmeleri:
+                d.setVisible(acik)
         self._kategori_yazisi(kat, adet, acik)
 
     def _aktif_sayfa(self):
@@ -350,15 +439,17 @@ class AnaPencere(QMainWindow):
         aktif = self._aktif_sayfa()
         if aktif and aktif.metot.kod != kod and not aktif.kaydedilmemis_sor():
             # vazgeçildi: seçimi eski metotta bırak
-            self.dugmeler[aktif.metot.kod].setChecked(True)
+            self._menu_secimi(aktif.metot.kod)
             return
         if kod is None:
-            self.ayar_dugme.setChecked(True)
             self.yigin.setCurrentWidget(self.ayarlar_ekrani)
+            self._menu_secimi(None)
+            self._adimlari_ciz()
             return
         if kod == "__personel__":
-            self.personel_dugme.setChecked(True)
             self.yigin.setCurrentWidget(self.personel_ekrani)
+            self._menu_secimi("__personel__")
+            self._adimlari_ciz()
             return
         if kod not in self.sayfalar:
             mt = next(m for m in metotlari_listele() if m.kod == kod)
@@ -366,13 +457,27 @@ class AnaPencere(QMainWindow):
             s.adi_degisti.connect(lambda k=kod: self._adi_degisti(k))
             s.silindi.connect(lambda k=kod: self._metot_sil(k))
             s.kategori_degisti.connect(lambda k=kod: self.listeyi_kur(secilecek=k))
+            s.adimlar_degisti.connect(lambda x=s: self._adimlari_ciz() if x is self._aktif_sayfa() else None)
+            s.durum_degisti.connect(lambda x=s: self._adimlari_isaretle() if x is self._aktif_sayfa() else None)
             self.sayfalar[kod] = s
             self.yigin.addWidget(s)
         d = self.dugmeler[kod]
-        if not d.isVisible() and d.property("kategori") in (self.ayarlar["kapali_kategoriler"] or []):
-            self._kategori_ac_kapa(d.property("kategori"))
-        d.setChecked(True)
         self.yigin.setCurrentWidget(self.sayfalar[kod])
+        if d.property("kategori") in (self.ayarlar["kapali_kategoriler"] or []):
+            self._kategori_ac_kapa(d.property("kategori"))
+        self._menu_secimi(kod)
+        self._adimlari_ciz()
+
+    def _menu_secimi(self, kod):
+        """Metotlarda seçili adım işaretlenir; Personel ve Ayarlar'da düğmenin kendisi."""
+        self.menu_grubu.setExclusive(False)
+        for b in self.menu_grubu.buttons():
+            b.setChecked(False)
+        self.menu_grubu.setExclusive(True)
+        if kod is None:
+            self.ayar_dugme.setChecked(True)
+        elif kod == "__personel__":
+            self.personel_dugme.setChecked(True)
 
     def yeni_metot(self):
         p = YeniMetotPenceresi(self)
@@ -384,7 +489,7 @@ class AnaPencere(QMainWindow):
 
     def _kisalt(self, ad):
         """Menüye sığmayan uzun adları '…' ile kısaltır (tam adı fareyle üzerine gelince görünür)."""
-        return self.fontMetrics().elidedText(ad, Qt.ElideRight, 176)
+        return self.fontMetrics().elidedText(ad, Qt.ElideRight, 190)
 
     def _adi_degisti(self, kod):
         ad = self.sayfalar[kod].metot.ad

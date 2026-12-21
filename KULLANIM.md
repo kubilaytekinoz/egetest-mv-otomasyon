@@ -15,7 +15,7 @@ Sonuç: `dist\Egetest MV.exe`. Tek bir dosyadır; Python kurulu olmayan bilgisay
 1. Sol alttaki **+ Yeni metot** ile metodu ekleyin (ör. "Florür (KMVÖ12)") ve kategorisini seçin
    (Atıksu, Emisyon, Su ya da yeni bir kategori yazın).
    AKM için "Hazır veri ekranları" listesinden KMVÖ70'i seçebilirsiniz.
-2. Metodun sayfasında **Dosyalar** sekmesinden o metodun Excel'ini (varsa KK kartı ve Word'ünü) **bir kez** yükleyin.
+2. Metodun sayfasında **Dosyalar** adımınden o metodun Excel'ini (varsa KK kartı ve Word'ünü) **bir kez** yükleyin.
    Şifreli dosyalarda şifre bir kez sorulur ve saklanır.
 3. **Personel** sayfasından analizi yapan kişileri ekleyin (kısaltma kendiliğinden oluşur).
 4. **Ayarlar**'dan kaydetme şeklini ve kayıt klasörünü seçin (bütün metotlar için ortak):

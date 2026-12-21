@@ -11,22 +11,25 @@
 import datetime as dt
 import random
 
-from PySide6.QtCore import Qt, Signal, QTimer, QDate
-from PySide6.QtGui import QColor, QBrush, QFont
+from PySide6.QtCore import Qt, Signal, QTimer, QDate, QEvent, QRectF
+from PySide6.QtGui import QColor, QBrush, QFont, QPainter, QPen, QKeySequence, QGuiApplication
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, QPushButton,
                                QTableWidgetItem, QHeaderView, QFrame, QAbstractItemView, QComboBox,
                                QSizePolicy, QScrollArea, QLineEdit, QDateEdit, QStylePainter,
-                               QStyleOptionComboBox, QStyle, QCheckBox, QGridLayout)
+                               QStyleOptionComboBox, QStyle, QCheckBox, QGridLayout, QStyledItemDelegate,
+                               QAbstractItemDelegate)
 from openpyxl.utils import range_boundaries, get_column_letter
 
 from cekirdek.personel import personel_listesi
+from .parcalar import ikon
 from .stil import RENK
 
-SATIR_YUKSEKLIGI = 34
-ICERIK_GENISLIGI = 680    # açıklama, kart ve tablolar hep bu genişlikte, aynı hizada
-PANEL_GENISLIGI = 300     # sağdaki sonuç paneli
-PANEL_DAR = 248           # dar pencerede panel en fazla bu kadar daralır (hiçbir zaman alta inmez)
-KENAR_SOL, KENAR_SAG = 36, 24
+SATIR_YUKSEKLIGI = 36
+BASLIK_YUKSEKLIGI = 38
+ICERIK_GENISLIGI = 1000   # içerik pencereyle birlikte genişler ama bundan fazla yayılmaz
+PANEL_GENISLIGI = 320     # sağdaki sonuç paneli
+PANEL_DAR = 256           # dar pencerede panel en fazla bu kadar daralır (hiçbir zaman alta inmez)
+KENAR_SOL, KENAR_SAG = 32, 20
 
 
 # ---------------------------------------------------------------------------
@@ -121,18 +124,95 @@ class KisaltmaKutusu(QComboBox):
         super().showPopup()
 
 
+class GirisDelegesi(QStyledItemDelegate):
+    """Yazılabilir hücreleri sarımsı bir kutu gibi çizer: nereye veri girileceği bakınca belli olsun."""
+
+    def paint(self, p, opt, idx):
+        if not self.parent()._yazilabilir(idx.row(), idx.column()):
+            super().paint(p, opt, idx)
+            return
+        hatali = idx.data(Qt.BackgroundRole) is not None      # sayı olmayan hücreye kırmızı zemin verilir
+        odak = bool(opt.state & QStyle.State_HasFocus)
+        p.save()
+        p.setPen(QColor(RENK["ince_cizgi"]))
+        p.drawLine(opt.rect.bottomLeft(), opt.rect.bottomRight())     # satır çizgisi kesilmesin
+        p.setRenderHint(QPainter.Antialiasing)
+        k = QRectF(opt.rect).adjusted(6, 3.5, -6, -3.5)
+        kenar = RENK["hata"] if hatali else RENK["vurgu"] if odak else RENK["giris_cizgi"]
+        p.setPen(QPen(QColor(kenar), 2 if odak else 1))
+        p.setBrush(QColor(RENK["hata_acik"] if hatali else RENK["giris"]))
+        p.drawRoundedRect(k, 5, 5)
+        yf = QFont(opt.font)
+        yf.setWeight(QFont.DemiBold)
+        p.setFont(yf)
+        p.setPen(QColor(RENK["murekkep"]))
+        p.drawText(k.adjusted(10, 0, -10, 0), Qt.AlignRight | Qt.AlignVCenter, str(idx.data() or ""))
+        p.restore()
+
+    def createEditor(self, ust, opt, idx):
+        e = super().createEditor(ust, opt, idx)
+        if isinstance(e, QLineEdit):
+            e.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        return e
+
+    def updateEditorGeometry(self, e, opt, idx):
+        e.setGeometry(opt.rect.adjusted(6, 3, -6, -3))
+
+    def eventFilter(self, e, olay):
+        # hücre düzenlenirken Ctrl+V: birden çok satır varsa alttaki hücrelere dağıt
+        if olay.type() == QEvent.KeyPress and olay.matches(QKeySequence.Paste):
+            metin = QGuiApplication.clipboard().text()
+            if "\n" in metin.strip() or "\t" in metin.strip():
+                t = self.parent()
+                self.closeEditor.emit(e, QAbstractItemDelegate.NoHint)
+                t.yapistir(metin)
+                return True
+        # Enter: yazılanı kabul et ve alttaki hücreyi düzenlemeye aç (Excel'deki gibi)
+        if olay.type() == QEvent.KeyPress and olay.key() in (Qt.Key_Return, Qt.Key_Enter):
+            t = self.parent()
+            r, c = t.currentRow(), t.currentColumn()
+            self.commitData.emit(e)
+            self.closeEditor.emit(e, QAbstractItemDelegate.NoHint)
+            QTimer.singleShot(0, lambda: t.alta_gec(r, c))
+            return True
+        return super().eventFilter(e, olay)
+
+
 class GirisTablosu(QTableWidget):
-    """Enter'a basınca bir alttaki hücreye geçen tablo (Excel'deki gibi)."""
+    """Excel gibi davranan tablo: Enter alttaki hücreye geçer, Ctrl+V alt alta yapıştırır, Delete siler."""
+
+    def __init__(self):
+        super().__init__()
+        self.setItemDelegate(GirisDelegesi(self))
+
+    def _yazilabilir(self, r, c):
+        it = self.item(r, c)
+        return it is not None and bool(it.flags() & Qt.ItemIsEditable)
+
+    def yapistir(self, metin):
+        """Panodaki bloğu seçili hücreden başlayarak dağıtır; hesaplanan hücrelere dokunmaz."""
+        satirlar = metin.replace("\r", "").rstrip("\n").split("\n")
+        r0, c0 = max(0, self.currentRow()), max(0, self.currentColumn())
+        for i, satir in enumerate(satirlar):
+            for j, x in enumerate(satir.split("\t")):
+                if r0 + i < self.rowCount() and self._yazilabilir(r0 + i, c0 + j):
+                    self.item(r0 + i, c0 + j).setText(x.strip())
+
+    def alta_gec(self, r, c):
+        if self._yazilabilir(r + 1, c):
+            self.setCurrentCell(r + 1, c)
+            self.editItem(self.item(r + 1, c))
 
     def keyPressEvent(self, e):
+        r, c = self.currentRow(), self.currentColumn()
+        if e.matches(QKeySequence.Paste):
+            self.yapistir(QGuiApplication.clipboard().text())
+            return
+        if e.key() == Qt.Key_Delete and self._yazilabilir(r, c):
+            self.item(r, c).setText("")
+            return
         if e.key() in (Qt.Key_Return, Qt.Key_Enter):
-            r, c = self.currentRow(), self.currentColumn()
-            if self.state() == QAbstractItemView.EditingState:
-                self.commitData(self.focusWidget())
-                self.closeEditor(self.focusWidget(), QAbstractItemView.NoHint)
-            if r + 1 < self.rowCount():
-                self.setCurrentCell(r + 1, c)
-                self.editItem(self.item(r + 1, c))
+            self.alta_gec(r, c)
             return
         super().keyPressEvent(e)
 
@@ -140,8 +220,8 @@ class GirisTablosu(QTableWidget):
 # Tablo, içinde durduğu sütunun genişliğini doldurur. Sayı sütunları (okunan, hesaplanan) eşit
 # paylaşarak esner; No, tarih, personel gibi sütunlar içeriklerine göre sabit genişliktedir.
 # Bir sütun için farklı sabit genişlik istenirse JSON'da "genislik" verilir.
-SABIT_GENISLIK = {"No": 48, "tarih": 118, "secim_tarih": 108, "personel": 110, "secim_personel": 110,
-                  "kaynak": 112}
+SABIT_GENISLIK = {"No": 52, "tarih": 140, "secim_tarih": 140, "personel": 116, "secim_personel": 116,
+                  "kaynak": 116}
 ESNEYEN = ("giris", "secim", "hesap", "salt")
 
 
@@ -174,9 +254,9 @@ def tablo_hazirla(tablo, sutunlar, satir_sayisi):
         else:
             hh.setSectionResizeMode(i, QHeaderView.Stretch)
             esneyen += 1
-    hh.setFixedHeight(36)
-    tablo.setFixedHeight(SATIR_YUKSEKLIGI * satir_sayisi + 36 + 4)   # satırlar + başlık + kenarlık
-    tablo.setMinimumWidth(sabit_toplam + esneyen * 96 + 4)           # daralınca sayılar kesilmesin
+    hh.setFixedHeight(BASLIK_YUKSEKLIGI)
+    tablo.setFixedHeight(SATIR_YUKSEKLIGI * satir_sayisi + BASLIK_YUKSEKLIGI + 4)   # satırlar + başlık + kenarlık
+    tablo.setMinimumWidth(sabit_toplam + esneyen * 104 + 4)           # daralınca sayılar kesilmesin
     tablo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     tablo.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     tablo.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -208,12 +288,10 @@ def hucre_ogesi(metin, tur, sola=False):
     kalin = QFont()
     kalin.setWeight(QFont.DemiBold)
     if tur == "giris":
-        it.setBackground(QBrush(QColor("#FFFFFF")))
         it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable)
         it.setFont(kalin)
     else:
-        it.setBackground(QBrush(QColor("#F6F8F7")))
-        it.setForeground(QBrush(QColor(RENK["murekkep"] if tur == "secim" else RENK["ikincil"])))
+        it.setForeground(QBrush(QColor(RENK["murekkep"])))
         if tur == "secim":
             it.setFont(kalin)
         it.setFlags(Qt.ItemIsEnabled)
@@ -230,6 +308,7 @@ class EkranIskeleti(QWidget):
     sonra içerik sütunu en dar haline kadar küçülür; daha da dar pencerede içerik yana kaydırılır.
     Alt sınıflar içeriği self._kok'a ekler, sonra self._iskeleti_bitir() çağırır."""
     degisti = Signal()   # kullanıcı bir değeri değiştirdiğinde metot sayfasına haber verir
+    gezin = Signal(int)  # sayfa sonundaki düğmeler: -1 önceki adım, +1 sonraki adım
 
     def __init__(self, tanim, belge, parent=None):
         super().__init__(parent)
@@ -257,7 +336,7 @@ class EkranIskeleti(QWidget):
         kaydir.setWidget(ic)
         dis.addWidget(kaydir, 1)
         sutun_kok = QVBoxLayout(ic)
-        sutun_kok.setContentsMargins(KENAR_SOL, 24, KENAR_SAG, 28)
+        sutun_kok.setContentsMargins(KENAR_SOL, 20, KENAR_SAG, 28)
         sutun = QWidget()
         sutun.setMaximumWidth(ICERIK_GENISLIGI)
         self._icerik_sutunu = sutun
@@ -271,14 +350,35 @@ class EkranIskeleti(QWidget):
         acik.setObjectName("aciklama")
         acik.setWordWrap(True)
         kok.addWidget(acik)
-        kok.addSpacing(14)
-
+        kok.addSpacing(8)
 
     def ekle(self, w):
         self._kok.addWidget(w)
         return w
 
+    def gezinme_yaz(self, onceki, sonraki):
+        """Sayfa sonundaki 'önceki / sonraki adım' düğmelerinin yazıları (yoksa None)."""
+        for d, ad in ((self.onceki_dugme, onceki), (self.sonraki_dugme, sonraki)):
+            d.setVisible(bool(ad))
+            d.setText("  " + (ad or "") + "  ")
+
     def _iskeleti_bitir(self):
+        self._kok.addSpacing(22)
+        gz = QWidget()
+        gl = QHBoxLayout(gz)
+        gl.setContentsMargins(0, 0, 0, 0)
+        self.onceki_dugme, self.sonraki_dugme = QPushButton(), QPushButton()
+        self.onceki_dugme.setIcon(ikon("sol"))
+        self.sonraki_dugme.setIcon(ikon("sag"))
+        self.sonraki_dugme.setLayoutDirection(Qt.RightToLeft)     # ok sağda dursun
+        for d, yon in ((self.onceki_dugme, -1), (self.sonraki_dugme, 1)):
+            d.setObjectName("ikinciDugme")
+            d.setCursor(Qt.PointingHandCursor)
+            d.clicked.connect(lambda _=False, y=yon: self.gezin.emit(y))
+        gl.addWidget(self.onceki_dugme)
+        gl.addStretch(1)
+        gl.addWidget(self.sonraki_dugme)
+        self._kok.addWidget(gz)
         self._kok.addStretch(1)
         self._sag = self._sonuc_paneli()
         self._dis.addWidget(self._sag, 0)
@@ -287,8 +387,8 @@ class EkranIskeleti(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        # dar pencerede panel 300'den 248'e iner; içerik sütununa yer açılır
-        bos = self.width() - (KENAR_SOL + ICERIK_GENISLIGI + KENAR_SAG + 12 + 36)
+        # önce içerik rahat genişliğini (720) alır, kalan yere göre panel 256 - 320 arasında olur
+        bos = self.width() - (KENAR_SOL + 720 + KENAR_SAG + 12 + 38)
         g = max(PANEL_DAR, min(PANEL_GENISLIGI, bos))
         self.panel.setFixedWidth(g)
         self._sag.setFixedWidth(g + 28 + 10)     # sağ boşluk + ince kaydırma çubuğu
@@ -309,22 +409,20 @@ class EkranIskeleti(QWidget):
         ic.setObjectName("kaydirIc")
         sag.setWidget(ic)
         sl_dis = QVBoxLayout(ic)
-        sl_dis.setContentsMargins(0, 24, 28, 12)   # üstü içerikle aynı hizada
+        sl_dis.setContentsMargins(0, 20, 28, 12)   # üstü içerikle aynı hizada
         sl_dis.setAlignment(Qt.AlignTop)
         self.panel = QFrame()
         self.panel.setObjectName("sonucPanel")
         self.panel.setFixedWidth(PANEL_GENISLIGI)
         self.panel.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
         pl = QVBoxLayout(self.panel)
-        pl.setContentsMargins(22, 18, 22, 18)
+        pl.setContentsMargins(20, 16, 20, 16)
         pl.setSpacing(0)
         pb = QLabel("Sonuçlar")
         pb.setObjectName("bolumBaslik")
         pl.addWidget(pb)
-        pa = QLabel("Excel'deki formüllerle hesaplanır.")
-        pa.setObjectName("ipucu")
-        pl.addWidget(pa)
-        pl.addSpacing(8)
+        pb.setToolTip("Değerler Excel'deki formüllerle hesaplanır; siz yazdıkça yenilenir.")
+        pl.addSpacing(6)
         self.sonuc_etiketleri = []
         for s in self.tanim.get("sonuclar", []):
             if s.get("tur") == "baslik":          # panelde bölüm başlığı (ör. "TA-ANOVA")
@@ -342,7 +440,7 @@ class EkranIskeleti(QWidget):
                 pl.addWidget(n)
                 continue
             ay = QFrame()
-            ay.setObjectName("ayirici")
+            ay.setObjectName("ayiriciInce")
             pl.addWidget(ay)
             satir = QWidget()
             dikey = s.get("vurgu") or s.get("tur") in ("karar", "karar_ozet", "anova_ozet", "matris_karar_ozet",
@@ -361,6 +459,8 @@ class EkranIskeleti(QWidget):
                 ad.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
                 sl.setSpacing(12)
                 sl.addWidget(ad, 1)
+            if dikey:
+                sl.setSpacing(6 if s.get("tur") else 0)
             deger = QLabel("–")
             deger.setObjectName("sonucDegerVurgu" if s.get("vurgu") else "sonucDeger")
             deger.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -387,10 +487,10 @@ class EkranIskeleti(QWidget):
                 hucreler = [h for a in s["araliklar"] for h in aralik_hucreleri(a)]
                 kotu = [h for h in hucreler if "DEĞİL" in str(self.belge.deger(s["sayfa"], h) or "").upper()]
                 if kotu:
-                    etiket.setText("✕  %d / %d uygun değil" % (len(kotu), len(hucreler)))
+                    etiket.setText("%d / %d uygun değil" % (len(kotu), len(hucreler)))
                     etiket.setToolTip("Uygun olmayan hücreler: " + ", ".join(kotu))
                 else:
-                    etiket.setText("✓  %d / %d uygun" % (len(hucreler), len(hucreler)))
+                    etiket.setText("%d / %d uygun" % (len(hucreler), len(hucreler)))
                     etiket.setToolTip("")
                 etiket.setObjectName("kararDegil" if kotu else "kararUygun")
                 etiket.style().unpolish(etiket)
@@ -402,8 +502,8 @@ class EkranIskeleti(QWidget):
             if s.get("tur") == "karar":
                 metin = str(v or "–")
                 kotu = "DEĞİL" in metin.upper()
-                etiket.setText((("✕  " if kotu else "✓  ") + metin.capitalize()) if v else "–")
-                etiket.setObjectName("kararDegil" if kotu else "kararUygun")
+                etiket.setText(metin if v else "Henüz hesaplanmadı")
+                etiket.setObjectName("kararYok" if not v else "kararDegil" if kotu else "kararUygun")
                 etiket.style().unpolish(etiket)
                 etiket.style().polish(etiket)
             else:
@@ -414,6 +514,27 @@ class EkranIskeleti(QWidget):
                 # yazının tamamı sığsın: genişliği yazının gerçek uzunluğuna göre ayarla (kesilmesin)
                 etiket.ensurePolished()
                 etiket.setMinimumWidth(etiket.fontMetrics().horizontalAdvance(etiket.text()) + 6)
+
+
+    # ---- adımın durumu (sol menü ve Özet ekranı kullanır) ------------------
+    def durum(self):
+        """(durum, açıklama) — durum: 'uygun' | 'degil' | 'eksik' | 'bos'"""
+        return "bos", "Henüz veri girilmedi"
+
+    def _karar_durumu(self):
+        """Paneldeki UYGUN / UYGUN DEĞİL hücresine göre durum."""
+        s = next((x for x in self.tanim.get("sonuclar", []) if x.get("tur") == "karar"), None)
+        v = str(self.belge.deger(s["sayfa"], s["hucre"]) or "") if s else ""
+        if not v:
+            return "bos", "Henüz hesaplanmadı"
+        return ("degil", "UYGUN DEĞİL") if "DEĞİL" in v.upper() else ("uygun", "UYGUN")
+
+    def ana_sonuc(self):
+        """Özet ekranında gösterilecek en önemli sonuç: (ad, değer) ya da None"""
+        for s, etiket in self.sonuc_etiketleri:
+            if s.get("vurgu"):
+                return s.get("kisa_ad", s["ad"]), etiket.text()
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -450,7 +571,7 @@ class VeriEkrani(EkranIskeleti):
         self.tablo.setEditTriggers(QAbstractItemView.AllEditTriggers)
         self.tablo.itemChanged.connect(self._hucre_degisti)
         ekle(self.tablo)
-        ipucu = QLabel("Beyaz hücrelere yazın; Enter ile alt satıra geçilir. Ondalık için virgül ya da nokta kullanabilirsiniz.")
+        ipucu = QLabel("Sarı hücrelere yazın. Enter alt satıra geçer; Excel'den kopyaladığınız sütunu Ctrl+V ile yapıştırabilirsiniz.")
         ipucu.setObjectName("ipucu")
         ipucu.setWordWrap(True)
         ekle(ipucu)
@@ -467,6 +588,7 @@ class VeriEkrani(EkranIskeleti):
             ust.addStretch(1)
             self.sec_dugme = QPushButton("Rastgele seç")
             self.sec_dugme.setObjectName("ikinciDugme")
+            self.sec_dugme.setCursor(Qt.PointingHandCursor)
             self.sec_dugme.clicked.connect(self.rastgele_sec)
             ust.addWidget(self.sec_dugme)
             ekle(ust_w)
@@ -506,6 +628,7 @@ class VeriEkrani(EkranIskeleti):
             g.addWidget(et, 0, sira)
             if b["tur"] == "sayi":
                 w = QLineEdit()
+                w.setObjectName("girisKutu")
                 w.setFixedWidth(120)
                 w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 w.editingFinished.connect(lambda x=b: self._bilgi_degisti(x))
@@ -514,7 +637,7 @@ class VeriEkrani(EkranIskeleti):
                 w = QDateEdit()
                 w.setCalendarPopup(True)
                 w.setDisplayFormat("dd.MM.yyyy")
-                w.setFixedWidth(140)
+                w.setFixedWidth(150)
                 w.dateChanged.connect(lambda _d, x=b: self._bilgi_degisti(x))
                 # işaretliyse üstteki tarih bütün satırlara gider; değilse satır satır seçilir
                 self.tarih_hepsi = QCheckBox("Bütün ölçümler aynı tarihte")
@@ -872,6 +995,22 @@ class VeriEkrani(EkranIskeleti):
         out.update(self._secim_girisleri(sadece_gecerli=True))
         return out
 
+    def durum(self):
+        if self.hatali:
+            return "degil", "Sayı olmayan hücre var"
+        dolu = top = 0
+        for r in range(self.tablo.rowCount()):
+            for c in self.giris_sutunlari:
+                top += 1
+                dolu += bool(self.tablo.item(r, c) and self.tablo.item(r, c).text().strip())
+        if not dolu:
+            return "bos", "Henüz veri girilmedi"
+        if dolu < top:
+            return "eksik", "%d / %d değer girildi" % (dolu, top)
+        if self.secim and not self.secilenler and any(v is None for v in self.dosyadaki_secim):
+            return "eksik", "%s için ölçüm seçilmedi" % self.secim["baslik"]
+        return "uygun", "%d değer girildi" % top
+
     # ------------------------------------------------------------------
     def _hucre_degisti(self, it):
         if self._yukleniyor or it.column() not in self.giris_sutunlari:
@@ -880,14 +1019,14 @@ class VeriEkrani(EkranIskeleti):
         try:
             sayi = sayi_oku(it.text())
             self.hatali.discard(anahtar)
-            it.setBackground(QBrush(QColor("#FFFFFF")))
+            it.setData(Qt.BackgroundRole, None)
             it.setToolTip("")
             self._yukleniyor = True
             it.setText(sayi_yazisi(sayi, 3))   # 10,40 -> 10,4 (sade gösterim)
             self._yukleniyor = False
         except ValueError:
             self.hatali.add(anahtar)
-            it.setBackground(QBrush(QColor("#F8E3E0")))
+            it.setBackground(QBrush(QColor(RENK["hata_acik"])))
             it.setToolTip("Sayı değil. Örnek: 10,4")
         QTimer.singleShot(60, self.sonuclari_yenile)   # kısa bekleyip hesapla (akıcı olsun)
         self.degisti.emit()

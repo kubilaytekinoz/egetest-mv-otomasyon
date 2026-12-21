@@ -1,23 +1,25 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # METOT SAYFASI
-# Soldaki listeden bir metot (ör. AKM) seçilince sağda açılan sayfa:
-#   üstte metot adı (Yeniden adlandır / Sil)
-#   sekmeler: "Dosyalar" + bu metodun veri giriş ekranları (ör. LOQ tayini)
-#   altta kaydetme çubuğu (sadece veri ekranlarında görünür)
+# Soldaki menüden bir metot seçilince sağda açılan sayfa:
+#   üstte tek satır başlık: açık adımın adı, kayıt durumu, Geri al / Kaydet, işlemler menüsü (...)
+#   altında seçili adım: Özet, veri giriş ekranları (LOQ tayini ...) ya da Dosyalar
+# Adımlar arasında soldaki menüden, sayfa sonundaki düğmelerden ya da Ctrl+PageUp / PageDown ile gezilir.
 # ---------------------------------------------------------------------------
 import os
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-                               QStackedWidget, QButtonGroup, QFileDialog, QInputDialog, QLineEdit,
-                               QMessageBox)
+                               QStackedWidget, QFileDialog, QToolButton, QMenu)
 
 from cekirdek.belge import CalismaBelgesi
 from cekirdek.metotlar import ROL_ADLARI, SifreGerekli
 from .veri_ekrani import VeriEkrani, EkranIskeleti
 from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
+from .ozet_ekrani import OzetEkrani
+from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, kaydetme_sorusu, stil_yenile
 from .ayarlar_ekrani import klasor_ac
 
 
@@ -35,18 +37,28 @@ class DosyalarSekmesi(QWidget):
         super().__init__(parent)
         self.metot = metot
         kok = QVBoxLayout(self)
-        kok.setContentsMargins(36, 22, 36, 30)
-        kok.setSpacing(0)
-        a = QLabel("Dosyaları bir kez yükleyin. Uygulama kendi kopyasını saklar ve hep onu kullanır; "
-                   "orijinal dosyalarınız değişmez.")
+        kok.setContentsMargins(32, 20, 32, 28)
+        kok.setSpacing(6)
+        a = QLabel("Dosyalar bir kez yüklenir. Uygulama kendi kopyasını saklar; orijinal dosyalarınız değişmez.")
         a.setObjectName("aciklama")
         a.setWordWrap(True)
         kok.addWidget(a)
-        kok.addSpacing(14)
+        kok.addSpacing(8)
+        kart = QFrame()
+        kart.setObjectName("kart")
+        kart.setMaximumWidth(860)
+        kl = QVBoxLayout(kart)
+        kl.setContentsMargins(20, 4, 20, 4)
+        kl.setSpacing(0)
         self.satirlar = {}
         for rol in ("mv", "kk", "word"):
-            kok.addWidget(self._satir(rol))
-        kok.addSpacing(24)
+            if rol != "mv":
+                c = QFrame()
+                c.setObjectName("ayiriciInce")
+                kl.addWidget(c)
+            kl.addWidget(self._satir(rol))
+        kok.addWidget(kart)
+        kok.addSpacing(14)
         self.ekran_notu = QLabel()
         self.ekran_notu.setObjectName("aciklama")
         self.ekran_notu.setWordWrap(True)
@@ -59,13 +71,18 @@ class DosyalarSekmesi(QWidget):
             self.ekran_notu.setText("Bu metot için henüz veri giriş ekranı tanımlanmadı. "
                                     "Dosyaları yükledikten sonra hangi alanlara veri girileceğini birlikte belirleyeceğiz.")
         else:
-            self.ekran_notu.setText("Veri giriş ekranları: %s" % ", ".join(e["baslik"] for e in self.metot.ekranlar))
+            self.ekran_notu.setText("")
 
     def _satir(self, rol):
         w = QFrame()
         w.setObjectName("satir")
         l = QHBoxLayout(w)
-        l.setContentsMargins(0, 12, 0, 12)
+        l.setContentsMargins(0, 14, 0, 14)
+        l.setSpacing(8)
+        im = QLabel()
+        im.setPixmap(ikon("dosya", boy=22).pixmap(22, 22))
+        l.addWidget(im)
+        l.addSpacing(8)
         sol = QVBoxLayout()
         sol.setSpacing(2)
         ad = QLabel(ROL_ADLARI[rol])
@@ -82,7 +99,6 @@ class DosyalarSekmesi(QWidget):
         yukle.setObjectName("ikinciDugme")
         yukle.clicked.connect(lambda _=False, r=rol: self._yukle(r))
         l.addWidget(kaldir)
-        l.addSpacing(10)
         l.addWidget(yukle)
         self.satirlar[rol] = (dosya, yukle, kaldir)
         self._satir_guncelle(rol)
@@ -92,7 +108,7 @@ class DosyalarSekmesi(QWidget):
         dosya, yukle, kaldir = self.satirlar[rol]
         if self.metot.sablon_yolu(rol):
             b = self.metot.sablon_bilgi(rol)
-            dosya.setText("%s   ·   %s tarihinde yüklendi" % (self.metot.gorunen_ad(rol), b.get("yuklenme", "")))
+            dosya.setText("%s, %s tarihinde yüklendi" % (self.metot.gorunen_ad(rol), b.get("yuklenme", "")))
             dosya.setObjectName("aciklama")
             yukle.setText("Değiştir")
             kaldir.setVisible(True)
@@ -115,22 +131,21 @@ class DosyalarSekmesi(QWidget):
                 self.metot.sablon_yukle(rol, yol, sifre)
                 break
             except SifreGerekli:
-                sifre, tamam = QInputDialog.getText(
-                    self, "Şifreli dosya",
-                    "%s şifreli. Dosyanın şifresini girin.\nŞifre bu bilgisayarda saklanır, bir daha sorulmaz."
-                    % os.path.basename(yol), QLineEdit.Password)
-                if not tamam:
+                sifre = metin_iste(self, "Şifreli dosya",
+                                   "%s%s şifreli. Şifreyi bir kez girin; bu bilgisayarda saklanır, bir daha sorulmaz."
+                                   % ("Şifre tutmadı, tekrar deneyin. " if sifre else "", os.path.basename(yol)),
+                                   gizli=True, onay="Aç")
+                if sifre is None:
                     return
             except Exception as e:  # yanlış dosya vb.
-                QMessageBox.warning(self, "Yüklenemedi", str(e))
+                uyar(self, "Dosya yüklenemedi", str(e))
                 return
         self._satir_guncelle(rol)
         self.degisti.emit()
 
     def _kaldir(self, rol):
-        if QMessageBox.question(self, "Dosyayı kaldır",
-                                "%s, %s metodundan kaldırılsın mı? Kayıt klasörünüzdeki dosyalar silinmez."
-                                % (ROL_ADLARI[rol], self.metot.ad)) != QMessageBox.Yes:
+        if not sor(self, "Dosyayı kaldır", "%s, %s metodundan kaldırılsın mı? Kayıt klasörünüzdeki dosyalar silinmez."
+                   % (ROL_ADLARI[rol], self.metot.ad), "Kaldır", tehlike=True):
             return
         self.metot.sablon_kaldir(rol)
         self._satir_guncelle(rol)
@@ -141,6 +156,8 @@ class MetotSayfasi(QWidget):
     adi_degisti = Signal()
     silindi = Signal()
     kategori_degisti = Signal()
+    adimlar_degisti = Signal()     # adım listesi baştan kuruldu (sol menü yeniden çizilsin)
+    durum_degisti = Signal()       # adımların durumu ya da açık adım değişti
 
     def __init__(self, metot, ayarlar, parent=None):
         super().__init__(parent)
@@ -148,123 +165,109 @@ class MetotSayfasi(QWidget):
         self.ayarlar = ayarlar
         self.belgeler = {}       # rol -> CalismaBelgesi
         self.veri_ekranlari = []
+        self.adimlar = []        # [{'ad', 'tur': 'ozet' | 'veri' | 'dosyalar', 'w'}] — menüdeki sırayla
+        self.ozet = None
         self.degisiklik_var = False
 
         kok = QVBoxLayout(self)
         kok.setContentsMargins(0, 0, 0, 0)
         kok.setSpacing(0)
 
-        # ---- başlık ----
-        ust = QWidget()
-        ul = QVBoxLayout(ust)
-        ul.setContentsMargins(36, 26, 36, 0)
-        ul.setSpacing(12)
-        bs = QHBoxLayout()
-        self.baslik = QLabel(metot.ad)
+        # ---- başlık çubuğu ----
+        ust = QFrame()
+        ust.setObjectName("ustCubuk")
+        ust.setFixedHeight(68)
+        ul = QHBoxLayout(ust)
+        ul.setContentsMargins(32, 0, 20, 0)
+        ul.setSpacing(8)
+        bl = QVBoxLayout()
+        bl.setSpacing(0)
+        bl.addStretch(1)
+        self.baslik = QLabel()
         self.baslik.setObjectName("sayfaBaslik")
-        bs.addWidget(self.baslik, 1)
-        ad_d = QPushButton("Yeniden adlandır")
-        ad_d.setObjectName("metinDugme")
-        ad_d.clicked.connect(self._yeniden_adlandir)
-        sil_d = QPushButton("Metodu sil")
-        sil_d.setObjectName("metinDugmeTehlike")
-        sil_d.clicked.connect(self._sil)
-        bs.addWidget(ad_d)
-        bs.addSpacing(18)
-        bs.addWidget(sil_d)
-        ul.addLayout(bs)
-        ks = QHBoxLayout()
-        ks.setSpacing(8)
-        self.kategori_etiket = QLabel()
-        self.kategori_etiket.setObjectName("aciklama")
-        ks.addWidget(self.kategori_etiket)
-        kd = QPushButton("Değiştir")
-        kd.setObjectName("metinDugme")
-        kd.clicked.connect(self._kategori_degistir)
-        ks.addWidget(kd)
-        ks.addStretch(1)
-        ul.addLayout(ks)
-        self._kategori_yaz()
-        # sekme çubuğu
-        self.sekme_satiri = QHBoxLayout()
-        self.sekme_satiri.setSpacing(4)
-        self.sekme_grubu = QButtonGroup(self)
-        ul.addLayout(self.sekme_satiri)
-        kok.addWidget(ust)
-        cizgi = QFrame()
-        cizgi.setObjectName("ayirici")
-        kok.addWidget(cizgi)
-
-        self.yigin = QStackedWidget()
-        kok.addWidget(self.yigin, 1)
-
-        # ---- alt kaydetme çubuğu ----
-        self.alt = QFrame()
-        self.alt.setObjectName("altCubuk")
-        al = QHBoxLayout(self.alt)
-        al.setContentsMargins(36, 12, 36, 12)
+        self.alt_baslik = QLabel()
+        self.alt_baslik.setObjectName("sayfaAlt")
+        bl.addWidget(self.baslik)
+        bl.addWidget(self.alt_baslik)
+        bl.addStretch(1)
+        ul.addLayout(bl)
+        ul.addSpacing(16)
         self.durum = QLabel()
         self.durum.setObjectName("durum")
-        al.addWidget(self.durum, 1)
+        self.durum.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.durum.setWordWrap(True)
+        ul.addWidget(self.durum, 1)
         self.klasor_dugme = QPushButton("Klasörü aç")
         self.klasor_dugme.setObjectName("metinDugme")
         self.klasor_dugme.setVisible(False)
         self.klasor_dugme.clicked.connect(self._klasor_ac)
-        al.addWidget(self.klasor_dugme)
-        al.addSpacing(16)
-        self.geri_dugme = QPushButton("Değişiklikleri geri al")
+        ul.addWidget(self.klasor_dugme)
+        ul.addSpacing(4)
+        self.geri_dugme = QPushButton("Geri al")
         self.geri_dugme.setObjectName("ikinciDugme")
+        self.geri_dugme.setToolTip("Kaydedilmemiş değişiklikleri at, dosyadaki son hale dön")
         self.geri_dugme.clicked.connect(self.geri_al)
-        al.addWidget(self.geri_dugme)
+        ul.addWidget(self.geri_dugme)
         self.kaydet_dugme = QPushButton("Kaydet")
         self.kaydet_dugme.setObjectName("anaDugme")
+        self.kaydet_dugme.setToolTip("Excel'e kaydet (Ctrl+S)")
         self.kaydet_dugme.setShortcut("Ctrl+S")
         self.kaydet_dugme.clicked.connect(self.kaydet)
-        al.addWidget(self.kaydet_dugme)
-        kok.addWidget(self.alt)
+        ul.addWidget(self.kaydet_dugme)
+        islem = QToolButton()
+        islem.setObjectName("ikonDugme")
+        islem.setIcon(ikon("nokta3"))
+        islem.setToolTip("Metot işlemleri")
+        islem.setPopupMode(QToolButton.InstantPopup)
+        m = QMenu(islem)
+        m.addAction("Yeniden adlandır", self._yeniden_adlandir)
+        m.addAction("Kategorisini değiştir", self._kategori_degistir)
+        m.addAction("Kayıt klasörünü aç", self._klasor_ac)
+        m.addSeparator()
+        m.addAction("Metodu sil", self._sil)
+        islem.setMenu(m)
+        ul.addWidget(islem)
+        for d in (self.klasor_dugme, self.geri_dugme, self.kaydet_dugme, islem):
+            d.setCursor(Qt.PointingHandCursor)
+        kok.addWidget(ust)
+
+        self.yigin = QStackedWidget()
+        kok.addWidget(self.yigin, 1)
+
+        QShortcut(QKeySequence("Ctrl+PgDown"), self, lambda: self.gezin(1))
+        QShortcut(QKeySequence("Ctrl+PgUp"), self, lambda: self.gezin(-1))
+        # durumlar yazarken her tuşta değil, kısa bir aradan sonra yenilensin
+        self._durum_zamani = QTimer(self, singleShot=True, interval=120)
+        self._durum_zamani.timeout.connect(self._durumlari_yenile)
 
         self.dosyalar = DosyalarSekmesi(metot)
         self.dosyalar.degisti.connect(self.ekranlari_kur)
         self.ekranlari_kur(ilk=True)
 
     # ------------------------------------------------------------------
-    def _sekme(self, ad, w):
-        d = QPushButton(ad)
-        d.setObjectName("sekme")
-        d.setCheckable(True)
-        d.clicked.connect(lambda _=False, x=w: self._goster(x))
-        self.sekme_grubu.addButton(d)
-        self.sekme_satiri.addWidget(d)
+    def _adim_ekle(self, ad, w, tur):
+        self.adimlar.append({"ad": ad, "w": w, "tur": tur})
         self.yigin.addWidget(w)
-        w.setProperty("sekme_dugmesi", d)
-        return d
 
     def ekranlari_kur(self, ilk=False):
-        """Sekmeleri (Dosyalar + veri ekranları) baştan kurar. Dosya yüklenince/kaldırılınca çağrılır."""
+        """Adımları (Özet + veri ekranları + Dosyalar) baştan kurar. Dosya yüklenince/kaldırılınca çağrılır."""
         if self.degisiklik_var and not self.kaydedilmemis_sor():
             return
-        dosyalardaydi = not ilk and self.yigin.currentWidget() is self.dosyalar
+        eski = None if ilk else self.acik_adim()
+        eski_ad = eski["ad"] if eski else None
         self.metot.yenile()
-        for rol in self.dosyalar.satirlar:            # Dosyalar sekmesindeki satırlar da güncel olsun
+        for rol in self.dosyalar.satirlar:            # Dosyalar'daki satırlar da güncel olsun
             self.dosyalar._satir_guncelle(rol)
         self.dosyalar._ekran_notu_yaz()
-        # temizle
-        for b in list(self.sekme_grubu.buttons()):
-            self.sekme_grubu.removeButton(b)
-        while self.sekme_satiri.count():          # sekme düğmeleri ve boşluk dahil her şeyi sil
-            dugme = self.sekme_satiri.takeAt(0).widget()
-            if dugme is not None:
-                dugme.setParent(None)
-                dugme.deleteLater()
         while self.yigin.count():
             w = self.yigin.widget(0)
             self.yigin.removeWidget(w)
             if w is not self.dosyalar:
                 w.deleteLater()
-        self.veri_ekranlari, self.belgeler = [], {}
+        self.veri_ekranlari, self.belgeler, self.adimlar = [], {}, []
         self.degisiklik_var = False
 
-        # veri ekranları
+        veri = []
         for tanim in self.metot.ekranlar:
             rol = tanim["dosya"]
             try:
@@ -273,23 +276,56 @@ class MetotSayfasi(QWidget):
                 sinif = {"form": FormEkrani, "matris": MatrisEkrani}.get(tanim.get("tur"), VeriEkrani)
                 w = sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
+                w.gezin.connect(self.gezin)
                 self.veri_ekranlari.append(w)
             except FileNotFoundError:
                 w = self._bilgi_ekrani("%s yüklenmedi" % self._rol_adi(rol),
-                                       "Bu ekranı kullanmak için önce Dosyalar sekmesinden %s yükleyin."
+                                       "Bu ekranı kullanmak için önce Dosyalar bölümünden %s yükleyin."
                                        % self._rol_adi(rol).lower())
             except Exception as e:  # dosya bozuk, şifre yanlış vb.
                 w = self._bilgi_ekrani("Dosya açılamadı", str(e))
-            self._sekme(tanim["baslik"], w)
-        self._sekme("Dosyalar", self.dosyalar)
-        self.sekme_satiri.addStretch(1)
+            veri.append((tanim["baslik"], w))
+        self.ozet = None
+        if self.veri_ekranlari:
+            self.ozet = OzetEkrani(self.metot, self.veri_ekranlari)
+            self.ozet.ac.connect(self._goster)
+            self._adim_ekle("Özet", self.ozet, "ozet")
+        for ad, w in veri:
+            self._adim_ekle(ad, w, "veri")
+        self._adim_ekle("Dosyalar", self.dosyalar, "dosyalar")
+        for i, a in enumerate(self.adimlar):          # sayfa sonundaki önceki / sonraki düğmeleri
+            if isinstance(a["w"], EkranIskeleti):
+                sonra = self.adimlar[i + 1] if self.adimlar[i + 1]["tur"] == "veri" else None
+                a["w"].gezinme_yaz(self.adimlar[i - 1]["ad"] if i else None, sonra["ad"] if sonra else None)
 
-        # hangi sekme açılsın: dosya yüklerken Dosyalar'da kal, değilse ilk veri ekranı
-        if self.veri_ekranlari and not dosyalardaydi:
-            self._goster(self.veri_ekranlari[0])
-        else:
-            self._goster(self.dosyalar)
+        self.adimlar_degisti.emit()
+        # yeniden kurulunca aynı adımda kal; ilk açılışta Özet (dosya yoksa Dosyalar)
+        ayni = next((a["w"] for a in self.adimlar if a["ad"] == eski_ad), None)
+        self._goster(ayni or self.ozet or self.dosyalar)
         self._durum_yaz()
+
+    def acik_adim(self):
+        w = self.yigin.currentWidget()
+        return next((a for a in self.adimlar if a["w"] is w), None)
+
+    def adim_durumu(self, a):
+        """Sol menüdeki işaret: 'uygun' | 'degil' | 'eksik' | 'bos' (Özet ve Dosyalar için None)"""
+        w = a["w"]
+        if a["tur"] != "veri":
+            return None
+        return w.durum()[0] if isinstance(w, EkranIskeleti) else "bos"
+
+    def _durumlari_yenile(self):
+        if self.ozet:
+            self.ozet.yenile([e.durum() for e in self.veri_ekranlari])
+        self.durum_degisti.emit()
+
+    def gezin(self, yon):
+        """Önceki (-1) / sonraki (+1) adıma geçer."""
+        a = self.acik_adim()
+        i = self.adimlar.index(a) + yon if a else 0
+        if 0 <= i < len(self.adimlar):
+            self._goster(self.adimlar[i]["w"])
 
     def _rol_adi(self, rol):
         return ROL_ADLARI.get(rol, rol)
@@ -297,14 +333,14 @@ class MetotSayfasi(QWidget):
     def _bilgi_ekrani(self, baslik, metin):
         w = QWidget()
         l = QVBoxLayout(w)
-        l.setContentsMargins(36, 60, 36, 30)
+        l.setContentsMargins(32, 40, 32, 28)
         b = QLabel(baslik)
         b.setObjectName("bolumBaslik")
         a = QLabel(metin)
         a.setObjectName("aciklama")
         a.setWordWrap(True)
         a.setMaximumWidth(560)
-        d = QPushButton("Dosyalar sekmesine git")
+        d = QPushButton("Dosyalara git")
         d.setObjectName("ikinciDugme")
         d.setFixedWidth(200)
         d.clicked.connect(lambda: self._goster(self.dosyalar))
@@ -317,46 +353,54 @@ class MetotSayfasi(QWidget):
 
     def _goster(self, w):
         self.yigin.setCurrentWidget(w)
-        d = w.property("sekme_dugmesi")
-        if d:
-            d.setChecked(True)
-        self.alt.setVisible(isinstance(w, EkranIskeleti))
         if isinstance(w, EkranIskeleti):
-            w.sonuclari_yenile()   # başka sekmede değişen değerler bu ekranın sonuçlarına da yansısın
+            w.sonuclari_yenile()   # başka adımda değişen değerler bu ekranın sonuçlarına da yansısın
+        self._baslik_yaz()
+        self._durumlari_yenile()
+
+    def _baslik_yaz(self):
+        a = self.acik_adim()
+        ozet = a is not None and a["tur"] == "ozet"
+        self.baslik.setText(self.metot.ad if ozet or not a else a["ad"])
+        self.alt_baslik.setText(self.metot.kategori if ozet or not a else self.metot.ad)
 
     # ------------------------------------------------------------------
     def _degisti(self):
         self.degisiklik_var = True
         self._durum_yaz()
+        self._durum_zamani.start()
 
     def _durum_yaz(self, mesaj=None, tur=None):
+        ad = "durum"
         if mesaj:
             self.durum.setText(mesaj)
-            self.durum.setObjectName({"hata": "durumHata", "tamam": "durumTamam"}.get(tur, "durum"))
+            ad = {"hata": "durumHata", "tamam": "durumTamam"}.get(tur, "durum")
         elif self.degisiklik_var:
-            self.durum.setText("Kaydedilmemiş değişiklikler var")
-            self.durum.setObjectName("durumDegisti")
+            self.durum.setText("Kaydedilmedi")
+            ad = "durumDegisti"
         else:
             b = self.belgeler.get("mv")
-            self.durum.setText("Açık dosya: %s" % os.path.basename(b.kaynak).split("__", 1)[-1] if b else "")
-            self.durum.setObjectName("durum")
-        self.durum.style().unpolish(self.durum)
-        self.durum.style().polish(self.durum)
-        self.geri_dugme.setEnabled(self.degisiklik_var)
+            self.durum.setText("")
+            self.durum.setToolTip("Açık dosya: %s" % b.kaynak if b else "")
+        stil_yenile(self.durum, ad=ad)
+        if self.degisiklik_var:
+            self.klasor_dugme.setVisible(False)
+        self.geri_dugme.setVisible(self.degisiklik_var)
         self.kaydet_dugme.setEnabled(self.degisiklik_var)
+        self.kaydet_dugme.setVisible(bool(self.veri_ekranlari))
 
     def kaydet(self):
         for e in self.veri_ekranlari:
             if e.hatali:
                 self._goster(e)
-                self._durum_yaz("%s ekranında sayı olmayan hücre var; kırmızı hücreleri düzeltin."
+                self._durum_yaz("%s: sayı olmayan hücre var, kırmızı hücreleri düzeltin"
                                 % e.tanim["baslik"], "hata")
                 return
         for e in self.veri_ekranlari:
             engel = getattr(e, "kaydetme_engeli", lambda: None)()
             if engel:
                 self._goster(e)
-                self._durum_yaz("%s: kaydedilemedi. Ekrandaki uyarıya bakın." % e.tanim["baslik"], "hata")
+                self._durum_yaz("Kaydedilemedi: %s" % engel, "hata")
                 return
         # aynı dosyaya giden girişler tek seferde yazılır
         girisler = {}
@@ -376,9 +420,8 @@ class MetotSayfasi(QWidget):
         if secimler:
             self.metot.veri.setdefault("secimler", {}).update(secimler)
             self.metot.kaydet()
-        self._durum_yaz("Kaydedildi: %s" % ", ".join(os.path.basename(k) for k in kaydedilen), "tamam")
-        self.geri_dugme.setEnabled(False)
-        self.kaydet_dugme.setEnabled(False)
+        self._durum_yaz("Kaydedildi", "tamam")
+        self.durum.setToolTip("\n".join(kaydedilen))
         self.klasor_dugme.setVisible(True)
         for rol, yol in zip(girisler, kaydedilen):
             if self.ayarlar["kayit_sekli"] == "yeni_kopya":
@@ -386,6 +429,7 @@ class MetotSayfasi(QWidget):
                 self._belgeyi_yenile(rol, ekrani_yukle=False)
             else:
                 self.belgeler[rol].kaynak = yol   # artık çalışma dosyası açık
+        self._durumlari_yenile()
 
     def _klasor_ac(self):
         k = getattr(self, "_son_klasor", None)
@@ -407,50 +451,41 @@ class MetotSayfasi(QWidget):
             self._belgeyi_yenile(rol)
         self.degisiklik_var = False
         self._durum_yaz()
+        self._durumlari_yenile()
 
     def kaydedilmemis_sor(self):
         """Kaydedilmemiş değişiklik varsa sorar. Devam edilebilirse True döner."""
         if not self.degisiklik_var:
             return True
-        c = QMessageBox.question(self, "Kaydedilmemiş değişiklikler",
-                                 "%s için kaydedilmemiş değişiklikler var. Kaydedilsin mi?" % self.metot.ad,
-                                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
-        if c == QMessageBox.Save:
+        c = kaydetme_sorusu(self, "%s için kaydedilmemiş değişiklikler var." % self.metot.ad)
+        if c == "kaydet":
             self.kaydet()
             return not self.degisiklik_var
-        if c == QMessageBox.Discard:
-            self.degisiklik_var = False
+        if c == "atla":
+            self.geri_al()      # ekranda da dosyadaki değerler dursun; yoksa geri dönünce kaydedilmiş sanılır
             return True
         return False
 
     # ------------------------------------------------------------------
     def _yeniden_adlandir(self):
-        ad, tamam = QInputDialog.getText(self, "Yeniden adlandır", "Metodun yeni adı:", text=self.metot.ad)
-        if tamam and ad.strip():
+        ad = metin_iste(self, "Yeniden adlandır", "", self.metot.ad, onay="Kaydet")
+        if ad and ad.strip():
             self.metot.yeniden_adlandir(ad)
-            self.baslik.setText(self.metot.ad)
+            self._baslik_yaz()
             self.adi_degisti.emit()
-
-    def _kategori_yaz(self):
-        self.kategori_etiket.setText("Kategori: %s" % self.metot.kategori)
 
     def _kategori_degistir(self):
         from cekirdek.metotlar import kategorileri_listele
-        liste = kategorileri_listele()
-        mevcut = liste.index(self.metot.kategori) if self.metot.kategori in liste else 0
-        kat, tamam = QInputDialog.getItem(self, "Kategori", "Kategori seçin ya da yeni bir ad yazın:",
-                                          liste, mevcut, True)
-        if tamam and kat.strip():
+        kat = listeden_iste(self, "Kategorisini değiştir", "Listeden seçin ya da yeni bir ad yazın.",
+                            kategorileri_listele(), self.metot.kategori)
+        if kat and kat.strip():
             self.metot.kategori_degistir(kat)
-            self._kategori_yaz()
+            self._baslik_yaz()
             self.kategori_degisti.emit()
 
     def _sil(self):
-        if QMessageBox.question(
-                self, "Metodu sil",
-                "%s silinsin mi?\nUygulamadaki kopyaları ve ayarları silinir. "
-                "Kayıt klasörünüzdeki dosyalar ve orijinal dosyalarınız silinmez." % self.metot.ad
-        ) != QMessageBox.Yes:
+        if not sor(self, "Metodu sil", "%s silinsin mi? Uygulamadaki kopyaları ve ayarları silinir. Kayıt "
+                   "klasörünüzdeki dosyalar ve orijinal dosyalarınız silinmez." % self.metot.ad, "Sil", tehlike=True):
             return
         self.degisiklik_var = False
         self.silindi.emit()

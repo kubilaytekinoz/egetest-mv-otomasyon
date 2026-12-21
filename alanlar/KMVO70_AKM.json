@@ -6,7 +6,7 @@
     {
       "id": "loq",
       "baslik": "LOQ tayini",
-      "aciklama": "Gerçek değeri, tarihi ve analizi yapanı bir kez girin; 10 tekrar ölçümün okunan değerlerini yazın. LOQ teyit için bunlardan 5 tanesi rastgele seçilir.",
+      "aciklama": "Gerçek değer, tarih ve analizi yapan bir kez girilir. LOQ teyit için 10 ölçümden 5'i rastgele seçilir.",
       "dosya": "mv",
       "sayfa": "loq",
       "ilk_satir": 4,
@@ -160,7 +160,7 @@
       "baslik": "LOQ doğrulaması",
       "dosya": "mv",
       "sayfa": "loq doğrulaması",
-      "aciklama": "Spike örneklerin kabul edilecek en büyük standart sapması (S) hesaplanır ve LOQ çalışmasının standart sapmasıyla karşılaştırılır. Sadece n girilir; t değeri t tablosundan gelir.",
+      "aciklama": "LOQ çalışmasının standart sapması (s), izin verilen en büyük standart sapmadan (S) küçük olmalı. Sadece n girilir.",
       "formul": "S = X(LOQ) · √n / (k · t)",
       "alanlar": [
         {
@@ -211,7 +211,8 @@
           "sayfa": "loq doğrulaması",
           "hucre": "D13",
           "ondalik": 4,
-          "vurgu": true
+          "vurgu": true,
+          "kisa_ad": "En büyük S"
         },
         {
           "ad": "LOQ çalışmasının std sapması (s)",
@@ -241,7 +242,7 @@
       "baslik": "Tekrarlanabilirlik (TA1)",
       "dosya": "mv",
       "sayfa": "TA1",
-      "aciklama": "Analistleri ekleyin; Excel'deki tablo analist sayısına göre kendiliğinden genişler ya da daralır. Her analist için derişim başına bir kart açılır; karta tıklayıp tekrarları girin. ANOVA kaydederken TA-ANOVA sayfasına yazılır.",
+      "aciklama": "Her analist her derişimde tekrarlı ölçüm yapar. Excel'deki tablo analist sayısına göre genişler ya da daralır.",
       "_aciklama": "B6:J12 ölçümler (3 derişim x 3 analist x 7 tekrar). A6 tarih (A6:A12 birleşik). B5:J5 analist kısaltmaları: her derişimde aynı sıra.",
       "ilk_satir": 6,
       "son_satir": 12,
@@ -357,7 +358,7 @@
         },
         {
           "tur": "not",
-          "ad": "Kaydedince TA-ANOVA sayfasına yazılır. Ayrıntı (P-değeri) aşağıdaki tabloda."
+          "ad": "Kaydedince TA-ANOVA sayfasına yazılır."
         }
       ],
       "anova": {

@@ -37,7 +37,7 @@ class FormEkrani(EkranIskeleti):
             kutu = QFrame()
             kutu.setObjectName("formulKutu")
             fl = QVBoxLayout(kutu)
-            fl.setContentsMargins(20, 14, 20, 14)
+            fl.setContentsMargins(20, 16, 20, 16)
             fl.setSpacing(6)
             genel = QLabel(tanim["formul"])
             genel.setObjectName("formulGenel")
@@ -71,6 +71,7 @@ class FormEkrani(EkranIskeleti):
             g.addWidget(ad, satir, 0)
             if a["tur"] == "tam_sayi":
                 w = QSpinBox()
+                w.setObjectName("girisKutu")
                 w.setRange(a.get("en_az", 0), a.get("en_cok", 999))
                 w.setFixedWidth(110)
                 w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -182,3 +183,8 @@ class FormEkrani(EkranIskeleti):
         return "S = %s · %s / (%s · %s) = %s" % (sayi_yazisi(x, 3, sade=False), sayi_yazisi(kok_n, 3, sade=False),
                                                  sayi_yazisi(k, 3), sayi_yazisi(t, 3, sade=False),
                                                  sayi_yazisi(sonuc, 4, sade=False))
+
+    def durum(self):
+        if self.hatali:
+            return "degil", "Tablo değeri bulunamadı"
+        return self._karar_durumu()

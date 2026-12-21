@@ -23,18 +23,19 @@ from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QKeySequence, QGuiAppl
 from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QDateEdit,
                                QPushButton, QMenu, QDialog, QLineEdit, QWidget, QTableWidget,
                                QTableWidgetItem, QHeaderView, QAbstractItemView, QSizePolicy,
-                               QMessageBox, QToolButton)
+                               QToolButton)
 
 from openpyxl.utils import column_index_from_string, get_column_letter
 
 from cekirdek.personel import personel_listesi
 from motor import yapi
 from motor.anova import tek_etken
+from .parcalar import durum_ikonu, ikon, sor, uyar
 from .stil import RENK
 from .veri_ekrani import (EkranIskeleti, sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine,
                           tarih_yaz, tarih_oku)
 
-SATIR_BASI = 168       # kart ızgarasında soldaki analist sütunu
+SATIR_BASI = 172       # kart ızgarasında soldaki analist sütunu
 KART_YUKSEKLIGI = 104
 
 
@@ -115,6 +116,7 @@ class OlcumKarti(QFrame):
         super().__init__(parent)
         self.setObjectName("olcumKarti")
         self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)      # Tab ile gezilir, Enter ile açılır
         self.setFixedHeight(KART_YUKSEKLIGI)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         lay = QVBoxLayout(self)
@@ -125,7 +127,7 @@ class OlcumKarti(QFrame):
         self.sayi = QLabel()
         self.sayi.setObjectName("kartUst")
         self.durum = QLabel()
-        self.durum.setObjectName("kartDurum")
+        self.durum.setFixedSize(16, 16)
         ust.addWidget(self.sayi)
         ust.addStretch(1)
         ust.addWidget(self.durum)
@@ -141,7 +143,7 @@ class OlcumKarti(QFrame):
         alt.addWidget(self.rsd)
         alt.addWidget(self.serit, 1)
         lay.addLayout(alt)
-        self.bos = QLabel("+  Değer gir")
+        self.bos = QLabel("Değer gir")
         self.bos.setObjectName("kartBos")
         self.bos.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.bos)
@@ -158,57 +160,55 @@ class OlcumKarti(QFrame):
         if bos:
             return
         self.sayi.setText("%d / %d değer" % (istat["n"], tekrar))
-        self.durum.setText({"uygun": "✓ UYGUN", "degil": "✕ UYGUN DEĞİL", "eksik": "eksik"}[durum])
-        self.durum.setProperty("durum", durum)
-        self.durum.style().unpolish(self.durum)
-        self.durum.style().polish(self.durum)
+        self.durum.setPixmap(durum_ikonu(durum).pixmap(16, 16))
+        self.setToolTip({"uygun": "UYGUN", "degil": "UYGUN DEĞİL: istatistik tablosunda kırmızı değere bakın",
+                         "eksik": "Eksik tekrar var"}[durum])
         self.ort.setText(sayi_yazisi(istat["ort"], 3, sade=False))
         self.ort.setToolTip("ORT")
         self.rsd.setText("%%RSD  %s" % (sayi_yazisi(istat["rsd"], 2, sade=False) if istat.get("rsd") is not None else "–"))
         self.serit.ayarla(degerler)
 
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton:
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
             self.tiklandi.emit()
-        super().mousePressEvent(e)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.tiklandi.emit()
+        else:
+            super().keyPressEvent(e)
 
 
 class AnalistBasligi(QFrame):
-    """Izgaranın solundaki analist satırı: kısaltma rozeti, ad, sıra ve çıkarma düğmeleri."""
+    """Izgaranın solundaki analist satırı: kısaltma rozeti, ad ve işlemler menüsü (taşı / çıkar)."""
 
     def __init__(self, kisa, ad, ilk, son, yukari, asagi, cikar, parent=None):
         super().__init__(parent)
-        self.setObjectName("analistBaslik")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 8, 0)
-        lay.setSpacing(8)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
         rozet = QLabel(kisa or "?")
         rozet.setObjectName("kisaltmaRozet")
         rozet.setAlignment(Qt.AlignCenter)
-        rozet.setFixedSize(44, 26)
-        lay.addWidget(rozet, 0, Qt.AlignTop)
-        yazi = QVBoxLayout()
-        yazi.setSpacing(4)
-        adl = QLabel(ad or "(listede yok)")
-        adl.setObjectName("analistAd")
+        rozet.setFixedSize(46, 30)
+        lay.addWidget(rozet)
+        adl = QLabel(ad or "Personel listesinde yok")
+        adl.setObjectName("analistAd" if ad else "ipucu")
         adl.setWordWrap(True)
-        yazi.addWidget(adl)
-        dugmeler = QHBoxLayout()
-        dugmeler.setSpacing(2)
-        for metin, ipucu, f, etkin in (("▲", "Yukarı taşı", yukari, not ilk), ("▼", "Aşağı taşı", asagi, not son),
-                                       ("Çıkar", "Bu analisti ve değerlerini çıkar", cikar, True)):
-            d = QToolButton()
-            d.setObjectName("kucukDugme")
-            d.setText(metin)
-            d.setToolTip(ipucu)
-            d.setEnabled(etkin)
-            d.setCursor(Qt.PointingHandCursor)
-            d.clicked.connect(f)
-            dugmeler.addWidget(d)
-        dugmeler.addStretch(1)
-        yazi.addLayout(dugmeler)
-        yazi.addStretch(1)
-        lay.addLayout(yazi, 1)
+        lay.addWidget(adl, 1)
+        d = QToolButton()
+        d.setObjectName("ikonDugme")
+        d.setIcon(ikon("nokta3"))
+        d.setToolTip("Sırasını değiştir ya da çıkar")
+        d.setCursor(Qt.PointingHandCursor)
+        d.setPopupMode(QToolButton.InstantPopup)
+        m = QMenu(d)
+        m.addAction("Yukarı taşı", lambda: yukari()).setEnabled(not ilk)
+        m.addAction("Aşağı taşı", lambda: asagi()).setEnabled(not son)
+        m.addSeparator()
+        m.addAction("Analisti çıkar", lambda: cikar())
+        d.setMenu(m)
+        lay.addWidget(d)
 
 
 # ---------------------------------------------------------------------------
@@ -329,6 +329,7 @@ class DegerPenceresi(QDialog):
         alt.setSpacing(8)
         yap = QPushButton("Panodan yapıştır")
         yap.setObjectName("metinDugme")
+        yap.setIcon(ikon("yapistir", RENK["vurgu"]))
         yap.setToolTip("Excel'den kopyaladığınız bir sütunu (alt alta değerler) kutulara dağıtır.")
         yap.clicked.connect(lambda: self.yapistir(QGuiApplication.clipboard().text(), 0))
         alt.addWidget(yap)
@@ -434,6 +435,7 @@ class MatrisEkrani(EkranIskeleti):
         self.sayfa = tanim["sayfa"]
         self.yapi = tanim["yapi"]
         self.seviye_sayisi = self.yapi["seviye_sayisi"]
+        self._yerlesim_belgesi = None
         self.kolonlar = []          # Excel'de her derişimin analist sütunları: [[2,3,4],[5,6,7],[8,9,10]]
         self.anova_kolonlar, self.anova_bloklar = [], []
         self.tekrar = tanim["son_satir"] - tanim["ilk_satir"] + 1
@@ -458,6 +460,7 @@ class MatrisEkrani(EkranIskeleti):
         bas.addWidget(b)
         bas.addStretch(1)
         tablo_yap = QPushButton("Excel'den tablo yapıştır")
+        tablo_yap.setIcon(ikon("yapistir", RENK["vurgu"]))
         tablo_yap.setObjectName("metinDugme")
         tablo_yap.setCursor(Qt.PointingHandCursor)
         tablo_yap.setToolTip("TA1 sayfasındaki gibi kopyalanmış bütün bloğu yapıştırır: "
@@ -477,7 +480,7 @@ class MatrisEkrani(EkranIskeleti):
         self.izgara.setHorizontalSpacing(10)
         self.izgara.setVerticalSpacing(10)
         self.ekle(self.izgara_kap)
-        ip0 = QLabel("Karta tıklayın; açılan pencerede tekrarları yazın (Enter ile alttakine geçilir).")
+        ip0 = QLabel("Karta tıklayıp tekrarları yazın. Noktalar tekrarların ortalama çevresindeki dağılımıdır.")
         ip0.setObjectName("ipucu")
         self.ekle(ip0)
 
@@ -544,7 +547,7 @@ class MatrisEkrani(EkranIskeleti):
         self.tarih = QDateEdit()
         self.tarih.setCalendarPopup(True)
         self.tarih.setDisplayFormat("dd.MM.yyyy")
-        self.tarih.setFixedSize(140, 34)
+        self.tarih.setFixedSize(150, 34)
         self.tarih.dateChanged.connect(lambda _d: self._degisti())
         g.addWidget(self.tarih, 1, 0)
         et2 = QLabel("Analistler")
@@ -556,8 +559,9 @@ class MatrisEkrani(EkranIskeleti):
         self.analist_ozeti.setObjectName("analistOzeti")
         sat.addWidget(self.analist_ozeti)
         sat.addStretch(1)
-        self.ekle_dugme = QPushButton("+  Analist ekle")
+        self.ekle_dugme = QPushButton("Analist ekle")
         self.ekle_dugme.setObjectName("ikinciDugme")
+        self.ekle_dugme.setIcon(ikon("arti", RENK["vurgu"]))
         self.ekle_dugme.setCursor(Qt.PointingHandCursor)
         self.ekle_dugme.clicked.connect(self._analist_menusu)
         sat.addWidget(self.ekle_dugme)
@@ -579,6 +583,7 @@ class MatrisEkrani(EkranIskeleti):
     def _yerlesim(self):
         """Excel'deki tablonun şu anki yerleşimi (birleştirilmiş derişim başlıklarından okunur)."""
         y, p = self.yapi, self.belge.paket
+        self._yerlesim_belgesi = self.belge
         self.kolonlar = yapi.gruplar(p, self.sayfa, y["baslik_satiri"], column_index_from_string(y["ilk_sutun"]),
                                      self.seviye_sayisi)
         if self.anova:
@@ -596,6 +601,8 @@ class MatrisEkrani(EkranIskeleti):
 
     def _yapiyi_esitle(self):
         """Excel'deki analist sütunu sayısını ekrandaki analist sayısına getirir (ekler / siler)."""
+        if self._yerlesim_belgesi is not self.belge:
+            self._yerlesim()        # başka bir dosyaya geçildi (ör. 'yeni kopya' kaydından sonra temiz şablon)
         n = len(self.analistler)
         if n == 0 or self._uyumlu():
             return
@@ -666,9 +673,9 @@ class MatrisEkrani(EkranIskeleti):
 
     def _analist_cikar(self, a):
         dolu = any(v is not None for s in range(self.seviye_sayisi) for v in (self.veri.get((s, a)) or []))
-        if dolu and QMessageBox.question(
-                self, "Analisti çıkar", "%s ve girdiği bütün değerler çıkarılsın mı?" % self.analistler[a]
-        ) != QMessageBox.Yes:
+        if dolu and not sor(self, "Analisti çıkar",
+                            "%s ve girdiği bütün değerler çıkarılsın mı? Kaydedince Excel'deki sütunları da silinir."
+                            % self.analistler[a], "Çıkar", tehlike=True):
             return
         del self.analistler[a]
         yeni = {}
@@ -725,7 +732,7 @@ class MatrisEkrani(EkranIskeleti):
                 self.izgara.addWidget(kart, a + 1, s + 1)
                 self.kartlar[(s, a)] = kart
         if not n:
-            bos = QLabel("Henüz analist yok. Yukarıdan  “+ Analist ekle”  ile başlayın; "
+            bos = QLabel("Henüz analist yok. Yukarıdan  “Analist ekle”  ile başlayın; "
                          "her analist için derişim başına bir kart açılır.")
             bos.setObjectName("bosDurum")
             bos.setWordWrap(True)
@@ -778,7 +785,7 @@ class MatrisEkrani(EkranIskeleti):
         Başlık satırı (ST MA RA ...) ve baştaki tarih sütunu atlanır."""
         n = len(self.analistler)
         if not n:
-            QMessageBox.information(self, "Yapıştır", "Önce analistleri ekleyin; sütunlar onlara göre dağıtılır.")
+            uyar(self, "Yapıştır", "Önce analistleri ekleyin; sütunlar onlara göre dağıtılır.")
             return
         satirlar = [x.split("\t") for x in metin.replace("\r", "").split("\n") if x.strip()]
 
@@ -791,7 +798,7 @@ class MatrisEkrani(EkranIskeleti):
         beklenen = n * self.seviye_sayisi
         satirlar = [r[1:] if len(r) == beklenen + 1 else r for r in satirlar]
         if not satirlar or max(len(r) for r in satirlar) < beklenen:
-            QMessageBox.information(self, "Yapıştır", "Panodaki blokta %d sütun bekleniyordu (%d derişim × %d analist)."
+            uyar(self, "Yapıştır", "Panodaki blokta %d sütun bekleniyordu (%d derişim × %d analist)."
                                     % (beklenen, self.seviye_sayisi, n))
             return
         for s in range(self.seviye_sayisi):
@@ -962,7 +969,7 @@ class MatrisEkrani(EkranIskeleti):
             f = QFont()
             f.setWeight(QFont.DemiBold)
             bas.setFont(f)
-            bas.setBackground(QBrush(QColor("#EEF3F1")))
+            bas.setBackground(QBrush(QColor(RENK["zemin"])))
             t.setItem(r, 0, bas)
             t.setRowHeight(r, 28)
             r += 1
@@ -1001,11 +1008,11 @@ class MatrisEkrani(EkranIskeleti):
                     k = str(self.belge.deger(self.sayfa, "%s%d" % (sut, ist["karar_satiri"])) or "")
                     if "DEĞİL" in k.upper():
                         it.setForeground(QBrush(QColor(RENK["hata"])))
-                        it.setBackground(QBrush(QColor("#FBE4E1")))
+                        it.setBackground(QBrush(QColor(RENK["hata_acik"])))
                         it.setToolTip("UYGUN DEĞİL  ·  sınır %s" % self._sinir(ist))
                 t.setItem(r, c + 1, it)
             durum = self._kart_durumu(s, a)
-            it = QTableWidgetItem({"uygun": "✓", "degil": "✕", "eksik": "eksik", "bos": "–"}[durum])
+            it = QTableWidgetItem({"uygun": "UYGUN", "degil": "DEĞİL", "eksik": "eksik", "bos": "–"}[durum])
             it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             renk = RENK["uygun"] if durum == "uygun" else RENK["hata"] if durum == "degil" else RENK["ikincil"]
             it.setForeground(QBrush(QColor(renk)))
@@ -1075,10 +1082,10 @@ class MatrisEkrani(EkranIskeleti):
                     etiket.setText("–")
                     etiket.setObjectName("sonucDeger")
                 elif kotu:
-                    etiket.setText("✕  %d / %d uygun değil" % (len(kotu), len(hucreler)))
+                    etiket.setText("%d / %d uygun değil" % (len(kotu), len(hucreler)))
                     etiket.setObjectName("kararDegil")
                 else:
-                    etiket.setText("✓  %d / %d uygun" % (len(hucreler), len(hucreler)))
+                    etiket.setText("%d / %d uygun" % (len(hucreler), len(hucreler)))
                     etiket.setObjectName("kararUygun")
                 etiket.setToolTip("Uygun olmayan: " + ", ".join(kotu) if kotu else "")
                 etiket.style().unpolish(etiket)
@@ -1089,21 +1096,21 @@ class MatrisEkrani(EkranIskeleti):
                 for sv, res in enumerate(self.anova_sonuclari):
                     ad = self.seviye_adlari[sv] if sv < len(self.seviye_adlari) else ""
                     if res is None:
-                        sag = "<span style='color:#7C8B86'>%s</span>" % (
+                        sag = "<span style='color:#6A7C7A'>%s</span>" % (
                             "en az 2 analist" if len(self.analistler) < 2 else "değerler eksik")
                         isaret = ""
                     else:
                         uygun = res["F"] < res["F_kritik"]
-                        sag = "%s <span style='color:#7C8B86'>%s</span> %s" % (
+                        sag = "%s <span style='color:#6A7C7A'>%s</span> %s" % (
                             sayi_yazisi(res["F"], 3, sade=False), "&lt;" if uygun else "≥",
                             sayi_yazisi(res["F_kritik"], 3, sade=False))
                         isaret = "<b style='color:%s'>%s</b>" % (RENK["uygun"] if uygun else RENK["hata"],
-                                                                 "✓" if uygun else "✕")
+                                                                 "UYGUN" if uygun else "DEĞİL")
                     satirlar.append("<tr><td style='padding:3px 0'>%s</td><td align='right' style='padding:3px 8px'>%s</td>"
-                                    "<td align='right'>%s</td></tr>" % (ad, sag, isaret))
+                                    "<td align='right' style='padding:3px 0'>%s</td></tr>" % (ad, sag, isaret))
                 etiket.setTextFormat(Qt.RichText)
                 etiket.setText("<table width='100%%' cellspacing='0'>"
-                               "<tr><td></td><td align='right' style='color:#7C8B86; padding:0 8px 2px 0'>F &lt; F ölçütü</td><td></td></tr>"
+                               "<tr><td></td><td align='right' style='color:#6A7C7A; padding:0 8px 2px 0'>F &lt; F ölçütü</td><td></td></tr>"
                                "%s</table>" % "".join(satirlar))
                 etiket.setObjectName("anovaDetay")
                 etiket.setMinimumWidth(0)
@@ -1116,10 +1123,10 @@ class MatrisEkrani(EkranIskeleti):
                     etiket.setText("–")
                     etiket.setObjectName("sonucDeger")
                 elif kotu:
-                    etiket.setText("✕  %d / %d uygun değil" % (kotu, self.seviye_sayisi))
+                    etiket.setText("%d / %d uygun değil" % (kotu, self.seviye_sayisi))
                     etiket.setObjectName("kararDegil")
                 else:
-                    etiket.setText("✓  %d / %d uygun" % (len(bitmis), self.seviye_sayisi))
+                    etiket.setText("%d / %d uygun" % (len(bitmis), self.seviye_sayisi))
                     etiket.setObjectName("kararUygun")
                 etiket.style().unpolish(etiket)
                 etiket.style().polish(etiket)
@@ -1130,3 +1137,19 @@ class MatrisEkrani(EkranIskeleti):
                 etiket.setToolTip("Analist sayısı Excel şablonuyla aynı olunca hesaplanır.")
                 etiket.style().unpolish(etiket)
                 etiket.style().polish(etiket)
+
+    # ------------------------------------------------------------------
+    def durum(self):
+        if not self.analistler:
+            return "bos", "Analist eklenmedi"
+        ds = [self._kart_durumu(s, a) for s in range(self.seviye_sayisi) for a in range(len(self.analistler))]
+        n = len(ds)
+        if all(d == "bos" for d in ds):
+            return "bos", "Henüz veri girilmedi"
+        kotu = ds.count("degil") + sum(1 for r in self.anova_sonuclari if r and r["F"] >= r["F_kritik"])
+        if kotu:
+            return "degil", "%d kontrol UYGUN DEĞİL" % kotu
+        eksik = ds.count("bos") + ds.count("eksik")
+        if eksik:
+            return "eksik", "%d / %d kart tamamlandı" % (n - eksik, n)
+        return "uygun", "UYGUN, %d analist" % len(self.analistler)

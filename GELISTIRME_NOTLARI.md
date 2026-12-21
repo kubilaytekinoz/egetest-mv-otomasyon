@@ -44,7 +44,14 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - TA1!B40 (TU RSDPOOL) → BELİRSİZLİK!D5 ve ÖRN.BELİRSİZLİK!D5 (formülle).
 - TÜ ayrı bir çalışma (günler × analistler, kendi verisi) → TÜ-ANOVA. TA1'den veri almıyor.
 
-**Yerleşim**: sonuç paneli her zaman sağda; dar pencerede 248 px'e kadar daralır, kısa pencerede kendi içinde kayar.
+**Arayüz (3.0.0)**
+- Sol menü: kategori > metot > adımlar. Her adımın işareti ekranın `durum()` fonksiyonundan gelir (uygun / degil / eksik / bos). Yeni ekran türü yazınca `durum()` da yazılmalı.
+- Metoda girince Özet açılır (arayuz/ozet_ekrani.py). Kaydet ve geri al üst çubukta; Ctrl+S, Ctrl+PageUp / PageDown, Ctrl+B.
+- Sarı kutu = kullanıcı yazar, beyaz = Excel hesaplar. Renkler arayuz/stil.py içindeki RENK sözlüğünde.
+- Yazı tipi (IBM Plex Sans, OFL lisansı) ve ikonlar `varlik/` klasöründe; exe'ye de eklenir.
+- Soru pencereleri arayuz/parcalar.py'den (`sor`, `uyar`, `metin_iste`); QMessageBox kullanılmaz, düğmeleri İngilizce çıkıyor.
+- Sonuç paneli her zaman sağda; dar pencerede 256 px'e kadar daralır, kısa pencerede kendi içinde kayar.
+- Test: `testler/test_arayuz.py` (MV_SABLON şablon yolu).
 
 **TA1 notları**
 - Ekran analist sayısından bağımsız: her analist bir satır, her derişim bir kart. Karta tıklanınca değer penceresi açılır.

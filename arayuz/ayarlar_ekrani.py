@@ -11,7 +11,7 @@ import sys
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog,
-                               QRadioButton, QButtonGroup, QScrollArea)
+                               QRadioButton, QButtonGroup, QScrollArea, QFrame)
 
 
 def klasor_ac(yol):
@@ -42,13 +42,15 @@ class AyarlarEkrani(QWidget):
         kaydir.setWidget(ic)
 
         kok = QVBoxLayout(ic)
-        kok.setContentsMargins(36, 30, 36, 30)
+        kok.setContentsMargins(32, 22, 32, 28)
         kok.setSpacing(6)
+        dis_kok = kok
         kok.setSizeConstraint(QVBoxLayout.SetMinimumSize)
         b = QLabel("Ayarlar")
         b.setObjectName("sayfaBaslik")
         kok.addWidget(b)
-        kok.addSpacing(16)
+        kok.addSpacing(12)
+        kok = self._kart(dis_kok)
 
         # ---- 1) Kaydetme şekli ----
         kok.addWidget(self._baslik("Kaydetme şekli", "Kaydet'e bastığınızda dosyalar nasıl kaydedilsin?"))
@@ -67,10 +69,11 @@ class AyarlarEkrani(QWidget):
             a = QLabel(acik)
             a.setObjectName("aciklama")
             a.setWordWrap(True)
-            a.setContentsMargins(28, 0, 0, 10)
+            a.setContentsMargins(26, 0, 0, 8)
             kok.addWidget(a)
         self.grup.buttonToggled.connect(self._kayit_sekli)
-        kok.addSpacing(18)
+        dis_kok.addSpacing(10)
+        kok = self._kart(dis_kok)
 
         # ---- 2) Kayıt klasörü ----
         kok.addWidget(self._baslik("Kayıt klasörü",
@@ -89,7 +92,19 @@ class AyarlarEkrani(QWidget):
         satir.addWidget(d1)
         satir.addWidget(d2)
         kok.addLayout(satir)
-        kok.addStretch(1)
+        dis_kok.addStretch(1)
+
+    @staticmethod
+    def _kart(dis):
+        """Ayar grubu için beyaz kart; içine eklenecek yerleşimi döner."""
+        k = QFrame()
+        k.setObjectName("kart")
+        k.setMaximumWidth(760)
+        l = QVBoxLayout(k)
+        l.setContentsMargins(20, 16, 20, 18)
+        l.setSpacing(6)
+        dis.addWidget(k)
+        return l
 
     # ------------------------------------------------------------------
     def _baslik(self, metin, aciklama):
