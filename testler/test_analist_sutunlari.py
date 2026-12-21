@@ -1,10 +1,12 @@
-import sys, math, random, io
-sys.path.insert(0, "/home/claude/ebebek2")
+# Analist sayısı 1-5 için TA1 sütun ekleme/çıkarmayı doğrular.
+# Kullanım:  set MV_SABLON=C:\...\_M.V.EXCEL_2.xlsx  sonra  python testler\test_analist_sutunlari.py
+import os, sys, math, random, io
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from motor.xlsx_paket import XlsxPaket
 from motor.excel_hesap import Hesaplayici
 from motor import yapi
 from openpyxl.utils import get_column_letter as L
-KAYNAK = "/home/claude/final/orj/_M.V.EXCEL_2.xlsx"
+KAYNAK = os.environ.get("MV_SABLON", "_M.V.EXCEL_2.xlsx")
 o = Hesaplayici(XlsxPaket(KAYNAK).zip_bytes())
 random.seed(1)
 for N in [1, 2, 3, 4, 5]:
@@ -50,4 +52,3 @@ for N in [1, 2, 3, 4, 5]:
     fark = [k for k in o.formuller if k[0] not in ("TA1", "BELİRSİZLİK", "ÖRN.BELİRSİZLİK") and isinstance(o.deger(*k), float)
             and abs((h.deger(*k) or 0) - o.deger(*k)) > 1e-9]
     print("   diğer sayfalarda değişen:", fark[:5])
-    p.kaydet("/tmp/yt/ta1_%d.xlsx" % N, sifre=None)
