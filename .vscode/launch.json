@@ -1,0 +1,13 @@
+{
+  "// açıklama": "VS Code'da F5'e basınca uygulamayı başlatır.",
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Uygulamayı başlat",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/uygulama.py",
+      "console": "integratedTerminal"
+    }
+  ]
+}

@@ -1,8 +1,9 @@
-ayarlar_yerel.json
-cikti/
-yedek/
+# Python'un oluşturduğu geçici dosyalar
 __pycache__/
 *.pyc
-VERI_GIRIS_*.xlsx
-!VERI_GIRIS_BOS_SABLON.xlsx
+# exe oluştururken çıkan klasörler
+build/
+dist/
+*.spec
+# Excel/Word açıkken oluşan kilit dosyaları
 ~$*
