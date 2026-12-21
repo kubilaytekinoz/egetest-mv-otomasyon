@@ -1,0 +1,5 @@
+{
+  "_not": "Bu dosyayı ayarlar_yerel.json adıyla kopyalayın. ayarlar_yerel.json GitHub'a GÖNDERİLMEZ.",
+  "github": {"depo": "kubilaytekinoz/egetest-mv-otomasyon", "dal": "main", "token": ""},
+  "sifreler": {"mv": [], "kk": [], "word": []}
+}

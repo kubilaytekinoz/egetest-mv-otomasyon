@@ -1,0 +1,365 @@
+# -*- coding: utf-8 -*-
+"""
+Excel dosyasındaki MEVCUT formülleri (değiştirmeden) Python'da çalıştırır.
+
+Amaç: Excel'i açmadan da sonuçları görebilmek (kontrol raporu, Word'e yazılacak
+sayılar, grafik önbellekleri). Formüller Excel'den aynen okunur; burada yeni
+bir hesap yöntemi tanımlanmaz. Excel dosyası açıldığında Excel zaten her şeyi
+kendisi yeniden hesaplar (fullCalcOnLoad).
+"""
+import io
+import math
+
+import datetime as dt
+import warnings
+import statistics
+
+from openpyxl import load_workbook
+from openpyxl.formula import Tokenizer
+from openpyxl.utils import range_boundaries, get_column_letter
+
+from .xlsx_paket import HataDeger
+
+warnings.filterwarnings("ignore")
+
+
+class ExcelHata(Exception):
+    def __init__(self, kod):
+        super().__init__(kod)
+        self.kod = kod
+
+
+def _sayilar(args):
+    for a in args:
+        v = a()
+        if isinstance(v, list):
+            for x in v:
+                if isinstance(x, HataDeger):
+                    raise ExcelHata(str(x))
+                if isinstance(x, (int, float)) and not isinstance(x, bool):
+                    yield float(x)
+        else:
+            if isinstance(v, HataDeger):
+                raise ExcelHata(str(v))
+            if isinstance(v, bool):
+                yield 1.0 if v else 0.0
+            elif isinstance(v, (int, float)):
+                yield float(v)
+            elif isinstance(v, str) and v.strip():
+                try:
+                    yield float(v.replace(",", "."))
+                except ValueError:
+                    raise ExcelHata("#VALUE!")
+
+
+def _AVERAGE(*a):
+    s = list(_sayilar(a))
+    if not s:
+        raise ExcelHata("#DIV/0!")
+    return sum(s) / len(s)
+
+
+def _STDEV(*a):
+    s = list(_sayilar(a))
+    if len(s) < 2:
+        raise ExcelHata("#DIV/0!")
+    return statistics.stdev(s)
+
+
+def _STDEVP(*a):
+    s = list(_sayilar(a))
+    if not s:
+        raise ExcelHata("#DIV/0!")
+    return statistics.pstdev(s)
+
+
+def _VAR(*a):
+    s = list(_sayilar(a))
+    if len(s) < 2:
+        raise ExcelHata("#DIV/0!")
+    return statistics.variance(s)
+
+
+def _SQRT(x):
+    v = _tek(x)
+    if v < 0:
+        raise ExcelHata("#NUM!")
+    return math.sqrt(v)
+
+
+def _tek(x):
+    v = x()
+    if isinstance(v, list):
+        v = v[0] if v else 0
+    if isinstance(v, HataDeger):
+        raise ExcelHata(str(v))
+    if v is None:
+        return 0.0
+    if isinstance(v, str):
+        try:
+            return float(v.replace(",", "."))
+        except ValueError:
+            raise ExcelHata("#VALUE!")
+    return float(v)
+
+
+def _IF(kosul, evet=lambda: True, hayir=lambda: False):
+    k = kosul()
+    if isinstance(k, list):
+        k = k[0] if k else 0
+    if isinstance(k, HataDeger):
+        raise ExcelHata(str(k))
+    if isinstance(k, str):
+        raise ExcelHata("#VALUE!")
+    return evet() if k else hayir()
+
+
+def _AND(*a):
+    return all(x != 0 for x in _sayilar(a))
+
+
+def _OR(*a):
+    return any(x != 0 for x in _sayilar(a))
+
+
+def _ROUND(x, n):
+    v, k = _tek(x), int(_tek(n))
+    f = 10 ** k
+    return math.floor(abs(v) * f + 0.5) / f * (1 if v >= 0 else -1)
+
+
+FONKSIYONLAR = {
+    "AVERAGE": _AVERAGE, "ORTALAMA": _AVERAGE,
+    "STDEV": _STDEV, "STDEV.S": _STDEV, "STDSAPMA": _STDEV,
+    "STDEVP": _STDEVP, "STDEV.P": _STDEVP,
+    "VAR": _VAR, "VAR.S": _VAR,
+    "SQRT": _SQRT, "KAREKÖK": _SQRT,
+    "SUMSQ": lambda *a: sum(x * x for x in _sayilar(a)),
+    "SUM": lambda *a: sum(_sayilar(a)),
+    "MIN": lambda *a: min(list(_sayilar(a)) or [0.0]),
+    "MAX": lambda *a: max(list(_sayilar(a)) or [0.0]),
+    "COUNT": lambda *a: float(len(list(_sayilar_say(a)))),
+    "ABS": lambda x: abs(_tek(x)),
+    "IF": _IF, "AND": _AND, "OR": _OR,
+    "ROUND": _ROUND,
+    "POWER": lambda x, y: _tek(x) ** _tek(y),
+}
+
+
+def _sayilar_say(args):
+    # COUNT: sadece sayı içeren hücreleri sayar, hataları yok sayar
+    for a in args:
+        v = a()
+        vals = v if isinstance(v, list) else [v]
+        for x in vals:
+            if isinstance(x, (int, float)) and not isinstance(x, bool):
+                yield x
+
+
+def _deger_hazirla(v):
+    if isinstance(v, dt.datetime):
+        return (v - dt.datetime(1899, 12, 30)).total_seconds() / 86400.0
+    if isinstance(v, dt.date):
+        return float((v - dt.date(1899, 12, 30)).days)
+    if isinstance(v, dt.time):
+        return (v.hour * 3600 + v.minute * 60 + v.second) / 86400.0
+    return v
+
+
+class Hesaplayici:
+    def __init__(self, xlsx_bytes):
+        self.wb = load_workbook(io.BytesIO(xlsx_bytes), data_only=False)
+        self.formuller = {}
+        self.sabitler = {}
+        for ws in self.wb.worksheets:
+            for row in ws.iter_rows():
+                for c in row:
+                    v = c.value
+                    if v is None:
+                        continue
+                    if hasattr(v, "text") and not isinstance(v, str):  # ArrayFormula
+                        v = v.text
+                    if isinstance(v, str) and v.startswith("="):
+                        self.formuller[(ws.title, c.coordinate)] = v
+                    else:
+                        self.sabitler[(ws.title, c.coordinate)] = _deger_hazirla(v)
+        self.sonuc = {}
+        self._calisan = set()
+        self._derlenmis = {}
+
+    # --- referanslar --------------------------------------------------------
+    def hucre(self, sayfa, ref):
+        ref = ref.replace("$", "").upper()
+        k = (sayfa, ref)
+        if k in self.formuller:
+            return self._formul(k)
+        return self.sabitler.get(k)
+
+    def aralik(self, sayfa, ref):
+        ref = ref.replace("$", "").upper()
+        c1, r1, c2, r2 = range_boundaries(ref)
+        out = []
+        for r in range(r1, r2 + 1):
+            for c in range(c1, c2 + 1):
+                out.append(self.hucre(sayfa, "%s%d" % (get_column_letter(c), r)))
+        return out
+
+    def _formul(self, k):
+        if k in self.sonuc:
+            v = self.sonuc[k]
+            if isinstance(v, HataDeger):
+                return v
+            return v
+        if k in self._calisan:
+            raise ExcelHata("#CIRC!")
+        self._calisan.add(k)
+        try:
+            kod = self._derle(k[0], self.formuller[k])
+            v = kod()
+            if isinstance(v, list):
+                v = v[0] if v else 0
+            if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
+                v = HataDeger("#NUM!")
+        except ExcelHata as e:
+            v = HataDeger(e.kod)
+        except ZeroDivisionError:
+            v = HataDeger("#DIV/0!")
+        except DesteklenmeyenFormul:
+            v = DESTEKSIZ
+        finally:
+            self._calisan.discard(k)
+        self.sonuc[k] = v
+        return v
+
+    # --- derleyici ----------------------------------------------------------
+    def _derle(self, sayfa, formul):
+        anahtar = (sayfa, formul)
+        if anahtar in self._derlenmis:
+            return self._derlenmis[anahtar]
+        tok = Tokenizer(formul)
+        parca = []
+        yigin = []
+        for t in tok.items:
+            if t.type == "OPERAND":
+                if t.subtype == "RANGE":
+                    parca.append(self._ref_kod(sayfa, t.value))
+                elif t.subtype == "NUMBER":
+                    parca.append(repr(float(t.value)))
+                elif t.subtype == "TEXT":
+                    parca.append(repr(t.value[1:-1].replace('""', '"')))
+                elif t.subtype == "LOGICAL":
+                    parca.append("True" if t.value.upper() == "TRUE" else "False")
+                elif t.subtype == "ERROR":
+                    parca.append("_hata(%r)" % t.value)
+                else:
+                    raise DesteklenmeyenFormul(formul)
+            elif t.type == "FUNC" and t.subtype == "OPEN":
+                ad = t.value[:-1].upper().replace("_XLFN.", "")
+                if ad not in FONKSIYONLAR:
+                    raise DesteklenmeyenFormul(formul)
+                parca.append("_F[%r](lambda: (" % ad)
+                yigin.append("F")
+            elif t.type == "FUNC" and t.subtype == "CLOSE":
+                yigin.pop()
+                parca.append("))")
+            elif t.type == "SEP" and t.subtype == "ARG":
+                if yigin and yigin[-1] == "F":
+                    parca.append("), lambda: (")
+                else:
+                    raise DesteklenmeyenFormul(formul)
+            elif t.type == "PAREN":
+                if t.subtype == "OPEN":
+                    yigin.append("P")
+                    parca.append("(")
+                else:
+                    yigin.pop()
+                    parca.append(")")
+            elif t.type in ("OPERATOR-INFIX",):
+                op = {"^": "**", "=": "==", "<>": "!=", "&": "+"}.get(t.value, t.value)
+                if op not in ("+", "-", "*", "/", "**", "==", "!=", "<", ">", "<=", ">="):
+                    raise DesteklenmeyenFormul(formul)
+                parca.append(" %s " % op)
+            elif t.type == "OPERATOR-PREFIX":
+                parca.append(" %s" % t.value)
+            elif t.type == "OPERATOR-POSTFIX" and t.value == "%":
+                parca.append(" /100.0")
+            elif t.type == "WHITE-SPACE":
+                continue
+            else:
+                raise DesteklenmeyenFormul(formul)
+        kaynak = "".join(parca) or "None"
+        ortam = {"_F": FONKSIYONLAR, "_c": self._c_sayisal, "_r": self.aralik,
+                 "_hata": _hata_firlat}
+        try:
+            kod = eval("lambda: (%s)" % kaynak, ortam)
+        except SyntaxError:
+            raise DesteklenmeyenFormul(formul)
+        self._derlenmis[anahtar] = kod
+        return kod
+
+    def _c_sayisal(self, sayfa, ref):
+        v = self.hucre(sayfa, ref)
+        if v is DESTEKSIZ:
+            raise DesteklenmeyenFormul(ref)
+        if isinstance(v, HataDeger):
+            raise ExcelHata(str(v))
+        if v is None:
+            return 0.0
+        return v
+
+    def _ref_kod(self, sayfa, deger):
+        if "#REF!" in deger.upper():
+            return "_hata('#REF!')"
+        if "!" in deger:
+            s, r = deger.rsplit("!", 1)
+            s = s.strip("'").replace("''", "'")
+        else:
+            s, r = sayfa, deger
+        if s not in self.wb.sheetnames:
+            return "_hata('#REF!')"
+        if ":" in r:
+            return "_r(%r, %r)" % (s, r)
+        return "_c(%r, %r)" % (s, r)
+
+    def hepsini_hesapla(self):
+        for k in self.formuller:
+            try:
+                self._formul(k)
+            except DesteklenmeyenFormul:
+                self.sonuc[k] = DESTEKSIZ
+        return {k: v for k, v in self.sonuc.items() if v is not DESTEKSIZ}
+
+    def deger(self, sayfa, ref):
+        ref = ref.replace("$", "").upper()
+        k = (sayfa, ref)
+        if k in self.formuller:
+            v = self._formul(k)
+            return None if v is DESTEKSIZ else v
+        return self.sabitler.get(k)
+
+
+class DesteklenmeyenFormul(Exception):
+    pass
+
+
+class _Desteksiz:
+    def __repr__(self):
+        return "<desteklenmeyen formül>"
+
+
+DESTEKSIZ = _Desteksiz()
+
+
+def _hata_firlat(kod):
+    raise ExcelHata(kod)
+
+
+def onbellekleri_guncelle(paket):
+    """Paketteki tüm formül hücrelerini hesaplar ve gösterilen değerlerini yazar.
+    Hesaplanamayanlar olduğu gibi bırakılır. (Hesaplayici, desteklenmeyen_sayisi) döner."""
+    h = Hesaplayici(paket.zip_bytes())
+    sonuc = h.hepsini_hesapla()
+    for (s, ref), v in sonuc.items():
+        paket.onbellek_yaz(s, ref, v)
+    desteksiz = [k for k, v in h.sonuc.items() if v is DESTEKSIZ]
+    return h, desteksiz

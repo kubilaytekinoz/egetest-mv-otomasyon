@@ -1,0 +1,8 @@
+ayarlar_yerel.json
+cikti/
+yedek/
+__pycache__/
+*.pyc
+VERI_GIRIS_*.xlsx
+!VERI_GIRIS_BOS_SABLON.xlsx
+~$*

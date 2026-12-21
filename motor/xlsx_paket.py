@@ -1,0 +1,296 @@
+# -*- coding: utf-8 -*-
+"""
+Excel (.xlsx) dosyasını XML seviyesinde açıp sadece istenen hücrelere değer yazar.
+
+- Formül içeren hücrelere ASLA yazmaz (yazmaya çalışılırsa hata verir).
+- Grafik, resim, çizim, stil, korumalar olduğu gibi kalır (openpyxl ile kaydedilmez).
+- Şifreli dosyaları açar ve aynı şifreyle tekrar şifreleyerek kaydeder.
+"""
+import io
+import re
+import zipfile
+import datetime as dt
+from lxml import etree
+
+NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+RNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+PNS = "http://schemas.openxmlformats.org/package/2006/relationships"
+N = "{%s}" % NS
+
+
+class FormulHucresiHatasi(Exception):
+    pass
+
+
+def sifre_coz(veri: bytes, sifreler):
+    """Şifreli Office dosyasını çözer. (cozulmus_bytes, kullanilan_sifre) döner."""
+    if veri[:4] == b"PK\x03\x04":
+        return veri, None
+    import msoffcrypto
+    for s in sifreler or []:
+        try:
+            f = msoffcrypto.OfficeFile(io.BytesIO(veri))
+            f.load_key(password=str(s))
+            out = io.BytesIO()
+            f.decrypt(out)
+            return out.getvalue(), str(s)
+        except Exception:
+            continue
+    raise ValueError("Dosya şifreli ve verilen şifrelerle açılamadı.")
+
+
+def sifrele(veri: bytes, sifre):
+    if not sifre:
+        return veri
+    from msoffcrypto.format.ooxml import OOXMLFile
+    out = io.BytesIO()
+    OOXMLFile(io.BytesIO(veri)).encrypt(str(sifre), out)
+    return out.getvalue()
+
+
+def ref_ayir(ref):
+    m = re.match(r"^\$?([A-Z]+)\$?(\d+)$", ref.upper())
+    if not m:
+        raise ValueError("Geçersiz hücre adresi: %s" % ref)
+    return m.group(1), int(m.group(2))
+
+
+def sutun_no(harf):
+    n = 0
+    for ch in harf:
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+
+def sutun_harf(n):
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def excel_tarih(d):
+    if isinstance(d, dt.datetime):
+        d0 = dt.datetime(1899, 12, 30)
+        return (d - d0).total_seconds() / 86400.0
+    if isinstance(d, dt.date):
+        return float((d - dt.date(1899, 12, 30)).days)
+    raise TypeError(d)
+
+
+class XlsxPaket:
+    def __init__(self, yol, sifreler=None):
+        ham = open(yol, "rb").read()
+        self.kaynak_yol = yol
+        self.zipveri, self.sifre = sifre_coz(ham, sifreler)
+        z = zipfile.ZipFile(io.BytesIO(self.zipveri))
+        self.parcalar = {}
+        self.sira = []
+        for info in z.infolist():
+            self.parcalar[info.filename] = z.read(info.filename)
+            self.sira.append(info)
+        self._agaclar = {}
+        self.degisen = set()
+        self._sayfa_yollari()
+
+    # ---- iç yardımcılar -------------------------------------------------
+    def _xml(self, yol):
+        if yol not in self._agaclar:
+            self._agaclar[yol] = etree.fromstring(self.parcalar[yol])
+        return self._agaclar[yol]
+
+    def _sayfa_yollari(self):
+        wb = self._xml("xl/workbook.xml")
+        rels = etree.fromstring(self.parcalar["xl/_rels/workbook.xml.rels"])
+        hedef = {r.get("Id"): r.get("Target") for r in rels}
+        self.sayfalar = {}
+        for sh in wb.iter(N + "sheet"):
+            t = hedef[sh.get("{%s}id" % RNS)]
+            t = t.lstrip("/")
+            if not t.startswith("xl/"):
+                t = "xl/" + t
+            self.sayfalar[sh.get("name")] = t
+
+    def sayfa_var(self, ad):
+        return ad in self.sayfalar
+
+    def _hucre(self, sayfa, ref, olustur=True):
+        if sayfa not in self.sayfalar:
+            raise KeyError("Sayfa bulunamadı: %s" % sayfa)
+        yol = self.sayfalar[sayfa]
+        kok = self._xml(yol)
+        sd = kok.find(N + "sheetData")
+        harf, satir = ref_ayir(ref)
+        ref = "%s%d" % (harf, satir)
+        row = None
+        onceki = None
+        for r in sd.iterchildren(N + "row"):
+            rn = int(r.get("r"))
+            if rn == satir:
+                row = r
+                break
+            if rn > satir:
+                break
+            onceki = r
+        if row is None:
+            if not olustur:
+                return None, yol
+            row = etree.Element(N + "row")
+            row.set("r", str(satir))
+            if onceki is None:
+                sd.insert(0, row)
+            else:
+                onceki.addnext(row)
+        c = None
+        cn = sutun_no(harf)
+        onc = None
+        for x in row.iterchildren(N + "c"):
+            xh, _ = ref_ayir(x.get("r"))
+            xn = sutun_no(xh)
+            if xn == cn:
+                c = x
+                break
+            if xn > cn:
+                break
+            onc = x
+        if c is None:
+            if not olustur:
+                return None, yol
+            c = etree.Element(N + "c")
+            c.set("r", ref)
+            if onc is None:
+                row.insert(0, c)
+            else:
+                onc.addnext(c)
+            # yeni hücreye bir üstteki hücrenin stilini ver
+            ust = self._stil_bul(sd, harf, satir)
+            if ust:
+                c.set("s", ust)
+            if row.get("spans"):
+                del row.attrib["spans"]
+        return c, yol
+
+    def _stil_bul(self, sd, harf, satir):
+        bulunan = None
+        for r in sd.iterchildren(N + "row"):
+            if int(r.get("r")) >= satir:
+                break
+            hedef = "%s%s" % (harf, r.get("r"))
+            for x in r.iterchildren(N + "c"):
+                if x.get("r") == hedef and x.get("s"):
+                    bulunan = x.get("s")
+        return bulunan
+
+    # ---- dışa açık -------------------------------------------------------
+    def formul_mu(self, sayfa, ref):
+        c, _ = self._hucre(sayfa, ref, olustur=False)
+        return c is not None and c.find(N + "f") is not None
+
+    def yaz(self, sayfa, ref, deger):
+        """deger: None (temizle), sayı, metin, tarih."""
+        c, yol = self._hucre(sayfa, ref, olustur=deger is not None)
+        if c is None:
+            return
+        if c.find(N + "f") is not None:
+            raise FormulHucresiHatasi(
+                "%s!%s formül içeriyor, üzerine yazılmadı." % (sayfa, ref))
+        for ch in list(c):
+            c.remove(ch)
+        if "t" in c.attrib:
+            del c.attrib["t"]
+        if deger is None or deger == "":
+            pass
+        elif isinstance(deger, (dt.date, dt.datetime)):
+            v = etree.SubElement(c, N + "v")
+            x = excel_tarih(deger)
+            v.text = repr(int(x)) if x == int(x) else repr(x)
+        elif isinstance(deger, bool):
+            c.set("t", "b")
+            etree.SubElement(c, N + "v").text = "1" if deger else "0"
+        elif isinstance(deger, (int, float)):
+            v = etree.SubElement(c, N + "v")
+            v.text = repr(int(deger)) if float(deger).is_integer() and abs(deger) < 1e15 else repr(float(deger))
+        else:
+            c.set("t", "inlineStr")
+            is_ = etree.SubElement(c, N + "is")
+            t = etree.SubElement(is_, N + "t")
+            t.text = str(deger)
+            if t.text != t.text.strip():
+                t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        self.degisen.add(yol)
+
+    def onbellek_yaz(self, sayfa, ref, deger):
+        """Formül hücresinin önbellek (gösterilen) değerini günceller; formüle dokunmaz."""
+        c, yol = self._hucre(sayfa, ref, olustur=False)
+        if c is None or c.find(N + "f") is None:
+            return
+        v = c.find(N + "v")
+        if v is None:
+            v = etree.SubElement(c, N + "v")
+        if "t" in c.attrib:
+            del c.attrib["t"]
+        if isinstance(deger, HataDeger):
+            c.set("t", "e")
+            v.text = str(deger)
+        elif isinstance(deger, bool):
+            c.set("t", "b")
+            v.text = "1" if deger else "0"
+        elif isinstance(deger, (int, float)):
+            v.text = repr(float(deger)) if not float(deger).is_integer() else repr(int(deger))
+        elif deger is None:
+            v.text = "0"
+        else:
+            c.set("t", "str")
+            v.text = str(deger)
+        self.degisen.add(yol)
+
+    def parca_yaz(self, yol, veri: bytes):
+        self.parcalar[yol] = veri
+        self._agaclar.pop(yol, None)
+
+    def kaydet(self, yol, sifre="__ayni__", tam_hesapla=True):
+        # Excel açılışta her şeyi yeniden hesaplasın
+        if tam_hesapla:
+            wb = self._xml("xl/workbook.xml")
+            cp = wb.find(N + "calcPr")
+            if cp is None:
+                cp = etree.SubElement(wb, N + "calcPr")
+            cp.set("fullCalcOnLoad", "1")
+            self.degisen.add("xl/workbook.xml")
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for info in self.sira:
+                ad = info.filename
+                if ad in self._agaclar and ad in self.degisen:
+                    veri = etree.tostring(self._agaclar[ad], xml_declaration=True,
+                                          encoding="UTF-8", standalone=True)
+                else:
+                    veri = self.parcalar[ad]
+                z.writestr(info, veri)
+        veri = out.getvalue()
+        if sifre == "__ayni__":
+            sifre = self.sifre
+        veri = sifrele(veri, sifre)
+        with open(yol, "wb") as f:
+            f.write(veri)
+        return yol
+
+    def zip_bytes(self):
+        """Şifresiz, güncel hali (hesaplama için)."""
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for info in self.sira:
+                ad = info.filename
+                if ad in self._agaclar and ad in self.degisen:
+                    veri = etree.tostring(self._agaclar[ad], xml_declaration=True,
+                                          encoding="UTF-8", standalone=True)
+                else:
+                    veri = self.parcalar[ad]
+                z.writestr(info, veri)
+        return out.getvalue()
+
+
+class HataDeger(str):
+    """Excel hata değeri (#REF!, #DIV/0! ...)."""
+    pass
