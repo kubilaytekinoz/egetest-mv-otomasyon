@@ -1083,6 +1083,32 @@ class MatrisEkrani(EkranIskeleti):
                 etiket.setToolTip("Uygun olmayan: " + ", ".join(kotu) if kotu else "")
                 etiket.style().unpolish(etiket)
                 etiket.style().polish(etiket)
+            elif s.get("tur") == "anova_detay":
+                # her derişim için tek satır: F ve F ölçütü yan yana, sonuç işareti
+                satirlar = []
+                for sv, res in enumerate(self.anova_sonuclari):
+                    ad = self.seviye_adlari[sv] if sv < len(self.seviye_adlari) else ""
+                    if res is None:
+                        sag = "<span style='color:#7C8B86'>%s</span>" % (
+                            "en az 2 analist" if len(self.analistler) < 2 else "değerler eksik")
+                        isaret = ""
+                    else:
+                        uygun = res["F"] < res["F_kritik"]
+                        sag = "%s <span style='color:#7C8B86'>%s</span> %s" % (
+                            sayi_yazisi(res["F"], 3, sade=False), "&lt;" if uygun else "≥",
+                            sayi_yazisi(res["F_kritik"], 3, sade=False))
+                        isaret = "<b style='color:%s'>%s</b>" % (RENK["uygun"] if uygun else RENK["hata"],
+                                                                 "✓" if uygun else "✕")
+                    satirlar.append("<tr><td style='padding:3px 0'>%s</td><td align='right' style='padding:3px 8px'>%s</td>"
+                                    "<td align='right'>%s</td></tr>" % (ad, sag, isaret))
+                etiket.setTextFormat(Qt.RichText)
+                etiket.setText("<table width='100%%' cellspacing='0'>"
+                               "<tr><td></td><td align='right' style='color:#7C8B86; padding:0 8px 2px 0'>F &lt; F ölçütü</td><td></td></tr>"
+                               "%s</table>" % "".join(satirlar))
+                etiket.setObjectName("anovaDetay")
+                etiket.setMinimumWidth(0)
+                etiket.style().unpolish(etiket)
+                etiket.style().polish(etiket)
             elif s.get("tur") == "anova_ozet":
                 bitmis = [r for r in self.anova_sonuclari if r]
                 kotu = sum(1 for r in bitmis if r["F"] >= r["F_kritik"])

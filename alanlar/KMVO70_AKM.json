@@ -306,6 +306,10 @@
       ],
       "sonuclar": [
         {
+          "tur": "baslik",
+          "ad": "TA1"
+        },
+        {
           "ad": "TU RSDPOOL",
           "sayfa": "TA1",
           "hucre": "B40",
@@ -336,11 +340,24 @@
             22,
             26,
             30
-          ]
+          ],
+          "aciklama": "Grubb low, Grubb High, %RSD ve Horrat r kontrolleri, bütün analist sütunlarında."
         },
         {
-          "ad": "ANOVA (F < F ölçütü)",
-          "tur": "anova_ozet"
+          "tur": "not",
+          "ad": "TU RSDPOOL, BELİRSİZLİK ve ÖRN.BELİRSİZLİK sayfalarına (D5) gider."
+        },
+        {
+          "tur": "baslik",
+          "ad": "TA-ANOVA"
+        },
+        {
+          "ad": "",
+          "tur": "anova_detay"
+        },
+        {
+          "tur": "not",
+          "ad": "Kaydedince TA-ANOVA sayfasına yazılır. Ayrıntı (P-değeri) aşağıdaki tabloda."
         }
       ],
       "anova": {

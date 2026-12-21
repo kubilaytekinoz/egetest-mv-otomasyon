@@ -25,6 +25,7 @@ from .stil import RENK
 SATIR_YUKSEKLIGI = 34
 ICERIK_GENISLIGI = 680    # açıklama, kart ve tablolar hep bu genişlikte, aynı hizada
 PANEL_GENISLIGI = 300     # sağdaki sonuç paneli
+PANEL_DAR = 248           # dar pencerede panel en fazla bu kadar daralır (hiçbir zaman alta inmez)
 KENAR_SOL, KENAR_SAG = 36, 24
 
 
@@ -225,9 +226,9 @@ def hucre_ogesi(metin, tur, sola=False):
 # ---------------------------------------------------------------------------
 class EkranIskeleti(QWidget):
     """[ içerik sütunu (kaydırılır) ][ sonuçlar paneli ][ boşluk ]
-    İçerik sütunu hep ICERIK_GENISLIGI genişliğinde; panel her zaman yanında durur.
-    Pencere çok dar olunca panel içeriğin altına geçer. Alt sınıflar içeriği self._kok'a ekler,
-    sonra self._iskeleti_bitir() çağırır."""
+    Sonuç paneli HER ZAMAN sağda durur (aşağı inmez). Pencere daralınca önce panel biraz daralır,
+    sonra içerik sütunu en dar haline kadar küçülür; daha da dar pencerede içerik yana kaydırılır.
+    Alt sınıflar içeriği self._kok'a ekler, sonra self._iskeleti_bitir() çağırır."""
     degisti = Signal()   # kullanıcı bir değeri değiştirdiğinde metot sayfasına haber verir
 
     def __init__(self, tanim, belge, parent=None):
@@ -240,8 +241,7 @@ class EkranIskeleti(QWidget):
         self.secilenler = None
         self._yukleniyor = False
         # Yerleşim:  [ içerik (kaydırılır) ][ sonuçlar paneli ][ boşluk ]
-        # Panel her zaman içeriğin hemen yanında durur; pencere çok dar olunca tabloların altına geçer
-        # (resizeEvent). Geniş ekranda artan boşluk en sağda kalır, içerik ve panel yayılmaz.
+        # Geniş ekranda artan boşluk en sağda kalır, içerik ve panel yayılmaz.
         dis = self._dis = QHBoxLayout(self)
         dis.setContentsMargins(0, 0, 0, 0)
         dis.setSpacing(0)
@@ -249,8 +249,9 @@ class EkranIskeleti(QWidget):
         # ---- sol: kaydırılabilir alan ----
         kaydir = QScrollArea()
         kaydir.setWidgetResizable(True)
-        kaydir.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        kaydir.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)   # sadece çok dar pencerede çıkar
         kaydir.setMaximumWidth(KENAR_SOL + ICERIK_GENISLIGI + KENAR_SAG + 12)   # 12: kaydırma çubuğu
+        self._kaydir = kaydir
         ic = KaydirIc()
         ic.setObjectName("kaydirIc")
         kaydir.setWidget(ic)
@@ -259,6 +260,7 @@ class EkranIskeleti(QWidget):
         sutun_kok.setContentsMargins(KENAR_SOL, 24, KENAR_SAG, 28)
         sutun = QWidget()
         sutun.setMaximumWidth(ICERIK_GENISLIGI)
+        self._icerik_sutunu = sutun
         sutun_kok.addWidget(sutun)
         kok = QVBoxLayout(sutun)
         self._kok = kok
@@ -281,31 +283,15 @@ class EkranIskeleti(QWidget):
         self._sag = self._sonuc_paneli()
         self._dis.addWidget(self._sag, 0)
         self._dis.addStretch(0)
-        self._dar = False
+        self._icerik_sutunu.setMinimumWidth(self._icerik_en_az())   # bundan daralırsa yana kaydırma çıkar
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        gereken = KENAR_SOL + self._icerik_en_az() + KENAR_SAG + 12 + self.panel.width() + 36
-        dar = self.width() < gereken
-        if dar == self._dar:
-            return
-        self._dar = dar
-        if dar:
-            self._sag.layout().removeWidget(self.panel)
-            self.panel.setMinimumWidth(0)
-            self.panel.setMaximumWidth(ICERIK_GENISLIGI)
-            # veri girişini aşağı itmesin diye tabloların altına (en sondaki boşluğun önüne)
-            self._kok.insertSpacing(self._kok.count() - 1, 28)
-            self._kok.insertWidget(self._kok.count() - 1, self.panel)
-            self._sag.setVisible(False)
-        else:
-            self._kok.removeWidget(self.panel)
-            bosluk = self._kok.itemAt(self._kok.count() - 2)
-            if bosluk is not None and bosluk.spacerItem() is not None:
-                self._kok.removeItem(bosluk)
-            self.panel.setFixedWidth(PANEL_GENISLIGI)
-            self._sag.layout().insertWidget(0, self.panel)
-            self._sag.setVisible(True)
+        # dar pencerede panel 300'den 248'e iner; içerik sütununa yer açılır
+        bos = self.width() - (KENAR_SOL + ICERIK_GENISLIGI + KENAR_SAG + 12 + 36)
+        g = max(PANEL_DAR, min(PANEL_GENISLIGI, bos))
+        self.panel.setFixedWidth(g)
+        self._sag.setFixedWidth(g + 28 + 10)     # sağ boşluk + ince kaydırma çubuğu
 
     def _icerik_en_az(self):
         """İçeriğin kesilmeden sığabileceği en dar genişlik. Tablolu ekranlar kendi tablolarına göre hesaplar."""
@@ -313,9 +299,18 @@ class EkranIskeleti(QWidget):
         return max([t.minimumWidth() for t in tablolar] + [560])
 
     def _sonuc_paneli(self):
-        sag = QWidget()
-        sl_dis = QVBoxLayout(sag)
-        sl_dis.setContentsMargins(0, 24, 36, 24)   # üstü içerikle aynı hizada
+        # Panel kendi içinde dikey kaydırılır: kısa pencerede (ör. 1366x768, %125 ölçek) kesilmesin
+        sag = QScrollArea()
+        sag.setObjectName("panelKaydir")
+        sag.setWidgetResizable(True)
+        sag.setFrameShape(QFrame.NoFrame)
+        sag.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        ic = QWidget()
+        ic.setObjectName("kaydirIc")
+        sag.setWidget(ic)
+        sl_dis = QVBoxLayout(ic)
+        sl_dis.setContentsMargins(0, 24, 28, 12)   # üstü içerikle aynı hizada
+        sl_dis.setAlignment(Qt.AlignTop)
         self.panel = QFrame()
         self.panel.setObjectName("sonucPanel")
         self.panel.setFixedWidth(PANEL_GENISLIGI)
@@ -332,16 +327,32 @@ class EkranIskeleti(QWidget):
         pl.addSpacing(8)
         self.sonuc_etiketleri = []
         for s in self.tanim.get("sonuclar", []):
+            if s.get("tur") == "baslik":          # panelde bölüm başlığı (ör. "TA-ANOVA")
+                pl.addSpacing(14)
+                b = QLabel(s["ad"])
+                b.setObjectName("panelBolum")
+                pl.addWidget(b)
+                pl.addSpacing(2)
+                continue
+            if s.get("tur") == "not":             # küçük açıklama (ör. sonucun nereye gittiği)
+                n = QLabel(s["ad"])
+                n.setObjectName("ipucu")
+                n.setWordWrap(True)
+                pl.addSpacing(4)
+                pl.addWidget(n)
+                continue
             ay = QFrame()
             ay.setObjectName("ayirici")
             pl.addWidget(ay)
             satir = QWidget()
-            dikey = s.get("vurgu") or s.get("tur") in ("karar", "karar_ozet", "anova_ozet", "matris_karar_ozet")
+            dikey = s.get("vurgu") or s.get("tur") in ("karar", "karar_ozet", "anova_ozet", "matris_karar_ozet",
+                                                     "anova_detay")
             sl = QVBoxLayout(satir) if dikey else QHBoxLayout(satir)
             sl.setContentsMargins(0, 8, 0, 8)
             sl.setSpacing(2)
             ad = QLabel(s["ad"])
             ad.setObjectName("sonucAd")
+            ad.setVisible(bool(s["ad"]))
             if dikey:
                 sl.addWidget(ad)
             else:
@@ -362,14 +373,14 @@ class EkranIskeleti(QWidget):
             sl.addWidget(deger, 0)
             pl.addWidget(satir)
             self.sonuc_etiketleri.append((s, deger))
-        sl_dis.addWidget(self.panel)
+        sl_dis.addWidget(self.panel, 0, Qt.AlignTop)
         sl_dis.addStretch(1)
         return sag
 
     def _sonuclari_goster(self):
         """Sağ paneldeki sonuçları (Excel formüllerinin güncel değerleri) yazar."""
         for s, etiket in self.sonuc_etiketleri:
-            if s.get("tur") in ("anova_ozet", "matris_karar_ozet"):
+            if s.get("tur") in ("anova_ozet", "matris_karar_ozet", "anova_detay"):
                 continue   # ekranın kendisi doldurur (matris ekranı)
             if s.get("tur") == "karar_ozet":
                 # birçok "UYGUN / UYGUN DEĞİL" hücresini tek satırda özetler

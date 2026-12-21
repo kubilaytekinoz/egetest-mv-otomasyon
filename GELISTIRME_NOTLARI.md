@@ -39,6 +39,13 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 | 4b | TA1 | Analistler | B5 – J5 | "+ Analist ekle" ile seçilir (sayısı serbest); her derişime aynı sırayla yazılır |
 | 4c | TA-ANOVA | Ölçüm kopyası + Anova: Tek Etken | C4:K11, C17:H59 | Formül değil; kaydederken yeniden hesaplanıp yazılır (Excel çıktısıyla birebir) |
 
+**Sayfalar arası ilişki (TA)**
+- TA1 → TA-ANOVA: ölçümlerin kopyası + ANOVA (formül değil, program yazar).
+- TA1!B40 (TU RSDPOOL) → BELİRSİZLİK!D5 ve ÖRN.BELİRSİZLİK!D5 (formülle).
+- TÜ ayrı bir çalışma (günler × analistler, kendi verisi) → TÜ-ANOVA. TA1'den veri almıyor.
+
+**Yerleşim**: sonuç paneli her zaman sağda; dar pencerede 248 px'e kadar daralır, kısa pencerede kendi içinde kayar.
+
 **TA1 notları**
 - Ekran analist sayısından bağımsız: her analist bir satır, her derişim bir kart. Karta tıklanınca değer penceresi açılır.
 - Şablondaki 3 analist sütunu sadece taslak. Analist eklenip çıkarılınca Excel'deki tablo o sayıya göre

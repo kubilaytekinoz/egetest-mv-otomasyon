@@ -95,6 +95,9 @@ QTableWidget QLineEdit {{
 /* ---------- sonuç paneli ---------- */
 #sonucPanel {{ background: {yuzey}; border: 1px solid {cizgi}; border-radius: 4px; }}
 #sonucAd {{ color: {ikincil}; }}
+#panelKaydir {{ background: transparent; }}
+#panelBolum {{ color: {vurgu_koyu}; font-weight: 700; font-size: 9pt; padding-top: 2px; }}
+#anovaDetay {{ font-family: {sayi}; font-size: 10pt; color: {murekkep}; }}
 #sonucDeger {{ font-family: {sayi}; font-size: 13pt; }}
 #sonucDegerVurgu {{ font-family: {sayi}; font-size: 24pt; color: {vurgu}; }}
 #sonucBirim {{ color: {ikincil}; }}
