@@ -65,6 +65,13 @@ class CalismaBelgesi:
         v = self.hesap.deger(sayfa, hucre)
         return None if isinstance(v, HataDeger) else v
 
+    # --- yapı değişikliği (sütun/satır ekleme-çıkarma) ----------------------
+    def yapi_degistir(self, islem):
+        """islem(paket): Excel'e sütun/satır ekler ya da çıkarır. Sonra hesaplayıcı yeni yapıyla kurulur.
+        Dosyaya ancak Kaydet'te yazılır; 'Değişiklikleri geri al' dosyadaki hali geri getirir."""
+        islem(self.paket)
+        self.hesap = Hesaplayici(self.paket.zip_bytes())
+
     # --- canlı hesap -------------------------------------------------------
     def onizle(self, girisler):
         """girisler: {(sayfa, hücre): değer}. Dosyaya yazmadan formülleri yeniden hesaplar."""

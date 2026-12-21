@@ -241,7 +241,7 @@
       "baslik": "Tekrarlanabilirlik (TA1)",
       "dosya": "mv",
       "sayfa": "TA1",
-      "aciklama": "Analistleri ekleyin (1, 2, 3 ... kişi olabilir); her analist için derişim başına bir kart açılır. Karta tıklayıp tekrarları girin. İstatistikler ve uygunluklar Excel formüllerinden gelir; ANOVA kaydederken TA-ANOVA sayfasına yazılır.",
+      "aciklama": "Analistleri ekleyin; Excel'deki tablo analist sayısına göre kendiliğinden genişler ya da daralır. Her analist için derişim başına bir kart açılır; karta tıklayıp tekrarları girin. ANOVA kaydederken TA-ANOVA sayfasına yazılır.",
       "_aciklama": "B6:J12 ölçümler (3 derişim x 3 analist x 7 tekrar). A6 tarih (A6:A12 birleşik). B5:J5 analist kısaltmaları: her derişimde aynı sıra.",
       "ilk_satir": 6,
       "son_satir": 12,
@@ -250,36 +250,8 @@
         "hucre": "A6"
       },
       "analist": {
-        "satir": 5,
-        "sayi": 3,
-        "_aciklama": "Excel şablonunda her derişim için bu kadar sütun var (gruplar.sutunlar). Analist sayısı farklıysa ekran uyarır, kaydetmez."
+        "satir": 5
       },
-      "gruplar": [
-        {
-          "ad_hucresi": "B3",
-          "sutunlar": [
-            "B",
-            "C",
-            "D"
-          ]
-        },
-        {
-          "ad_hucresi": "E3",
-          "sutunlar": [
-            "E",
-            "F",
-            "G"
-          ]
-        },
-        {
-          "ad_hucresi": "H3",
-          "sutunlar": [
-            "H",
-            "I",
-            "J"
-          ]
-        }
-      ],
       "istatistikler": [
         {
           "ad": "ORT",
@@ -358,13 +330,12 @@
         },
         {
           "ad": "Uygunluk",
-          "sayfa": "TA1",
-          "tur": "karar_ozet",
-          "araliklar": [
-            "B19:J19",
-            "B22:J22",
-            "B26:J26",
-            "B30:J30"
+          "tur": "matris_karar_ozet",
+          "satirlar": [
+            19,
+            22,
+            26,
+            30
           ]
         },
         {
@@ -373,42 +344,24 @@
         }
       ],
       "anova": {
-        "_aciklama": "TA-ANOVA formül değil; ölçümlerin kopyası ve Anova: Tek Etken çıktısı sabit sayı olarak yazılır.",
+        "_aciklama": "TA-ANOVA formül değil; ölçümlerin kopyası ve Anova: Tek Etken çıktısı sabit sayı olarak yazılır. Bloklar 'Gruplar' / 'Sütun i' / 'Gruplar Arasında' yazılarından bulunur.",
         "sayfa": "TA-ANOVA",
+        "baslik_satiri": 2,
+        "ilk_sutun": "C",
+        "bant": [
+          2,
+          12
+        ],
         "tarih": "B5",
         "analist_satiri": 4,
-        "veri_ilk_satir": 5,
-        "veri_sutunlari": [
-          [
-            "C",
-            "D",
-            "E"
-          ],
-          [
-            "F",
-            "G",
-            "H"
-          ],
-          [
-            "I",
-            "J",
-            "K"
-          ]
-        ],
-        "bloklar": [
-          {
-            "ozet_ilk_satir": 17,
-            "anova_satir": 24
-          },
-          {
-            "ozet_ilk_satir": 33,
-            "anova_satir": 40
-          },
-          {
-            "ozet_ilk_satir": 49,
-            "anova_satir": 56
-          }
-        ]
+        "veri_ilk_satir": 5
+      },
+      "yapi": {
+        "_aciklama": "Derişim başlıkları birleştirilmiş hücre (B3:D3, E3:G3, H3:J3). Analist sayısı değişince her grup genişler/daralır. 3. satırdan aşağısı kayar (D1 gibi üstteki hücreler yerinde kalır); 36. satıra kadar olan hücreler yeni sütuna kopyalanır, altındaki özet (B37:B41) kopyalanmaz.",
+        "baslik_satiri": 3,
+        "ilk_sutun": "B",
+        "seviye_sayisi": 3,
+        "tablo_son_satir": 36
       }
     }
   ]

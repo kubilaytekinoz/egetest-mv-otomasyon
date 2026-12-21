@@ -41,8 +41,12 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 
 **TA1 notları**
 - Ekran analist sayısından bağımsız: her analist bir satır, her derişim bir kart. Karta tıklanınca değer penceresi açılır.
-- Excel şablonunda derişim başına 3 sütun var. Analist sayısı 3 değilse ekran uyarır ve **kaydetmez**
-  (Excel'e sütun ekleme/çıkarma sonraki adım). ANOVA ve kart kontrolleri her sayıda çalışır.
+- Şablondaki 3 analist sütunu sadece taslak. Analist eklenip çıkarılınca Excel'deki tablo o sayıya göre
+  genişler/daralır (motor/yapi.py): formül aralıkları (SUM(B34:J34) gibi), birleştirilmiş başlıklar, sütun
+  genişlikleri, başka sayfalardan gelen başvurular birlikte güncellenir. TA-ANOVA'nın veri tablosu ve
+  'Sütun 1..n' satırları da analist sayısı kadar olur.
+- Doğrulama: 1–5 analistle bütün formüller hem kendi hesaplayıcımızla hem LibreOffice'le yeniden hesaplandı,
+  fark çıkmadı (TU RSDPOOL, Toplam(n-1), BELİRSİZLİK!D5 dahil). 3→2→4→1→3 zincirinden sonra formüller şablonla birebir aynı.
 - İstatistikler (ortalama, SD, %RSD, Grubbs, Horrat r, r) ve uygunluklar Excel'den okunur, ekranda gösterilir.
 - B41 "En kötü durum" = MAX(B24:G24): 100 mg/L sütunlarına (H–J) bakmıyor. Sorulacak.
 - RA'nın değerleri sayfadaki tartım tablosundan (V–Z, Z sütunu formül) geliyor ama D/G/J'ye sayı olarak kopyalanmış. Tartımdan otomatik gelsin mi? Sorulacak.
@@ -71,7 +75,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - [ ] Diğer veri giriş alanları (kullanıcı sırayla söyleyecek)
 - [ ] Personel sayısına göre Excel'e sütun ekleme
 - [ ] LOQ doğrulaması: n değerinin nereden geleceği netleşince otomatik yap; D16 için kalite birimi cevabı
-- [ ] Analist sayısına göre Excel'e sütun ekleme/çıkarma (TA1, TA-ANOVA, TÜ...) — formül aralıkları da genişlemeli
+- [x] Analist sayısına göre Excel'e sütun ekleme/çıkarma (TA1, TA-ANOVA). TÜ ve diğerleri sırası gelince
 - [ ] Arayüzün genel elden geçirilmesi (kullanıcı hâlâ beğenmiyor)
 - [ ] Güncelleme düğmesi (exe için GitHub üzerinden yeni sürüm indirme)
 
