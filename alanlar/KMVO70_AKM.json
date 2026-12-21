@@ -153,6 +153,87 @@
           "satir_sutunu": "G"
         }
       ]
+    },
+    {
+      "id": "loq_dogrulama",
+      "tur": "form",
+      "baslik": "LOQ doğrulaması",
+      "dosya": "mv",
+      "sayfa": "loq doğrulaması",
+      "aciklama": "Spike örneklerin kabul edilecek en büyük standart sapması (S) hesaplanır ve LOQ çalışmasının standart sapmasıyla karşılaştırılır. Sadece n girilir; t değeri t tablosundan gelir.",
+      "formul": "S = X(LOQ) · √n / (k · t)",
+      "alanlar": [
+        {
+          "id": "n",
+          "ad": "Spike örnek sayısı (n)",
+          "tur": "tam_sayi",
+          "hucre": "D8",
+          "en_az": 2,
+          "en_cok": 22,
+          "aciklama": "Genellikle 3 ile 5 arası."
+        },
+        {
+          "id": "t",
+          "ad": "t tablo değeri",
+          "tur": "tablo",
+          "hucre": "C2",
+          "tablo": "t_tablosu",
+          "sutun": "97.5%",
+          "satir_kaynagi": "n",
+          "satir_farki": -1,
+          "aciklama": "t tablosundan: f = n − 1, α = 0,05 (iki yönlü, %97,5 sütunu)"
+        },
+        {
+          "id": "k",
+          "ad": "k katsayısı",
+          "tur": "salt",
+          "hucre": "C11",
+          "aciklama": "%33 kabul edilebilir bağıl belirsizlik karşılığı (Excel'deki sabit)."
+        }
+      ],
+      "sonuclar": [
+        {
+          "ad": "X(LOQ)",
+          "sayfa": "loq doğrulaması",
+          "hucre": "D7",
+          "ondalik": 3,
+          "birim": "ppm",
+          "aciklama": "LOQ tayini ekranında hesaplanan LOQ."
+        },
+        {
+          "ad": "√n",
+          "sayfa": "loq doğrulaması",
+          "hucre": "D9",
+          "ondalik": 4
+        },
+        {
+          "ad": "İzin verilen en büyük std sapma (S)",
+          "sayfa": "loq doğrulaması",
+          "hucre": "D13",
+          "ondalik": 4,
+          "vurgu": true
+        },
+        {
+          "ad": "LOQ çalışmasının std sapması (s)",
+          "sayfa": "loq doğrulaması",
+          "hucre": "D16",
+          "ondalik": 4,
+          "aciklama": "LOQ tayini ekranındaki 10 ölçümün standart sapması."
+        },
+        {
+          "ad": "Sonuç (s < S)",
+          "sayfa": "loq doğrulaması",
+          "hucre": "D18",
+          "tur": "karar"
+        }
+      ],
+      "formul_hucreleri": [
+        "D7",
+        "D9",
+        "C11",
+        "D10",
+        "D13"
+      ]
     }
   ]
 }

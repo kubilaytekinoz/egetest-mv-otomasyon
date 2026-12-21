@@ -203,9 +203,13 @@ def hucre_ogesi(metin, tur, sola=False):
 
 
 # ---------------------------------------------------------------------------
-# Ekran
+# Ortak ekran iskeleti: bütün veri ekranları aynı yerleşimi kullanır
 # ---------------------------------------------------------------------------
-class VeriEkrani(QWidget):
+class EkranIskeleti(QWidget):
+    """[ içerik sütunu (kaydırılır) ][ sonuçlar paneli ][ boşluk ]
+    İçerik sütunu hep ICERIK_GENISLIGI genişliğinde; panel her zaman yanında durur.
+    Pencere çok dar olunca panel içeriğin altına geçer. Alt sınıflar içeriği self._kok'a ekler,
+    sonra self._iskeleti_bitir() çağırır."""
     degisti = Signal()   # kullanıcı bir değeri değiştirdiğinde metot sayfasına haber verir
 
     def __init__(self, tanim, belge, parent=None):
@@ -213,21 +217,14 @@ class VeriEkrani(QWidget):
         self.tanim = tanim
         self.belge = belge
         self.ayarlar = belge.ayarlar
-        self.secim = tanim.get("secim")          # LOQ teyit gibi rastgele seçim bölümü (yoksa None)
-        self.bilgiler = tanim.get("bilgiler", [])
-        self.giris_sutunlari = [i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "giris"]
-        self.personel_sutunu = next((i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "personel"), None)
-        self.hatali = set()       # sayıya çevrilemeyen hücreler (satır, sütun) ya da ("bilgi", id)
-        self.secilenler = None    # seçim bölümünde ana tablonun hangi satırları seçildi (0'dan başlar)
-        self.dosyadaki_secim = []
-        self.dosyadaki_secim_personel = []
-        self.bilgi_alanlari = {}  # bilgi id -> giriş kutusu
+        self.hatali = set()       # hatalı (sayıya çevrilemeyen) girişler
+        self.secim = None         # LOQ teyit gibi seçim bölümü (sadece tablolu ekranlarda)
+        self.secilenler = None
         self._yukleniyor = False
-
         # Yerleşim:  [ içerik (kaydırılır) ][ sonuçlar paneli ][ boşluk ]
         # Panel her zaman içeriğin hemen yanında durur; pencere çok dar olunca tabloların altına geçer
         # (resizeEvent). Geniş ekranda artan boşluk en sağda kalır, içerik ve panel yayılmaz.
-        dis = QHBoxLayout(self)
+        dis = self._dis = QHBoxLayout(self)
         dis.setContentsMargins(0, 0, 0, 0)
         dis.setSpacing(0)
 
@@ -250,15 +247,144 @@ class VeriEkrani(QWidget):
         kok.setContentsMargins(0, 0, 0, 0)
         kok.setSpacing(6)
 
-        def ekle(w):
-            kok.addWidget(w)
-            return w
-
         acik = QLabel(tanim.get("aciklama", ""))
         acik.setObjectName("aciklama")
         acik.setWordWrap(True)
-        ekle(acik)
+        kok.addWidget(acik)
         kok.addSpacing(14)
+
+
+    def ekle(self, w):
+        self._kok.addWidget(w)
+        return w
+
+    def _iskeleti_bitir(self):
+        self._kok.addStretch(1)
+        self._sag = self._sonuc_paneli()
+        self._dis.addWidget(self._sag, 0)
+        self._dis.addStretch(0)
+        self._dar = False
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        gereken = KENAR_SOL + self._icerik_en_az() + KENAR_SAG + 12 + self.panel.width() + 36
+        dar = self.width() < gereken
+        if dar == self._dar:
+            return
+        self._dar = dar
+        if dar:
+            self._sag.layout().removeWidget(self.panel)
+            self.panel.setMinimumWidth(0)
+            self.panel.setMaximumWidth(ICERIK_GENISLIGI)
+            # veri girişini aşağı itmesin diye tabloların altına (en sondaki boşluğun önüne)
+            self._kok.insertSpacing(self._kok.count() - 1, 28)
+            self._kok.insertWidget(self._kok.count() - 1, self.panel)
+            self._sag.setVisible(False)
+        else:
+            self._kok.removeWidget(self.panel)
+            bosluk = self._kok.itemAt(self._kok.count() - 2)
+            if bosluk is not None and bosluk.spacerItem() is not None:
+                self._kok.removeItem(bosluk)
+            self.panel.setFixedWidth(PANEL_GENISLIGI)
+            self._sag.layout().insertWidget(0, self.panel)
+            self._sag.setVisible(True)
+
+    def _icerik_en_az(self):
+        """İçeriğin kesilmeden sığabileceği en dar genişlik. Tablolu ekranlar kendi tablolarına göre hesaplar."""
+        tablolar = [w for w in (getattr(self, "tablo", None), getattr(self, "secim_tablo", None)) if w is not None]
+        return max([t.minimumWidth() for t in tablolar] + [560])
+
+    def _sonuc_paneli(self):
+        sag = QWidget()
+        sl_dis = QVBoxLayout(sag)
+        sl_dis.setContentsMargins(0, 24, 36, 24)   # üstü içerikle aynı hizada
+        self.panel = QFrame()
+        self.panel.setObjectName("sonucPanel")
+        self.panel.setFixedWidth(PANEL_GENISLIGI)
+        self.panel.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
+        pl = QVBoxLayout(self.panel)
+        pl.setContentsMargins(22, 18, 22, 18)
+        pl.setSpacing(0)
+        pb = QLabel("Sonuçlar")
+        pb.setObjectName("bolumBaslik")
+        pl.addWidget(pb)
+        pa = QLabel("Excel'deki formüllerle hesaplanır.")
+        pa.setObjectName("ipucu")
+        pl.addWidget(pa)
+        pl.addSpacing(8)
+        self.sonuc_etiketleri = []
+        for s in self.tanim.get("sonuclar", []):
+            ay = QFrame()
+            ay.setObjectName("ayirici")
+            pl.addWidget(ay)
+            satir = QWidget()
+            dikey = s.get("vurgu") or s.get("tur") == "karar"
+            sl = QVBoxLayout(satir) if dikey else QHBoxLayout(satir)
+            sl.setContentsMargins(0, 8, 0, 8)
+            sl.setSpacing(2)
+            ad = QLabel(s["ad"])
+            ad.setObjectName("sonucAd")
+            if dikey:
+                sl.addWidget(ad)
+            else:
+                # uzun adlar alt satıra kayar; değer hiçbir zaman kesilmez
+                ad.setWordWrap(True)
+                ad.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+                sl.setSpacing(12)
+                sl.addWidget(ad, 1)
+            deger = QLabel("–")
+            deger.setObjectName("sonucDegerVurgu" if s.get("vurgu") else "sonucDeger")
+            deger.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            if s.get("aciklama"):
+                deger.setToolTip(s["aciklama"])
+                ad.setToolTip(s["aciklama"])
+            if not dikey:
+                deger.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Preferred)
+                deger.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            sl.addWidget(deger, 0)
+            pl.addWidget(satir)
+            self.sonuc_etiketleri.append((s, deger))
+        sl_dis.addWidget(self.panel)
+        sl_dis.addStretch(1)
+        return sag
+
+    def _sonuclari_goster(self):
+        """Sağ paneldeki sonuçları (Excel formüllerinin güncel değerleri) yazar."""
+        for s, etiket in self.sonuc_etiketleri:
+            v = self.belge.deger(s["sayfa"], s["hucre"])
+            if s.get("tur") == "karar":
+                metin = str(v or "–")
+                kotu = "DEĞİL" in metin.upper()
+                etiket.setText((("✕  " if kotu else "✓  ") + metin.capitalize()) if v else "–")
+                etiket.setObjectName("kararDegil" if kotu else "kararUygun")
+                etiket.style().unpolish(etiket)
+                etiket.style().polish(etiket)
+            else:
+                t = sayi_yazisi(v, s.get("ondalik", 3), sade=False) if v is not None else "–"
+                etiket.setText(t + ("  " + s["birim"] if s.get("birim") and v is not None else ""))
+                # yazının tamamı sığsın: genişliği yazının gerçek uzunluğuna göre ayarla (kesilmesin)
+                etiket.ensurePolished()
+                etiket.setMinimumWidth(etiket.fontMetrics().horizontalAdvance(etiket.text()) + 6)
+
+
+# ---------------------------------------------------------------------------
+# Ekran
+# ---------------------------------------------------------------------------
+class VeriEkrani(EkranIskeleti):
+    """Tablolu veri giriş ekranı (ör. LOQ tayini)."""
+
+    def __init__(self, tanim, belge, parent=None):
+        super().__init__(tanim, belge, parent)
+        kok, ekle = self._kok, self.ekle
+        self.secim = tanim.get("secim")          # LOQ teyit gibi rastgele seçim bölümü (yoksa None)
+        self.bilgiler = tanim.get("bilgiler", [])
+        self.giris_sutunlari = [i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "giris"]
+        self.personel_sutunu = next((i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "personel"), None)
+        self.hatali = set()       # sayıya çevrilemeyen hücreler (satır, sütun) ya da ("bilgi", id)
+        self.secilenler = None    # seçim bölümünde ana tablonun hangi satırları seçildi (0'dan başlar)
+        self.dosyadaki_secim = []
+        self.dosyadaki_secim_personel = []
+        self.bilgi_alanlari = {}  # bilgi id -> giriş kutusu
 
         # ---- bilgi kartı ----
         if self.bilgiler:
@@ -310,46 +436,9 @@ class VeriEkrani(QWidget):
             tablo_hazirla(self.secim_tablo, self.secim["sutunlar"], self._secim_satir_sayisi())
             self.secim_tablo.setEditTriggers(QAbstractItemView.NoEditTriggers)
             ekle(self.secim_tablo)
-        kok.addStretch(1)
 
-        # ---- sağ: sonuçlar ----
-        self._sag = self._sonuc_paneli()
-        dis.addWidget(self._sag, 0)
-        dis.addStretch(0)
-        self._dar = False
+        self._iskeleti_bitir()
         self.yukle()
-
-    # ------------------------------------------------------------------
-    # Dar pencere: sonuç panelini tabloların altına al
-    # ------------------------------------------------------------------
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        gereken = KENAR_SOL + self._icerik_en_az() + KENAR_SAG + 12 + self.panel.width() + 36
-        dar = self.width() < gereken
-        if dar == self._dar:
-            return
-        self._dar = dar
-        if dar:
-            self._sag.layout().removeWidget(self.panel)
-            self.panel.setMinimumWidth(0)
-            self.panel.setMaximumWidth(ICERIK_GENISLIGI)
-            # veri girişini aşağı itmesin diye tabloların altına (en sondaki boşluğun önüne)
-            self._kok.insertSpacing(self._kok.count() - 1, 28)
-            self._kok.insertWidget(self._kok.count() - 1, self.panel)
-            self._sag.setVisible(False)
-        else:
-            self._kok.removeWidget(self.panel)
-            bosluk = self._kok.itemAt(self._kok.count() - 2)
-            if bosluk is not None and bosluk.spacerItem() is not None:
-                self._kok.removeItem(bosluk)
-            self.panel.setFixedWidth(PANEL_GENISLIGI)
-            self._sag.layout().insertWidget(0, self.panel)
-            self._sag.setVisible(True)
-
-    def _icerik_en_az(self):
-        """İçeriğin kesilmeden sığabileceği en dar genişlik (kart ve tablolar)."""
-        tablolar = [self.tablo] + ([self.secim_tablo] if self.secim else [])
-        return max([t.minimumWidth() for t in tablolar] + [560])
 
     # ------------------------------------------------------------------
     # Arayüz parçaları
@@ -393,51 +482,6 @@ class VeriEkrani(QWidget):
             self.bilgi_alanlari[b["id"]] = w
         g.setColumnStretch(len(self.bilgiler) - 1, 1)
         return kart
-
-    def _sonuc_paneli(self):
-        sag = QWidget()
-        sl_dis = QVBoxLayout(sag)
-        sl_dis.setContentsMargins(0, 24, 36, 24)   # üstü içerikle aynı hizada
-        self.panel = QFrame()
-        self.panel.setObjectName("sonucPanel")
-        self.panel.setFixedWidth(PANEL_GENISLIGI)
-        self.panel.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
-        pl = QVBoxLayout(self.panel)
-        pl.setContentsMargins(22, 18, 22, 18)
-        pl.setSpacing(0)
-        pb = QLabel("Sonuçlar")
-        pb.setObjectName("bolumBaslik")
-        pl.addWidget(pb)
-        pa = QLabel("Excel'deki formüllerle hesaplanır.")
-        pa.setObjectName("ipucu")
-        pl.addWidget(pa)
-        pl.addSpacing(8)
-        self.sonuc_etiketleri = []
-        for s in self.tanim.get("sonuclar", []):
-            ay = QFrame()
-            ay.setObjectName("ayirici")
-            pl.addWidget(ay)
-            satir = QWidget()
-            dikey = s.get("vurgu") or s.get("tur") == "karar"
-            sl = QVBoxLayout(satir) if dikey else QHBoxLayout(satir)
-            sl.setContentsMargins(0, 8, 0, 8)
-            sl.setSpacing(2)
-            ad = QLabel(s["ad"])
-            ad.setObjectName("sonucAd")
-            sl.addWidget(ad)
-            if not dikey:
-                sl.addStretch(1)
-            deger = QLabel("–")
-            deger.setObjectName("sonucDegerVurgu" if s.get("vurgu") else "sonucDeger")
-            deger.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            if s.get("aciklama"):
-                deger.setToolTip(s["aciklama"])
-            sl.addWidget(deger)
-            pl.addWidget(satir)
-            self.sonuc_etiketleri.append((s, deger))
-        sl_dis.addWidget(self.panel)
-        sl_dis.addStretch(1)
-        return sag
 
     def _personel_doldur(self, kutu, secili, ilk_yazi=""):
         """Personel listesini kutuya doldurur. Dosyadaki kısaltma listede yoksa (ör. Excel'de 'ST',
@@ -825,15 +869,4 @@ class VeriEkrani(QWidget):
         self._yukleniyor = False
         if self.secim:
             self._secim_ciz()
-        for s, etiket in self.sonuc_etiketleri:
-            v = self.belge.deger(s["sayfa"], s["hucre"])
-            if s.get("tur") == "karar":
-                metin = str(v or "–")
-                kotu = "DEĞİL" in metin.upper()
-                etiket.setText((("✕  " if kotu else "✓  ") + metin.capitalize()) if v else "–")
-                etiket.setObjectName("kararDegil" if kotu else "kararUygun")
-                etiket.style().unpolish(etiket)
-                etiket.style().polish(etiket)
-            else:
-                t = sayi_yazisi(v, s.get("ondalik", 3), sade=False) if v is not None else "–"
-                etiket.setText(t + ("  " + s["birim"] if s.get("birim") and v is not None else ""))
+        self._sonuclari_goster()

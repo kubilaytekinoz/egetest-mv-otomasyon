@@ -15,7 +15,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 
 from cekirdek.belge import CalismaBelgesi
 from cekirdek.metotlar import ROL_ADLARI, SifreGerekli
-from .veri_ekrani import VeriEkrani
+from .veri_ekrani import VeriEkrani, EkranIskeleti
+from .form_ekrani import FormEkrani
 from .ayarlar_ekrani import klasor_ac
 
 
@@ -268,7 +269,8 @@ class MetotSayfasi(QWidget):
             try:
                 if rol not in self.belgeler:
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
-                w = VeriEkrani(tanim, self.belgeler[rol])
+                sinif = FormEkrani if tanim.get("tur") == "form" else VeriEkrani
+                w = sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 self.veri_ekranlari.append(w)
             except FileNotFoundError:
@@ -317,7 +319,9 @@ class MetotSayfasi(QWidget):
         d = w.property("sekme_dugmesi")
         if d:
             d.setChecked(True)
-        self.alt.setVisible(isinstance(w, VeriEkrani))
+        self.alt.setVisible(isinstance(w, EkranIskeleti))
+        if isinstance(w, EkranIskeleti):
+            w.sonuclari_yenile()   # başka sekmede değişen değerler bu ekranın sonuçlarına da yansısın
 
     # ------------------------------------------------------------------
     def _degisti(self):

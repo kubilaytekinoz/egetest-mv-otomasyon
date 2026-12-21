@@ -173,6 +173,18 @@ QDateEdit:disabled {{ color: {ikincil}; background: #F4F7F5; }}
 QCheckBox {{ spacing: 7px; color: {ikincil}; font-size: 9pt; padding-top: 2px; }}
 QCheckBox::indicator {{ width: 15px; height: 15px; }}
 
+/* ---------- form ekranı (LOQ doğrulaması) ---------- */
+#formAlanAd {{ font-weight: 600; }}
+#formDeger {{ font-family: {sayi}; font-size: 12pt; color: {murekkep}; padding-right: 10px; }}
+QSpinBox {{
+    border: 1px solid #B9C7C2; border-radius: 4px; padding: 0 6px; background: #FFFFFF;
+    font-family: {sayi}; font-size: 11pt; min-height: 32px;
+}}
+QSpinBox:focus {{ border-color: {vurgu}; }}
+#formulKutu {{ background: #F7FAF9; border: 1px solid {cizgi}; border-left: 3px solid {vurgu}; border-radius: 4px; }}
+#formulGenel {{ color: {ikincil}; font-family: {sayi}; font-size: 10.5pt; }}
+#formulSayili {{ color: {murekkep}; font-family: {sayi}; font-size: 13pt; }}
+
 /* ---------- personel ---------- */
 #kisaltmaRozet {{
     background: #E2EFEC; color: {vurgu_koyu}; border-radius: 4px; padding: 4px 0;

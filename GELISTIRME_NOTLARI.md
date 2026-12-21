@@ -32,6 +32,13 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 | 2 | loq | LOQ teyit okunan değer | D23 – D27 | Yukarıdaki 10 ölçümden **rastgele 5'i** seçilir ("Başka 5 seç" ile yeniden seçilir) |
 | 2a | loq | LOQ teyit analizi yapan | G23 – G27 | Seçilen ölçümün personeli kendiliğinden gelir |
 | 2b | loq | LOQ teyit tarihi | F23 – F27 | Seçilen ölçümün tarihi kendiliğinden gelir |
+| 3 | loq doğrulaması | n (spike örnek sayısı) | D8 | **Şimdilik elle girilir** (2–22); ileride teyit sayısından gelebilir |
+| 3a | loq doğrulaması | t tablo değeri | C2 | n girilince `veriler/t_tablosu.json`'dan bulunur: f = n − 1, %97,5 sütunu (α = 0,05 iki yönlü) |
+
+**LOQ doğrulaması notları**
+- t tablosu sayfadaki iki resimden (f 1–10 ve 11–21) tek tek aktarıldı; 231 değerin hepsi scipy ile kontrol edildi, fark yok.
+- D16 şu an `loq!D15`'i (10 LOQ ölçümünün std sapması) alıyor. Teyit std sapması (`loq!D29`) mı olmalı? **Kalite birimine sorulacak**, şimdilik dokunulmadı.
+- Karar formülü `s < S` (eşitlikte UYGUN DEĞİL). Excel'deki gibi bırakıldı.
 
 Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine bir bölüm eklenir.
 
@@ -40,7 +47,8 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)
 - `arayuz/`: pencereler (ana pencere, veri giriş ekranı, ayarlar, renkler)
 - `cekirdek/`: ayarlar, metotlar (her metodun dosyaları) ve belge işleri (canlı hesap, kaydetme)
-- `alanlar/`: hazır veri ekranı tanımları (yeni metot oluştururken seçilebilir)
+- `alanlar/`: hazır veri ekranı tanımları (yeni metot oluştururken seçilebilir). `"tur": "form"` olan ekranlar tablosuz hesap ekranıdır (arayuz/form_ekrani.py)
+- `veriler/`: sabit tablolar (ör. t tablosu); exe'ye de eklenir
 - `motor/`: Excel/Word'e yazma ve formül hesaplama
 
 ## Sıradaki işler
@@ -48,6 +56,8 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - [ ] Sayfalar: her metodun Excel'inde hangi hücrelere veri girileceği (kullanıcıyla tek tek konuşulacak)
 - [ ] Diğer veri giriş alanları (kullanıcı sırayla söyleyecek)
 - [ ] Personel sayısına göre Excel'e sütun ekleme
+- [ ] LOQ doğrulaması: n değerinin nereden geleceği netleşince otomatik yap; D16 için kalite birimi cevabı
+- [ ] Arayüzün genel elden geçirilmesi (kullanıcı hâlâ beğenmiyor)
 - [ ] Güncelleme düğmesi (exe için GitHub üzerinden yeni sürüm indirme)
 
 ## Hazır olan çekirdek (motor klasörü)
