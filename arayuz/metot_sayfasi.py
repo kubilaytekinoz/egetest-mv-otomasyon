@@ -17,6 +17,7 @@ from cekirdek.belge import CalismaBelgesi
 from cekirdek.metotlar import ROL_ADLARI, SifreGerekli
 from .veri_ekrani import VeriEkrani, EkranIskeleti
 from .form_ekrani import FormEkrani
+from .matris_ekrani import MatrisEkrani
 from .ayarlar_ekrani import klasor_ac
 
 
@@ -269,7 +270,7 @@ class MetotSayfasi(QWidget):
             try:
                 if rol not in self.belgeler:
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
-                sinif = FormEkrani if tanim.get("tur") == "form" else VeriEkrani
+                sinif = {"form": FormEkrani, "matris": MatrisEkrani}.get(tanim.get("tur"), VeriEkrani)
                 w = sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 self.veri_ekranlari.append(w)

@@ -234,6 +234,144 @@
         "D10",
         "D13"
       ]
+    },
+    {
+      "id": "ta1",
+      "tur": "matris",
+      "baslik": "Tekrarlanabilirlik (TA1)",
+      "dosya": "mv",
+      "sayfa": "TA1",
+      "aciklama": "Üç derişimde, üç analist aynı gün yedişer tekrar ölçüm yapar. Analistleri ve tarihi bir kez seçin, ölçümleri tabloya yazın; istatistikler ve uygunluk kontrolleri Excel formülleriyle kendiliğinden hesaplanır.",
+      "_aciklama": "B6:J12 ölçümler (3 derişim x 3 analist x 7 tekrar). A6 tarih (A6:A12 birleşik). B5:J5 analist kısaltmaları: her derişimde aynı sıra.",
+      "ilk_satir": 6,
+      "son_satir": 12,
+      "tarih": {
+        "ad": "Analiz tarihi",
+        "hucre": "A6"
+      },
+      "analist": {
+        "satir": 5,
+        "sayi": 3
+      },
+      "gruplar": [
+        {
+          "ad_hucresi": "B3",
+          "sutunlar": [
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "ad_hucresi": "E3",
+          "sutunlar": [
+            "E",
+            "F",
+            "G"
+          ]
+        },
+        {
+          "ad_hucresi": "H3",
+          "sutunlar": [
+            "H",
+            "I",
+            "J"
+          ]
+        }
+      ],
+      "istatistikler": [
+        {
+          "ad": "Ortalama",
+          "satir": 13,
+          "ondalik": 2,
+          "kisa_ad": "Ortalama"
+        },
+        {
+          "ad": "Standart sapma",
+          "satir": 14,
+          "ondalik": 3,
+          "kisa_ad": "Std sapma"
+        },
+        {
+          "ad": "%RSD",
+          "satir": 25,
+          "ondalik": 2,
+          "karar_satiri": 26,
+          "limit": "< 7,3",
+          "aciklama": "AOAC tablosu: 10 ppm için %RSDr sınırı 7,3.",
+          "kisa_ad": "%RSD"
+        },
+        {
+          "ad": "Grubbs (düşük)",
+          "satir": 17,
+          "ondalik": 3,
+          "karar_satiri": 19,
+          "limit_hucresi": "B18",
+          "aciklama": "(Ortalama − En küçük) / SD; Grubbs tablo değerinden küçük olmalı.",
+          "kisa_ad": "Grubbs alt"
+        },
+        {
+          "ad": "Grubbs (yüksek)",
+          "satir": 20,
+          "ondalik": 3,
+          "karar_satiri": 22,
+          "limit_hucresi": "B21",
+          "aciklama": "(En büyük − Ortalama) / SD; Grubbs tablo değerinden küçük olmalı.",
+          "kisa_ad": "Grubbs üst"
+        },
+        {
+          "ad": "Horrat r",
+          "satir": 29,
+          "ondalik": 3,
+          "karar_satiri": 30,
+          "limit": "< 2",
+          "aciklama": "%RSD / Horwitz RSDr; 2'den küçük olmalı.",
+          "kisa_ad": "Horrat r"
+        },
+        {
+          "ad": "Tekrarlanabilirlik limiti (r)",
+          "satir": 32,
+          "ondalik": 2,
+          "aciklama": "r = 2,8 × SD",
+          "kisa_ad": "r = 2,8·SD"
+        }
+      ],
+      "sonuclar": [
+        {
+          "ad": "Birleşik RSD (TU RSDpool)",
+          "sayfa": "TA1",
+          "hucre": "B40",
+          "yuzde": true,
+          "ondalik": 2,
+          "vurgu": true,
+          "aciklama": "Bütün sütunların serbestlik derecesiyle ağırlıklı birleşik RSD'si. Tekrarüretilebilirlikte kullanılır."
+        },
+        {
+          "ad": "En kötü durum (en büyük RSD)",
+          "sayfa": "TA1",
+          "hucre": "B41",
+          "yuzde": true,
+          "ondalik": 2,
+          "aciklama": "Excel formülü: MAX(B24:G24) — sadece 10 ve 50 mg/L sütunlarına bakıyor."
+        },
+        {
+          "ad": "Toplam serbestlik derecesi",
+          "sayfa": "TA1",
+          "hucre": "B37",
+          "ondalik": 0
+        },
+        {
+          "ad": "Uygunluk kontrolleri",
+          "sayfa": "TA1",
+          "tur": "karar_ozet",
+          "araliklar": [
+            "B19:J19",
+            "B22:J22",
+            "B26:J26",
+            "B30:J30"
+          ]
+        }
+      ]
     }
   ]
 }

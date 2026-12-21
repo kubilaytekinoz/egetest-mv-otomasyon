@@ -173,6 +173,12 @@ QDateEdit:disabled {{ color: {ikincil}; background: #F4F7F5; }}
 QCheckBox {{ spacing: 7px; color: {ikincil}; font-size: 9pt; padding-top: 2px; }}
 QCheckBox::indicator {{ width: 15px; height: 15px; }}
 
+/* ---------- matris ekranı (TA1): 9 sayı sütunu, iç boşluk daha dar ---------- */
+QTableWidget#matrisTablo {{ font-size: 10pt; }}
+QTableWidget#matrisTablo::item {{ padding: 0 5px; }}
+QTableWidget#matrisTablo QHeaderView::section {{ padding: 6px 5px; }}
+#istEtiket {{ background: transparent; color: {murekkep}; font-size: 9.5pt; }}
+
 /* ---------- form ekranı (LOQ doğrulaması) ---------- */
 #formAlanAd {{ font-weight: 600; }}
 #formDeger {{ font-family: {sayi}; font-size: 12pt; color: {murekkep}; padding-right: 10px; }}

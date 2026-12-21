@@ -59,6 +59,24 @@ def aralik_hucreleri(aralik):
     return ["%s%d" % (get_column_letter(c), r) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)]
 
 
+def personel_doldur(kutu, ayarlar, secili, ilk_yazi=""):
+    """Personel listesini kutuya doldurur. Dosyadaki kısaltma listede yoksa (ör. Excel'de 'ST',
+    listede 'STS – Seda Taşkın Sözeri') ve kısaltması onunla başlayan tek kişi varsa onun adıyla
+    gösterilir; kısaltma dosyadaki gibi kalır. Kimseyle eşleşmezse '(listede yok)' yazar."""
+    kutu.clear()
+    kutu.addItem(ilk_yazi, "")
+    liste = personel_listesi(ayarlar)
+    for p in liste:
+        kutu.addItem("%s  –  %s" % (p["kisa"], p["ad"]), p["kisa"])
+    if secili and kutu.findData(secili) < 0:
+        adaylar = [p for p in liste if p["kisa"].startswith(secili)]
+        if len(adaylar) == 1:
+            kutu.addItem("%s  –  %s" % (secili, adaylar[0]["ad"]), secili)
+        else:
+            kutu.addItem("%s  (listede yok)" % secili, secili)
+    kutu.setCurrentIndex(max(0, kutu.findData(secili)) if secili else 0)
+
+
 def excel_tarihinden(v):
     """Excel'in gün sayısı (45254) -> tarih (24.11.2023)"""
     if isinstance(v, (int, float)) and 20000 < v < 80000:
@@ -318,7 +336,7 @@ class EkranIskeleti(QWidget):
             ay.setObjectName("ayirici")
             pl.addWidget(ay)
             satir = QWidget()
-            dikey = s.get("vurgu") or s.get("tur") == "karar"
+            dikey = s.get("vurgu") or s.get("tur") in ("karar", "karar_ozet")
             sl = QVBoxLayout(satir) if dikey else QHBoxLayout(satir)
             sl.setContentsMargins(0, 8, 0, 8)
             sl.setSpacing(2)
@@ -351,7 +369,23 @@ class EkranIskeleti(QWidget):
     def _sonuclari_goster(self):
         """Sağ paneldeki sonuçları (Excel formüllerinin güncel değerleri) yazar."""
         for s, etiket in self.sonuc_etiketleri:
+            if s.get("tur") == "karar_ozet":
+                # birçok "UYGUN / UYGUN DEĞİL" hücresini tek satırda özetler
+                hucreler = [h for a in s["araliklar"] for h in aralik_hucreleri(a)]
+                kotu = [h for h in hucreler if "DEĞİL" in str(self.belge.deger(s["sayfa"], h) or "").upper()]
+                if kotu:
+                    etiket.setText("✕  %d / %d uygun değil" % (len(kotu), len(hucreler)))
+                    etiket.setToolTip("Uygun olmayan hücreler: " + ", ".join(kotu))
+                else:
+                    etiket.setText("✓  %d / %d uygun" % (len(hucreler), len(hucreler)))
+                    etiket.setToolTip("")
+                etiket.setObjectName("kararDegil" if kotu else "kararUygun")
+                etiket.style().unpolish(etiket)
+                etiket.style().polish(etiket)
+                continue
             v = self.belge.deger(s["sayfa"], s["hucre"])
+            if s.get("yuzde") and isinstance(v, (int, float)):
+                v = v * 100   # Excel'de oran (0,0227) olarak duruyor; % olarak gösterilir
             if s.get("tur") == "karar":
                 metin = str(v or "–")
                 kotu = "DEĞİL" in metin.upper()
@@ -361,6 +395,8 @@ class EkranIskeleti(QWidget):
                 etiket.style().polish(etiket)
             else:
                 t = sayi_yazisi(v, s.get("ondalik", 3), sade=False) if v is not None else "–"
+                if s.get("yuzde") and v is not None:
+                    t = "%" + t
                 etiket.setText(t + ("  " + s["birim"] if s.get("birim") and v is not None else ""))
                 # yazının tamamı sığsın: genişliği yazının gerçek uzunluğuna göre ayarla (kesilmesin)
                 etiket.ensurePolished()
@@ -484,21 +520,7 @@ class VeriEkrani(EkranIskeleti):
         return kart
 
     def _personel_doldur(self, kutu, secili, ilk_yazi=""):
-        """Personel listesini kutuya doldurur. Dosyadaki kısaltma listede yoksa (ör. Excel'de 'ST',
-        listede 'STS – Seda Taşkın Sözeri') ve kısaltması onunla başlayan tek kişi varsa onun adıyla
-        gösterilir; kısaltma dosyadaki gibi kalır. Kimseyle eşleşmezse '(listede yok)' yazar."""
-        kutu.clear()
-        kutu.addItem(ilk_yazi, "")
-        liste = personel_listesi(self.ayarlar)
-        for p in liste:
-            kutu.addItem("%s  –  %s" % (p["kisa"], p["ad"]), p["kisa"])
-        if secili and kutu.findData(secili) < 0:
-            adaylar = [p for p in liste if p["kisa"].startswith(secili)]
-            if len(adaylar) == 1:
-                kutu.addItem("%s  –  %s" % (secili, adaylar[0]["ad"]), secili)
-            else:
-                kutu.addItem("%s  (listede yok)" % secili, secili)
-        kutu.setCurrentIndex(max(0, kutu.findData(secili)) if secili else 0)
+        personel_doldur(kutu, self.ayarlar, secili, ilk_yazi)
 
     # ------------------------------------------------------------------
     def _hucre(self, satir_no, sutun, bolum=None):

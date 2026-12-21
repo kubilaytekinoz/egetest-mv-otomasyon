@@ -34,6 +34,16 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 | 2b | loq | LOQ teyit tarihi | F23 – F27 | Seçilen ölçümün tarihi kendiliğinden gelir |
 | 3 | loq doğrulaması | n (spike örnek sayısı) | D8 | **Şimdilik elle girilir** (2–22); ileride teyit sayısından gelebilir |
 | 3a | loq doğrulaması | t tablo değeri | C2 | n girilince `veriler/t_tablosu.json`'dan bulunur: f = n − 1, %97,5 sütunu (α = 0,05 iki yönlü) |
+| 4 | TA1 | Ölçümler (3 derişim × 3 analist × 7 tekrar) | B6 – J12 | Tabloya yazılır ya da Excel'den Ctrl+V ile yapıştırılır |
+| 4a | TA1 | Analiz tarihi | A6 | Bir kez seçilir |
+| 4b | TA1 | Analistler | B5 – J5 | 3 analist bir kez seçilir; her derişime aynı sırayla yazılır |
+
+**TA1 notları**
+- İstatistikler (ortalama, SD, %RSD, Grubbs, Horrat r, r) ve uygunluklar Excel'den okunur, ekranda gösterilir.
+- B41 "En kötü durum" = MAX(B24:G24): 100 mg/L sütunlarına (H–J) bakmıyor. Sorulacak.
+- RA'nın değerleri sayfadaki tartım tablosundan (V–Z, Z sütunu formül) geliyor ama D/G/J'ye sayı olarak kopyalanmış. Tartımdan otomatik gelsin mi? Sorulacak.
+- Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
+- Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
 **LOQ doğrulaması notları**
 - t tablosu sayfadaki iki resimden (f 1–10 ve 11–21) tek tek aktarıldı; 231 değerin hepsi scipy ile kontrol edildi, fark yok.
@@ -47,7 +57,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)
 - `arayuz/`: pencereler (ana pencere, veri giriş ekranı, ayarlar, renkler)
 - `cekirdek/`: ayarlar, metotlar (her metodun dosyaları) ve belge işleri (canlı hesap, kaydetme)
-- `alanlar/`: hazır veri ekranı tanımları (yeni metot oluştururken seçilebilir). `"tur": "form"` olan ekranlar tablosuz hesap ekranıdır (arayuz/form_ekrani.py)
+- `alanlar/`: hazır veri ekranı tanımları (yeni metot oluştururken seçilebilir). `"tur": "form"` olan ekranlar tablosuz hesap ekranıdır (arayuz/form_ekrani.py), `"tur": "matris"` derişim × analist tablosudur (arayuz/matris_ekrani.py)
 - `veriler/`: sabit tablolar (ör. t tablosu); exe'ye de eklenir
 - `motor/`: Excel/Word'e yazma ve formül hesaplama
 
