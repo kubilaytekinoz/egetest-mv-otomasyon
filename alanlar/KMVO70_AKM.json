@@ -281,16 +281,14 @@
       ],
       "istatistikler": [
         {
-          "ad": "Ortalama",
+          "ad": "ORT",
           "satir": 13,
-          "ondalik": 2,
-          "kisa_ad": "Ortalama"
+          "ondalik": 2
         },
         {
-          "ad": "Standart sapma",
+          "ad": "SD",
           "satir": 14,
-          "ondalik": 3,
-          "kisa_ad": "Std sapma"
+          "ondalik": 3
         },
         {
           "ad": "%RSD",
@@ -298,26 +296,23 @@
           "ondalik": 2,
           "karar_satiri": 26,
           "limit": "< 7,3",
-          "aciklama": "AOAC tablosu: 10 ppm için %RSDr sınırı 7,3.",
-          "kisa_ad": "%RSD"
+          "aciklama": "AOAC tablosu: 10 ppm için %RSDr sınırı 7,3."
         },
         {
-          "ad": "Grubbs (düşük)",
+          "ad": "Grubb low",
           "satir": 17,
           "ondalik": 3,
           "karar_satiri": 19,
           "limit_hucresi": "B18",
-          "aciklama": "(Ortalama − En küçük) / SD; Grubbs tablo değerinden küçük olmalı.",
-          "kisa_ad": "Grubbs alt"
+          "aciklama": "(Ortalama − En küçük) / SD; Grubbs tablo değerinden küçük olmalı."
         },
         {
-          "ad": "Grubbs (yüksek)",
+          "ad": "Grubb High",
           "satir": 20,
           "ondalik": 3,
           "karar_satiri": 22,
           "limit_hucresi": "B21",
-          "aciklama": "(En büyük − Ortalama) / SD; Grubbs tablo değerinden küçük olmalı.",
-          "kisa_ad": "Grubbs üst"
+          "aciklama": "(En büyük − Ortalama) / SD; Grubbs tablo değerinden küçük olmalı."
         },
         {
           "ad": "Horrat r",
@@ -325,20 +320,18 @@
           "ondalik": 3,
           "karar_satiri": 30,
           "limit": "< 2",
-          "aciklama": "%RSD / Horwitz RSDr; 2'den küçük olmalı.",
-          "kisa_ad": "Horrat r"
+          "aciklama": "%RSD / Horwitz RSDr; 2'den küçük olmalı."
         },
         {
-          "ad": "Tekrarlanabilirlik limiti (r)",
+          "ad": "r = Sr × 2,80",
           "satir": 32,
           "ondalik": 2,
-          "aciklama": "r = 2,8 × SD",
-          "kisa_ad": "r = 2,8·SD"
+          "aciklama": "Excel'de: Tekrarlanabilirllik standart sapması (r) = SD × 2,8"
         }
       ],
       "sonuclar": [
         {
-          "ad": "Birleşik RSD (TU RSDpool)",
+          "ad": "TU RSDPOOL",
           "sayfa": "TA1",
           "hucre": "B40",
           "yuzde": true,
@@ -347,7 +340,7 @@
           "aciklama": "Bütün sütunların serbestlik derecesiyle ağırlıklı birleşik RSD'si. Tekrarüretilebilirlikte kullanılır."
         },
         {
-          "ad": "En kötü durum (en büyük RSD)",
+          "ad": "En kötü durum",
           "sayfa": "TA1",
           "hucre": "B41",
           "yuzde": true,
@@ -355,13 +348,13 @@
           "aciklama": "Excel formülü: MAX(B24:G24) — sadece 10 ve 50 mg/L sütunlarına bakıyor."
         },
         {
-          "ad": "Toplam serbestlik derecesi",
+          "ad": "Toplam(n-1)",
           "sayfa": "TA1",
           "hucre": "B37",
           "ondalik": 0
         },
         {
-          "ad": "Uygunluk kontrolleri",
+          "ad": "Uygunluk",
           "sayfa": "TA1",
           "tur": "karar_ozet",
           "araliklar": [
