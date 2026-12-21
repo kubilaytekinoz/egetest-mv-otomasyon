@@ -2,32 +2,41 @@
 # ---------------------------------------------------------------------------
 # VERİ GİRİŞ EKRANI
 # alanlar/*.json içindeki bir "ekran" tanımından otomatik oluşur:
-#   - üstte ana tablo: salt okunur sütunlar gri, veri girilen sütun beyaz
-#   - (varsa) altta "seçim" tablosu: ana tablodan rastgele seçilen satırlar (ör. LOQ teyit)
+#   - üstte bilgi kartı: bir kez girilen bilgiler (gerçek değer, tarih, analizi yapan)
+#   - ana tablo: okunan değerler (beyaz hücreler), hesaplanan sütunlar (gri), satır satır personel
+#   - (varsa) seçim tablosu: ana tablodan rastgele seçilen satırlar (ör. LOQ teyit)
 #   - sağda sonuçlar: Excel formüllerinin sonucu, siz yazdıkça yenilenir
 # Yeni bir ekran eklemek için kod yazmaya gerek yok, JSON'a tanım eklemek yeter.
 # ---------------------------------------------------------------------------
+import datetime as dt
 import random
 
-from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtCore import Qt, Signal, QTimer, QDate
 from PySide6.QtGui import QColor, QBrush, QFont
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, QPushButton,
-                               QTableWidgetItem, QHeaderView, QFrame, QAbstractItemView,
-                               QSizePolicy, QScrollArea)
+                               QTableWidgetItem, QHeaderView, QFrame, QAbstractItemView, QComboBox,
+                               QSizePolicy, QScrollArea, QLineEdit, QDateEdit, QStylePainter,
+                               QStyleOptionComboBox, QStyle)
+from openpyxl.utils import range_boundaries, get_column_letter
 
+from cekirdek.personel import personel_listesi
 from .stil import RENK
 
 SATIR_YUKSEKLIGI = 34
 
 
-def sayi_yazisi(v, ondalik=3):
-    """10.21 -> '10,210' (Türkçe virgül)"""
+# ---------------------------------------------------------------------------
+# Yardımcılar
+# ---------------------------------------------------------------------------
+def sayi_yazisi(v, ondalik=3, sade=True):
+    """Sayıyı Türkçe yazar. sade=True: sondaki sıfırlar atılır (10,000 -> 10 ; 10,400 -> 10,4)."""
     if v is None or v == "":
         return ""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
-        if float(v).is_integer() and ondalik == 0:
-            return str(int(v))
-        return ("{:.%df}" % ondalik).format(v).replace(".", ",")
+        t = ("{:.%df}" % ondalik).format(v)
+        if sade and "." in t:
+            t = t.rstrip("0").rstrip(".")
+        return t.replace(".", ",")
     return str(v)
 
 
@@ -39,6 +48,42 @@ def sayi_oku(metin):
     if m.count(",") == 1 and "." in m:   # 1.234,5 gibi binlik ayırıcılı yazım
         m = m.replace(".", "")
     return float(m.replace(",", "."))
+
+
+def aralik_hucreleri(aralik):
+    """'C4:C13' -> ['C4', 'C5', ..., 'C13']"""
+    c1, r1, c2, r2 = range_boundaries(aralik)
+    return ["%s%d" % (get_column_letter(c), r) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)]
+
+
+def excel_tarihinden(v):
+    """Excel'in gün sayısı (45254) -> tarih (24.11.2023)"""
+    if isinstance(v, (int, float)) and 20000 < v < 80000:
+        return dt.date(1899, 12, 30) + dt.timedelta(days=int(v))
+    if isinstance(v, dt.datetime):
+        return v.date()
+    return v if isinstance(v, dt.date) else None
+
+
+def excel_tarihine(d):
+    """tarih -> Excel'in gün sayısı (formüller tarihle hesap yapıyorsa canlı hesap için)"""
+    return float((d - dt.date(1899, 12, 30)).days)
+
+
+class KisaltmaKutusu(QComboBox):
+    """Tablodaki personel seçimi: kapalıyken sadece kısaltma (MAK), açılınca tam ad listesi."""
+
+    def paintEvent(self, _e):
+        p = QStylePainter(self)
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        opt.currentText = self.currentData() or ""
+        p.drawComplexControl(QStyle.CC_ComboBox, opt)
+        p.drawControl(QStyle.CE_ComboBoxLabel, opt)
+
+    def showPopup(self):
+        self.view().setMinimumWidth(240)   # açılan liste tam adlar sığacak kadar geniş olsun
+        super().showPopup()
 
 
 class GirisTablosu(QTableWidget):
@@ -67,38 +112,44 @@ def tablo_hazirla(tablo, sutunlar, satir_sayisi):
     tablo.setShowGrid(False)
     tablo.setSelectionMode(QAbstractItemView.SingleSelection)
     hh = tablo.horizontalHeader()
+    hh.setHighlightSections(False)
     for i, s in enumerate(sutunlar):
         if s["baslik"] == "No":
             hh.setSectionResizeMode(i, QHeaderView.Fixed)
-            tablo.setColumnWidth(i, 52)
+            tablo.setColumnWidth(i, 48)
+        elif s.get("tur") in ("personel", "secim_personel", "kaynak"):
+            hh.setSectionResizeMode(i, QHeaderView.Fixed)
+            tablo.setColumnWidth(i, 120)
         else:
             hh.setSectionResizeMode(i, QHeaderView.Stretch)
     hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-    tablo.setFixedHeight(SATIR_YUKSEKLIGI * satir_sayisi + 40)
+    tablo.setFixedHeight(SATIR_YUKSEKLIGI * satir_sayisi + 38)
     tablo.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    tablo.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
 
 def hucre_ogesi(metin, tur, sola=False):
-    """Tablo hücresi: 'giris' beyaz ve yazılabilir, diğerleri gri ve salt okunur."""
+    """Tablo hücresi: 'giris' beyaz ve yazılabilir, diğerleri salt okunur."""
     it = QTableWidgetItem(metin)
+    kalin = QFont()
+    kalin.setWeight(QFont.DemiBold)
     if tur == "giris":
         it.setBackground(QBrush(QColor("#FFFFFF")))
         it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable)
-        f = QFont()
-        f.setWeight(QFont.DemiBold)
-        it.setFont(f)
+        it.setFont(kalin)
     else:
-        it.setBackground(QBrush(QColor("#F4F7F5")))
+        it.setBackground(QBrush(QColor("#F6F8F7")))
         it.setForeground(QBrush(QColor(RENK["murekkep"] if tur == "secim" else RENK["ikincil"])))
         if tur == "secim":
-            f = QFont()
-            f.setWeight(QFont.DemiBold)
-            it.setFont(f)
+            it.setFont(kalin)
         it.setFlags(Qt.ItemIsEnabled)
     it.setTextAlignment(Qt.AlignVCenter | (Qt.AlignLeft if sola else Qt.AlignRight))
     return it
 
 
+# ---------------------------------------------------------------------------
+# Ekran
+# ---------------------------------------------------------------------------
 class VeriEkrani(QWidget):
     degisti = Signal()   # kullanıcı bir değeri değiştirdiğinde metot sayfasına haber verir
 
@@ -106,18 +157,24 @@ class VeriEkrani(QWidget):
         super().__init__(parent)
         self.tanim = tanim
         self.belge = belge
+        self.ayarlar = belge.ayarlar
         self.secim = tanim.get("secim")          # LOQ teyit gibi rastgele seçim bölümü (yoksa None)
+        self.bilgiler = tanim.get("bilgiler", [])
         self.giris_sutunlari = [i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "giris"]
-        self.hatali = set()       # sayıya çevrilemeyen hücreler (satır, sütun)
-        self.secilenler = None    # seçim bölümünde, ana tablonun hangi satırları seçildi (0'dan başlar)
+        self.personel_sutunu = next((i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "personel"), None)
+        self.hatali = set()       # sayıya çevrilemeyen hücreler (satır, sütun) ya da ("bilgi", id)
+        self.secilenler = None    # seçim bölümünde ana tablonun hangi satırları seçildi (0'dan başlar)
         self.dosyadaki_secim = []
+        self.dosyadaki_secim_personel = []
+        self.bilgi_alanlari = {}  # bilgi id -> giriş kutusu
         self._yukleniyor = False
+        genislik = 720            # tablolar geniş ekranda çok yayılmasın
 
         dis = QHBoxLayout(self)
         dis.setContentsMargins(0, 0, 0, 0)
         dis.setSpacing(0)
 
-        # ---- sol: kaydırılabilir alan (açıklama + tablolar) ----
+        # ---- sol: kaydırılabilir alan ----
         kaydir = QScrollArea()
         kaydir.setWidgetResizable(True)
         kaydir.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -126,31 +183,46 @@ class VeriEkrani(QWidget):
         kaydir.setWidget(ic)
         dis.addWidget(kaydir, 1)
         kok = QVBoxLayout(ic)
-        kok.setContentsMargins(36, 22, 24, 24)
+        kok.setContentsMargins(36, 22, 24, 28)
         kok.setSpacing(6)
+
+        def ekle(w):
+            w.setMaximumWidth(genislik)
+            kok.addWidget(w)
+            return w
 
         acik = QLabel(tanim.get("aciklama", ""))
         acik.setObjectName("aciklama")
         acik.setWordWrap(True)
-        kok.addWidget(acik)
-        kok.addSpacing(10)
+        ekle(acik)
+        kok.addSpacing(12)
 
-        # ana tablo
+        # ---- bilgi kartı ----
+        if self.bilgiler:
+            ekle(self._bilgi_karti())
+            kok.addSpacing(20)
+
+        # ---- ana tablo ----
+        b = QLabel("Ölçümler")
+        b.setObjectName("bolumBaslik")
+        ekle(b)
+        kok.addSpacing(4)
         self.tablo = GirisTablosu()
         tablo_hazirla(self.tablo, tanim["sutunlar"], tanim["son_satir"] - tanim["ilk_satir"] + 1)
         self.tablo.setEditTriggers(QAbstractItemView.AllEditTriggers)
         self.tablo.itemChanged.connect(self._hucre_degisti)
-        kok.addWidget(self.tablo)
-        ipucu = QLabel("Beyaz hücrelere yazın. Enter ile alt satıra geçilir. "
-                       "Ondalık için virgül ya da nokta kullanabilirsiniz.")
-        ipucu.setObjectName("aciklama")
+        ekle(self.tablo)
+        ipucu = QLabel("Beyaz hücrelere yazın; Enter ile alt satıra geçilir. Ondalık için virgül ya da nokta kullanabilirsiniz.")
+        ipucu.setObjectName("ipucu")
         ipucu.setWordWrap(True)
-        kok.addWidget(ipucu)
+        ekle(ipucu)
 
-        # seçim bölümü (LOQ teyit)
+        # ---- seçim bölümü (LOQ teyit) ----
         if self.secim:
-            kok.addSpacing(24)
-            ust = QHBoxLayout()
+            kok.addSpacing(26)
+            ust_w = QWidget()
+            ust = QHBoxLayout(ust_w)
+            ust.setContentsMargins(0, 0, 0, 0)
             sb = QLabel(self.secim["baslik"])
             sb.setObjectName("bolumBaslik")
             ust.addWidget(sb)
@@ -159,49 +231,92 @@ class VeriEkrani(QWidget):
             self.sec_dugme.setObjectName("ikinciDugme")
             self.sec_dugme.clicked.connect(self.rastgele_sec)
             ust.addWidget(self.sec_dugme)
-            kok.addLayout(ust)
+            ekle(ust_w)
             sa = QLabel(self.secim.get("aciklama", ""))
             sa.setObjectName("aciklama")
             sa.setWordWrap(True)
-            kok.addWidget(sa)
+            ekle(sa)
             self.secim_uyari = QLabel()
             self.secim_uyari.setObjectName("uyariYazi")
             self.secim_uyari.setWordWrap(True)
             self.secim_uyari.setVisible(False)
-            kok.addWidget(self.secim_uyari)
+            ekle(self.secim_uyari)
             kok.addSpacing(6)
             self.secim_tablo = QTableWidget()
-            tablo_hazirla(self.secim_tablo, self.secim["sutunlar"],
-                          self.secim["son_satir"] - self.secim["ilk_satir"] + 1)
+            tablo_hazirla(self.secim_tablo, self.secim["sutunlar"], self._secim_satir_sayisi())
             self.secim_tablo.setEditTriggers(QAbstractItemView.NoEditTriggers)
-            kok.addWidget(self.secim_tablo)
+            ekle(self.secim_tablo)
         kok.addStretch(1)
 
         # ---- sağ: sonuçlar ----
+        dis.addWidget(self._sonuc_paneli())
+        self.yukle()
+
+    # ------------------------------------------------------------------
+    # Arayüz parçaları
+    # ------------------------------------------------------------------
+    def _bilgi_karti(self):
+        kart = QFrame()
+        kart.setObjectName("bilgiKart")
+        l = QHBoxLayout(kart)
+        l.setContentsMargins(20, 14, 20, 16)
+        l.setSpacing(28)
+        for b in self.bilgiler:
+            kutu = QVBoxLayout()
+            kutu.setSpacing(5)
+            et = QLabel(b["ad"] + ("  (%s)" % b["birim"] if b.get("birim") else ""))
+            et.setObjectName("alanEtiket")
+            kutu.addWidget(et)
+            if b["tur"] == "sayi":
+                w = QLineEdit()
+                w.setFixedWidth(110)
+                w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                w.editingFinished.connect(lambda x=b: self._bilgi_degisti(x))
+                w.textEdited.connect(lambda _t, x=b: self._bilgi_degisti(x, yaziyor=True))
+            elif b["tur"] == "tarih":
+                w = QDateEdit()
+                w.setCalendarPopup(True)
+                w.setDisplayFormat("dd.MM.yyyy")
+                w.setFixedWidth(140)
+                w.dateChanged.connect(lambda _d, x=b: self._bilgi_degisti(x))
+            else:  # personel
+                w = QComboBox()
+                w.setMinimumWidth(230)
+                w.activated.connect(lambda _i, x=b: self._bilgi_degisti(x))
+            kutu.addWidget(w)
+            self.bilgi_alanlari[b["id"]] = w
+            l.addLayout(kutu)
+        l.addStretch(1)
+        return kart
+
+    def _sonuc_paneli(self):
         sag = QWidget()
         sl_dis = QVBoxLayout(sag)
         sl_dis.setContentsMargins(0, 22, 36, 24)
         self.panel = QFrame()
         self.panel.setObjectName("sonucPanel")
-        self.panel.setFixedWidth(330)
+        self.panel.setFixedWidth(300)
         self.panel.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
         pl = QVBoxLayout(self.panel)
-        pl.setContentsMargins(22, 18, 22, 20)
+        pl.setContentsMargins(22, 18, 22, 18)
         pl.setSpacing(0)
         pb = QLabel("Sonuçlar")
         pb.setObjectName("bolumBaslik")
         pl.addWidget(pb)
         pa = QLabel("Excel'deki formüllerle hesaplanır.")
-        pa.setObjectName("aciklama")
+        pa.setObjectName("ipucu")
         pl.addWidget(pa)
-        pl.addSpacing(10)
+        pl.addSpacing(8)
         self.sonuc_etiketleri = []
-        for s in tanim.get("sonuclar", []):
-            pl.addWidget(self._ayirici())
+        for s in self.tanim.get("sonuclar", []):
+            ay = QFrame()
+            ay.setObjectName("ayirici")
+            pl.addWidget(ay)
             satir = QWidget()
             dikey = s.get("vurgu") or s.get("tur") == "karar"
             sl = QVBoxLayout(satir) if dikey else QHBoxLayout(satir)
-            sl.setContentsMargins(0, 9, 0, 9)
+            sl.setContentsMargins(0, 8, 0, 8)
+            sl.setSpacing(2)
             ad = QLabel(s["ad"])
             ad.setObjectName("sonucAd")
             sl.addWidget(ad)
@@ -217,32 +332,55 @@ class VeriEkrani(QWidget):
             self.sonuc_etiketleri.append((s, deger))
         sl_dis.addWidget(self.panel)
         sl_dis.addStretch(1)
-        dis.addWidget(sag)
+        return sag
 
-        self.yukle()
-
-    def _ayirici(self):
-        f = QFrame()
-        f.setObjectName("ayirici")
-        return f
+    def _personel_doldur(self, kutu, secili, ilk_yazi=""):
+        """Personel listesini kutuya doldurur; dosyada listede olmayan biri varsa o da eklenir."""
+        kutu.clear()
+        kutu.addItem(ilk_yazi, "")
+        for p in personel_listesi(self.ayarlar):
+            kutu.addItem("%s  –  %s" % (p["kisa"], p["ad"]), p["kisa"])
+        if secili and kutu.findData(secili) < 0:
+            kutu.addItem("%s  (listede yok)" % secili, secili)
+        kutu.setCurrentIndex(max(0, kutu.findData(secili)) if secili else 0)
 
     # ------------------------------------------------------------------
     def _hucre(self, satir_no, sutun, bolum=None):
         bolum = bolum or self.tanim
         return "%s%d" % (sutun["sutun"], bolum["ilk_satir"] + satir_no)
 
-    def _ondalik(self, s):
-        return 0 if s["baslik"] == "No" else (1 if s.get("tur") == "hesap" else 3)
-
     def yukle(self):
-        """Excel'deki mevcut değerleri tablolara doldurur."""
+        """Excel'deki mevcut değerleri ekrana doldurur."""
         self._yukleniyor = True
         sayfa = self.tanim["sayfa"]
         for r in range(self.tablo.rowCount()):
             for c, s in enumerate(self.tanim["sutunlar"]):
                 v = self.belge.deger(sayfa, self._hucre(r, s))
-                self.tablo.setItem(r, c, hucre_ogesi(sayi_yazisi(v, self._ondalik(s)), s["tur"],
-                                                     sola=s["baslik"] == "No"))
+                if s["tur"] == "personel":
+                    kutu = KisaltmaKutusu()
+                    kutu.setObjectName("hucreSecim")
+                    self._personel_doldur(kutu, v)
+                    kutu.activated.connect(lambda _i: self._personel_degisti())
+                    self.tablo.setCellWidget(r, c, kutu)
+                    continue
+                if s["baslik"] == "No":
+                    metin = sayi_yazisi(v, 0)
+                elif s["tur"] == "hesap":
+                    metin = sayi_yazisi(v, 1, sade=False)     # % geri kazanım hep tek ondalık: 52,0
+                else:
+                    metin = sayi_yazisi(v, 3)
+                self.tablo.setItem(r, c, hucre_ogesi(metin, s["tur"], sola=s["baslik"] == "No"))
+        # bilgi kartı
+        for b in self.bilgiler:
+            w = self.bilgi_alanlari[b["id"]]
+            if b["tur"] == "sayi":
+                w.setText(sayi_yazisi(self.belge.deger(sayfa, aralik_hucreleri(b["hucreler"][0])[0]), 3))
+                w.setProperty("hatali", False)
+            elif b["tur"] == "tarih":
+                d = excel_tarihinden(self.belge.deger(sayfa, aralik_hucreleri(b["hucreler"][0])[0])) or dt.date.today()
+                w.setDate(QDate(d.year, d.month, d.day))
+            else:
+                self._ust_personeli_guncelle()
         self.hatali.clear()
         if self.secim:
             self._secim_yukle()
@@ -251,7 +389,70 @@ class VeriEkrani(QWidget):
         if self.giris_sutunlari:
             self.tablo.setCurrentCell(0, self.giris_sutunlari[0])
 
-    # ---- seçim bölümü (LOQ teyit) -------------------------------------
+    # ------------------------------------------------------------------
+    # Bilgi kartı ve personel
+    # ------------------------------------------------------------------
+    def _ust_personeli_guncelle(self):
+        """Üstteki 'Analizi yapan': bütün satırlar aynı kişiyse onu, değilse 'Birden fazla kişi' gösterir."""
+        w = self.bilgi_alanlari.get("personel")
+        if w is None:
+            return
+        kisiler = set(x for x in self._satir_personeli() if x)
+        if len(kisiler) == 1:
+            self._personel_doldur(w, kisiler.pop(), "Seçin")
+        else:
+            self._personel_doldur(w, None, "Birden fazla kişi" if kisiler else "Seçin")
+
+    def _bilgi_degisti(self, b, yaziyor=False):
+        if self._yukleniyor:
+            return
+        w = self.bilgi_alanlari[b["id"]]
+        if b["tur"] == "sayi":
+            try:
+                sayi = sayi_oku(w.text())
+                self.hatali.discard(("bilgi", b["id"]))
+                w.setProperty("hatali", False)
+                if not yaziyor and sayi is not None:
+                    w.setText(sayi_yazisi(sayi, 3))
+            except ValueError:
+                self.hatali.add(("bilgi", b["id"]))
+                w.setProperty("hatali", True)
+            w.style().unpolish(w)
+            w.style().polish(w)
+        elif b["tur"] == "personel":
+            kisa = w.currentData()
+            if kisa and self.personel_sutunu is not None:   # bütün satırlara uygula
+                for r in range(self.tablo.rowCount()):
+                    k = self.tablo.cellWidget(r, self.personel_sutunu)
+                    if k.findData(kisa) < 0:
+                        k.addItem(w.currentText(), kisa)
+                    k.setCurrentIndex(k.findData(kisa))
+            if self.secim:
+                self._secim_ciz()
+        QTimer.singleShot(60, self.sonuclari_yenile)
+        self.degisti.emit()
+
+    def _personel_degisti(self):
+        """Tablodan bir satırın personeli değişti."""
+        if self._yukleniyor:
+            return
+        self._ust_personeli_guncelle()
+        if self.secim:
+            self._secim_ciz()
+        self.degisti.emit()
+
+    def _satir_personeli(self):
+        if self.personel_sutunu is None:
+            return []
+        out = []
+        for r in range(self.tablo.rowCount()):
+            k = self.tablo.cellWidget(r, self.personel_sutunu)
+            out.append((k.currentData() or "") if k else "")
+        return out
+
+    # ------------------------------------------------------------------
+    # Seçim bölümü (LOQ teyit)
+    # ------------------------------------------------------------------
     def _ana_degerler(self):
         """Ana tablodaki kaynak sütunun değerleri (sayı değilse None)."""
         c = next(i for i, s in enumerate(self.tanim["sutunlar"]) if s.get("sutun") == self.secim["kaynak_sutun"])
@@ -263,28 +464,38 @@ class VeriEkrani(QWidget):
                 out.append(None)
         return out
 
+    def _secim_satir_sayisi(self):
+        return self.secim["son_satir"] - self.secim["ilk_satir"] + 1
+
+    def _secim_personel_sutunu(self):
+        return next((s["sutun"] for s in self.secim["sutunlar"] if s.get("tur") == "secim_personel"), None)
+
     def _secim_yukle(self):
-        """Dosyadaki teyit değerlerini okur. Hepsi ana tablodaki farklı satırlarla eşleşiyorsa
-        o satırlar 'seçilmiş' kabul edilir; eşleşmiyorsa değerler olduğu gibi gösterilir."""
+        """Dosyadaki teyit değerlerini okur ve hangi satırlardan seçildiğini bulur."""
         sayfa, sec = self.tanim["sayfa"], self.secim
-        n = sec["son_satir"] - sec["ilk_satir"] + 1
+        n = self._secim_satir_sayisi()
+        psut = self._secim_personel_sutunu()
         self.dosyadaki_secim = [self.belge.deger(sayfa, "%s%d" % (sec["hedef_sutun"], sec["ilk_satir"] + i))
                                 for i in range(n)]
+        self.dosyadaki_secim_personel = [self.belge.deger(sayfa, "%s%d" % (psut, sec["ilk_satir"] + i)) if psut else None
+                                         for i in range(n)]
         ana = self._ana_degerler()
-        # 1) Son kayıtta hangi satırların seçildiği metodun ayarlarında saklı; değerler hâlâ tutuyorsa onu kullan
+
+        def tutuyor(k, v):
+            return ana[k] is not None and v is not None and abs(ana[k] - v) < 1e-9
+
+        # 1) Son kayıtta seçilen satırlar metodun ayarlarında saklı; değerler hâlâ tutuyorsa onu kullan
         #    (aynı değer iki satırda olabildiği için sadece değere bakmak yanlış satırı gösterebilir)
         sakli = (getattr(self.belge.metot, "veri", {}).get("secimler") or {}).get(self.tanim.get("id"))
         if (sakli and len(sakli) == n and all(0 <= k < len(ana) for k in sakli)
-                and all(ana[k] is not None and v is not None and abs(ana[k] - v) < 1e-9
-                        for k, v in zip(sakli, self.dosyadaki_secim))):
+                and all(tutuyor(k, v) for k, v in zip(sakli, self.dosyadaki_secim))):
             self.secilenler = list(sakli)
             self._secim_ciz()
             return
         # 2) Yoksa değerleri yukarıdaki satırlarla eşleştirmeye çalış
-        kalan = list(range(len(ana)))
-        eslesen = []
+        kalan, eslesen = list(range(len(ana))), []
         for v in self.dosyadaki_secim:
-            j = next((k for k in kalan if v is not None and ana[k] is not None and abs(ana[k] - v) < 1e-9), None)
+            j = next((k for k in kalan if tutuyor(k, v)), None)
             if j is None:
                 eslesen = None
                 break
@@ -295,25 +506,29 @@ class VeriEkrani(QWidget):
 
     def rastgele_sec(self):
         """Ana tablodan rastgele, birbirinden farklı satırlar seçer (ör. 10 içinden 5)."""
-        n = self.secim["son_satir"] - self.secim["ilk_satir"] + 1
-        self.secilenler = sorted(random.sample(range(self.tablo.rowCount()), n))
+        self.secilenler = sorted(random.sample(range(self.tablo.rowCount()), self._secim_satir_sayisi()))
         self.sonuclari_yenile()
         self.degisti.emit()
 
     def _secim_ciz(self):
         sec, sayfa = self.secim, self.tanim["sayfa"]
-        ana = self._ana_degerler()
+        ana, per = self._ana_degerler(), self._satir_personeli()
         for r in range(self.secim_tablo.rowCount()):
             for c, s in enumerate(sec["sutunlar"]):
                 tur = s.get("tur")
                 if tur == "kaynak":
                     metin = "%d. ölçüm" % (self.secilenler[r] + 1) if self.secilenler else "–"
                 elif tur == "secim":
-                    v = ana[self.secilenler[r]] if self.secilenler else self.dosyadaki_secim[r]
-                    metin = sayi_yazisi(v, 3)
+                    metin = sayi_yazisi(ana[self.secilenler[r]] if self.secilenler else self.dosyadaki_secim[r], 3)
+                elif tur == "secim_personel":
+                    metin = (per[self.secilenler[r]] if self.secilenler and per
+                             else self.dosyadaki_secim_personel[r]) or ""
+                elif s["baslik"] == "No":
+                    metin = sayi_yazisi(self.belge.deger(sayfa, self._hucre(r, s, sec)), 0)
                 else:
-                    metin = sayi_yazisi(self.belge.deger(sayfa, self._hucre(r, s, sec)), self._ondalik(s))
-                self.secim_tablo.setItem(r, c, hucre_ogesi(metin, tur, sola=tur == "kaynak" or s["baslik"] == "No"))
+                    metin = sayi_yazisi(self.belge.deger(sayfa, self._hucre(r, s, sec)), 1, sade=False)
+                sola = tur in ("kaynak", "secim_personel") or s["baslik"] == "No"
+                self.secim_tablo.setItem(r, c, hucre_ogesi(metin, "secim" if tur == "secim" else "salt", sola=sola))
         if self.secilenler:
             self.secim_uyari.setVisible(False)
             self.sec_dugme.setText("Başka %d seç" % self.secim_tablo.rowCount())
@@ -324,42 +539,74 @@ class VeriEkrani(QWidget):
             self.sec_dugme.setText("Rastgele seç")
 
     def _secim_girisleri(self, sadece_gecerli=False):
-        """Seçim bölümünün yazılacak hücreleri: {(sayfa, hücre): değer}"""
+        """Seçim bölümünün yazılacak hücreleri: okunan değer + analizi yapan"""
         if not self.secim:
             return {}
-        sec = self.secim
-        ana = self._ana_degerler()
+        sec, sayfa = self.secim, self.tanim["sayfa"]
+        ana, per = self._ana_degerler(), self._satir_personeli()
+        psut = self._secim_personel_sutunu()
         out = {}
-        for i in range(sec["son_satir"] - sec["ilk_satir"] + 1):
+        for i in range(self._secim_satir_sayisi()):
+            satir = sec["ilk_satir"] + i
             v = ana[self.secilenler[i]] if self.secilenler else self.dosyadaki_secim[i]
-            if sadece_gecerli and v is None and self.secilenler:
-                continue
-            out[(self.tanim["sayfa"], "%s%d" % (sec["hedef_sutun"], sec["ilk_satir"] + i))] = v
+            if not (sadece_gecerli and v is None and self.secilenler):
+                out[(sayfa, "%s%d" % (sec["hedef_sutun"], satir))] = v
+            if psut and self.secilenler and per:
+                out[(sayfa, "%s%d" % (psut, satir))] = per[self.secilenler[i]] or None
         return out
 
-    # ---- girişler -------------------------------------------------------
-    def girisler(self):
-        """Kaydedilecek tüm değerler: {(sayfa, hücre): sayı}. Hatalı hücre varsa ValueError."""
+    # ------------------------------------------------------------------
+    # Girişleri toplama
+    # ------------------------------------------------------------------
+    def _bilgi_girisleri(self, onizleme=False):
         out = {}
+        sayfa = self.tanim["sayfa"]
+        for b in self.bilgiler:
+            w = self.bilgi_alanlari[b["id"]]
+            if b["tur"] == "sayi":
+                if ("bilgi", b["id"]) in self.hatali:
+                    continue
+                deger = sayi_oku(w.text())
+            elif b["tur"] == "tarih":
+                q = w.date()
+                d = dt.date(q.year(), q.month(), q.day())
+                deger = excel_tarihine(d) if onizleme else d
+            else:
+                continue   # personel satır satır yazılır
+            for aralik in b["hucreler"]:
+                for h in aralik_hucreleri(aralik):
+                    out[(sayfa, h)] = deger
+        return out
+
+    def _tablo_girisleri(self, sadece_gecerli=False):
+        out = {}
+        sayfa = self.tanim["sayfa"]
+        per = self._satir_personeli()
         for r in range(self.tablo.rowCount()):
             for c in self.giris_sutunlari:
-                s = self.tanim["sutunlar"][c]
-                out[(self.tanim["sayfa"], self._hucre(r, s))] = sayi_oku(self.tablo.item(r, c).text())
+                if sadece_gecerli and (r, c) in self.hatali:
+                    continue
+                out[(sayfa, self._hucre(r, self.tanim["sutunlar"][c]))] = sayi_oku(self.tablo.item(r, c).text())
+            if self.personel_sutunu is not None:
+                s = self.tanim["sutunlar"][self.personel_sutunu]
+                out[(sayfa, self._hucre(r, s))] = per[r] or None
+        return out
+
+    def girisler(self):
+        """Kaydedilecek tüm değerler: {(sayfa, hücre): değer}."""
+        out = self._bilgi_girisleri()
+        out.update(self._tablo_girisleri())
         out.update(self._secim_girisleri())
         return out
 
     def gecerli_girisler(self):
-        """Canlı hesap için: sadece sayıya çevrilebilen hücreler (hatalı olanlar atlanır)."""
-        out = {}
-        for r in range(self.tablo.rowCount()):
-            for c in self.giris_sutunlari:
-                if (r, c) in self.hatali:
-                    continue
-                s = self.tanim["sutunlar"][c]
-                out[(self.tanim["sayfa"], self._hucre(r, s))] = sayi_oku(self.tablo.item(r, c).text())
+        """Canlı hesap için: sadece geçerli değerler (hatalı hücreler atlanır, tarih gün sayısı olarak)."""
+        out = self._bilgi_girisleri(onizleme=True)
+        out.update(self._tablo_girisleri(sadece_gecerli=True))
         out.update(self._secim_girisleri(sadece_gecerli=True))
         return out
 
+    # ------------------------------------------------------------------
     def _hucre_degisti(self, it):
         if self._yukleniyor or it.column() not in self.giris_sutunlari:
             return
@@ -369,27 +616,25 @@ class VeriEkrani(QWidget):
             self.hatali.discard(anahtar)
             it.setBackground(QBrush(QColor("#FFFFFF")))
             it.setToolTip("")
-            # yazılan sayıyı diğerleri gibi 3 ondalıkla göster (10,8 -> 10,800)
             self._yukleniyor = True
-            it.setText(sayi_yazisi(sayi, 3))
+            it.setText(sayi_yazisi(sayi, 3))   # 10,40 -> 10,4 (sade gösterim)
             self._yukleniyor = False
         except ValueError:
             self.hatali.add(anahtar)
             it.setBackground(QBrush(QColor("#F8E3E0")))
             it.setToolTip("Sayı değil. Örnek: 10,4")
-        # Yazdıkça hemen değil, kısa bir bekleyişten sonra hesapla (akıcı olsun)
-        QTimer.singleShot(60, self.sonuclari_yenile)
+        QTimer.singleShot(60, self.sonuclari_yenile)   # kısa bekleyip hesapla (akıcı olsun)
         self.degisti.emit()
 
     def sonuclari_yenile(self):
-        """Girilen değerlerle formülleri yeniden hesaplar; tablolardaki hesaplanan sütunları ve sağ paneli günceller."""
+        """Girilen değerlerle formülleri yeniden hesaplar; hesaplanan sütunları ve sağ paneli günceller."""
         self.belge.onizle(self.gecerli_girisler())
         self._yukleniyor = True
         for c, s in enumerate(self.tanim["sutunlar"]):
             if s["tur"] == "hesap":
                 for r in range(self.tablo.rowCount()):
                     v = self.belge.deger(self.tanim["sayfa"], self._hucre(r, s))
-                    self.tablo.item(r, c).setText(sayi_yazisi(v, 1))
+                    self.tablo.item(r, c).setText(sayi_yazisi(v, 1, sade=False))
         self._yukleniyor = False
         if self.secim:
             self._secim_ciz()
@@ -403,5 +648,5 @@ class VeriEkrani(QWidget):
                 etiket.style().unpolish(etiket)
                 etiket.style().polish(etiket)
             else:
-                t = sayi_yazisi(v, s.get("ondalik", 3)) if v is not None else "–"
+                t = sayi_yazisi(v, s.get("ondalik", 3), sade=False) if v is not None else "–"
                 etiket.setText(t + ("  " + s["birim"] if s.get("birim") and v is not None else ""))

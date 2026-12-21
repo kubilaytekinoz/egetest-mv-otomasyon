@@ -6,7 +6,7 @@
     {
       "id": "loq",
       "baslik": "LOQ tayini",
-      "aciklama": "10 tekrar ölçümün okunan değerlerini girin. LOQ teyit için bunlardan 5 tanesi rastgele seçilir. Sonuçlar Excel'deki formüllerle hesaplanır.",
+      "aciklama": "Gerçek değeri, tarihi ve analizi yapanı bir kez girin; 10 tekrar ölçümün okunan değerlerini yazın. LOQ teyit için bunlardan 5 tanesi rastgele seçilir.",
       "dosya": "mv",
       "sayfa": "loq",
       "ilk_satir": 4,
@@ -18,11 +18,6 @@
           "tur": "salt"
         },
         {
-          "baslik": "Gerçek değer (ppm)",
-          "sutun": "C",
-          "tur": "salt"
-        },
-        {
           "baslik": "Okunan değer (ppm)",
           "sutun": "D",
           "tur": "giris"
@@ -31,6 +26,11 @@
           "baslik": "% Geri kazanım",
           "sutun": "E",
           "tur": "hesap"
+        },
+        {
+          "baslik": "Analizi yapan",
+          "sutun": "G",
+          "tur": "personel"
         }
       ],
       "sonuclar": [
@@ -84,7 +84,7 @@
       "secim": {
         "_aciklama": "LOQ teyit: yukarıdaki ölçümlerden rastgele seçilen satırların değerleri bu hücrelere yazılır.",
         "baslik": "LOQ teyit",
-        "aciklama": "Yukarıdaki 10 ölçümden rastgele seçilen 5 ölçüm. Yukarıda bir değeri değiştirirseniz seçilen satırlar kendiliğinden güncellenir.",
+        "aciklama": "Yukarıdaki 10 ölçümden rastgele seçilen 5 ölçüm. Okunan değer ve analizi yapan, seçilen ölçümden gelir.",
         "ilk_satir": 23,
         "son_satir": 27,
         "hedef_sutun": "D",
@@ -100,22 +100,51 @@
             "tur": "kaynak"
           },
           {
-            "baslik": "Gerçek (ppm)",
-            "sutun": "C",
-            "tur": "salt"
-          },
-          {
-            "baslik": "Okunan (ppm)",
+            "baslik": "Okunan değer (ppm)",
             "sutun": "D",
             "tur": "secim"
           },
           {
-            "baslik": "% GK",
+            "baslik": "% Geri kazanım",
             "sutun": "E",
             "tur": "hesap"
+          },
+          {
+            "baslik": "Analizi yapan",
+            "sutun": "G",
+            "tur": "secim_personel"
           }
         ]
-      }
+      },
+      "bilgiler": [
+        {
+          "id": "gercek",
+          "ad": "Gerçek değer",
+          "birim": "ppm",
+          "tur": "sayi",
+          "_aciklama": "Bir kez girilir; aşağıdaki aralıkların hepsine yazılır.",
+          "hucreler": [
+            "C4:C13",
+            "C23:C27"
+          ]
+        },
+        {
+          "id": "tarih",
+          "ad": "Tarih",
+          "tur": "tarih",
+          "hucreler": [
+            "F4:F13",
+            "F23:F27"
+          ]
+        },
+        {
+          "id": "personel",
+          "ad": "Analizi yapan",
+          "tur": "personel",
+          "_aciklama": "Seçilince tablodaki bütün satırlara uygulanır; satır satır da değiştirilebilir.",
+          "satir_sutunu": "G"
+        }
+      ]
     }
   ]
 }

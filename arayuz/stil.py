@@ -81,11 +81,12 @@ QLineEdit:focus, QComboBox:focus {{ border-color: {vurgu}; }}
 QTableWidget {{
     background: {yuzey}; border: 1px solid {cizgi}; border-radius: 4px;
     gridline-color: #E6ECE9; selection-background-color: #D7EAE7; selection-color: {murekkep};
-    font-family: {sayi}; font-size: 11pt;
+    font-family: {sayi}; font-size: 10.5pt;
 }}
+QTableWidget::item {{ padding: 0 10px; border-bottom: 1px solid #EDF1EF; }}
 QHeaderView::section {{
     background: {yuzey}; color: {ikincil}; border: none; border-bottom: 1px solid {cizgi};
-    padding: 8px 10px; font-family: {yazi}; font-size: 9.5pt; font-weight: 600;
+    padding: 9px 10px; font-family: {yazi}; font-size: 9pt; font-weight: 600;
 }}
 QTableWidget QLineEdit {{
     border: 2px solid {vurgu}; padding: 0 6px; background: #FFFFFF; font-family: {sayi}; font-size: 11pt;
@@ -95,7 +96,7 @@ QTableWidget QLineEdit {{
 #sonucPanel {{ background: {yuzey}; border: 1px solid {cizgi}; border-radius: 4px; }}
 #sonucAd {{ color: {ikincil}; }}
 #sonucDeger {{ font-family: {sayi}; font-size: 13pt; }}
-#sonucDegerVurgu {{ font-family: {sayi}; font-size: 26pt; color: {vurgu}; }}
+#sonucDegerVurgu {{ font-family: {sayi}; font-size: 24pt; color: {vurgu}; }}
 #sonucBirim {{ color: {ikincil}; }}
 #kararUygun {{ color: {uygun}; font-weight: 700; font-size: 12pt; }}
 #kararDegil {{ color: {hata}; font-weight: 700; font-size: 12pt; }}
@@ -135,6 +136,53 @@ QRadioButton {{ spacing: 10px; font-weight: 600; }}
 QRadioButton::indicator {{ width: 16px; height: 16px; }}
 QScrollArea {{ border: none; background: transparent; }}
 #kaydirIc {{ background: {zemin}; }}
+
+/* ---------- bilgi kartı (gerçek değer, tarih, analizi yapan) ---------- */
+#bilgiKart {{ background: {yuzey}; border: 1px solid {cizgi}; border-radius: 6px; }}
+#alanEtiket {{ color: {ikincil}; font-size: 9pt; font-weight: 600; }}
+#ipucu {{ color: #7C8B86; font-size: 9pt; }}
+QLineEdit[hatali="true"] {{ border: 1px solid {hata}; background: #FDF1EF; }}
+QDateEdit {{
+    border: 1px solid #B9C7C2; border-radius: 4px; padding: 6px 9px; background: #FFFFFF;
+    font-family: {sayi}; font-size: 10.5pt;
+}}
+QDateEdit:focus {{ border-color: {vurgu}; }}
+QDateEdit::drop-down, QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox {{ padding: 6px 9px; }}
+QComboBox QAbstractItemView {{
+    border: 1px solid {cizgi}; background: #FFFFFF; selection-background-color: #D7EAE7;
+    selection-color: {murekkep}; outline: none; padding: 4px;
+}}
+QCalendarWidget QToolButton {{ color: {murekkep}; font-weight: 600; }}
+QCalendarWidget QWidget#qt_calendar_navigationbar {{ background: #EEF3F1; }}
+
+/* tablo içindeki personel seçimi: çerçevesiz, satıra gömülü görünsün */
+QComboBox#hucreSecim {{
+    border: none; border-radius: 0; background: transparent; padding: 0 6px;
+    font-family: {yazi}; font-size: 9.5pt; color: {murekkep};
+}}
+QComboBox#hucreSecim:hover {{ background: #EEF3F1; }}
+
+/* ---------- personel ---------- */
+#kisaltmaRozet {{
+    background: #E2EFEC; color: {vurgu_koyu}; border-radius: 4px; padding: 4px 0;
+    font-family: {sayi}; font-weight: 700;
+}}
+
+/* ---------- sol menü daraltma ---------- */
+#kenarCubugu QPushButton#daralt {{
+    padding: 0; border: 1px solid #2E4E47; border-radius: 4px; color: #CFE3DD;
+    font-size: 14pt; text-align: center;
+}}
+#kenarCubugu QPushButton#daralt:hover {{ background: #1E3F39; color: #FFFFFF; }}
+
+/* ---------- ince kaydırma çubukları ---------- */
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: #C5D1CD; border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: #A8B8B2; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+#menuKaydir QScrollBar::handle:vertical {{ background: #2E4E47; }}
 
 QToolTip {{ background: {murekkep}; color: #FFFFFF; border: none; padding: 6px 8px; }}
 """.format(yazi=YAZI, sayi=SAYI, **RENK)

@@ -55,6 +55,10 @@ VARSAYILAN = {
     "kayit_klasoru": "",
     # Sol menüde kapalı (daraltılmış) kategoriler
     "kapali_kategoriler": [],
+    # Sol menü daraltılmış mı
+    "menu_dar": False,
+    # Personel listesi: [{"ad": "Merve Akarı", "kisa": "MA"}, ...]  (cekirdek/personel.py)
+    "personel": [],
     # Eski sürümden (2.0.0) kalan tek-metot şablon bilgisi; açılışta "AKM" metoduna taşınır.
     # Artık her metodun dosyaları ve şifreleri kendi klasöründe (cekirdek/metotlar.py).
     "sablonlar": {},

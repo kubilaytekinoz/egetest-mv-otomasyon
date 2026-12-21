@@ -4,7 +4,7 @@
 #   solda: metot validasyonları listesi (AKM, Florür, Klorür ...) + "Yeni metot" + Ayarlar
 #   sağda: seçilen metodun sayfası (arayuz/metot_sayfasi.py) ya da Ayarlar
 # ---------------------------------------------------------------------------
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QVariantAnimation, QEasingCurve
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
                                QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox,
                                QDialogButtonBox, QScrollArea)
@@ -14,8 +14,9 @@ from cekirdek.metotlar import (metotlari_listele, metot_olustur, metot_sil, hazi
                                eski_surumden_tasi, kategorileri_listele)
 from .metot_sayfasi import MetotSayfasi
 from .ayarlar_ekrani import AyarlarEkrani
+from .personel_ekrani import PersonelEkrani
 
-SURUM = "2.2.0"
+SURUM = "2.3.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -80,6 +81,8 @@ class YeniMetotPenceresi(QDialog):
 
 
 class AnaPencere(QMainWindow):
+    GENIS, DAR = 248, 52     # sol menünün açık ve daraltılmış genişliği
+
     def __init__(self, ayarlar):
         super().__init__()
         self.ayarlar = ayarlar
@@ -100,23 +103,44 @@ class AnaPencere(QMainWindow):
         yatay.setSpacing(0)
 
         # ---------------- sol menü ----------------
-        kenar = QFrame()
-        kenar.setObjectName("kenarCubugu")
-        kenar.setFixedWidth(248)
-        m = QVBoxLayout(kenar)
-        m.setContentsMargins(16, 22, 16, 18)
+        # Daraltılabilir: üstteki ‹ düğmesiyle ince bir şeride dönüşür, › ile geri açılır.
+        self.kenar = QFrame()
+        self.kenar.setObjectName("kenarCubugu")
+        self.kenar.setFixedWidth(self.GENIS)
+        m = QVBoxLayout(self.kenar)
+        m.setContentsMargins(16, 18, 16, 18)
         m.setSpacing(2)
+        ust = QHBoxLayout()
+        ust.setContentsMargins(0, 0, 0, 0)
+        self.marka_kutusu = QWidget()
+        mk = QVBoxLayout(self.marka_kutusu)
+        mk.setContentsMargins(0, 0, 0, 0)
+        mk.setSpacing(0)
         m1 = QLabel("Egetest")
         m1.setObjectName("marka")
         m2 = QLabel("Metot validasyon")
         m2.setObjectName("markaAlt")
-        m.addWidget(m1)
-        m.addWidget(m2)
-        m.addSpacing(26)
+        mk.addWidget(m1)
+        mk.addWidget(m2)
+        ust.addWidget(self.marka_kutusu, 1)
+        self.daralt_dugme = QPushButton("‹")
+        self.daralt_dugme.setObjectName("daralt")
+        self.daralt_dugme.setFixedSize(30, 30)
+        self.daralt_dugme.setToolTip("Menüyü daralt")
+        self.daralt_dugme.clicked.connect(self.menuyu_daralt_ac)
+        ust.addWidget(self.daralt_dugme, 0, Qt.AlignTop)
+        m.addLayout(ust)
+
+        # dar modda gizlenecek her şey bu kutuda
+        self.menu_govde = QWidget()
+        mg = QVBoxLayout(self.menu_govde)
+        mg.setContentsMargins(0, 0, 0, 0)
+        mg.setSpacing(2)
+        mg.addSpacing(24)
         mb = QLabel("Metot validasyonları")
         mb.setObjectName("menuBaslik")
-        m.addWidget(mb)
-        m.addSpacing(4)
+        mg.addWidget(mb)
+        mg.addSpacing(4)
 
         # metot listesi (çok metot olursa kaydırılabilir)
         liste_kap = QScrollArea()
@@ -130,28 +154,33 @@ class AnaPencere(QMainWindow):
         self.liste.setSpacing(2)
         self.liste.addStretch(1)
         liste_kap.setWidget(liste_ic)
-        m.addWidget(liste_kap, 1)
+        mg.addWidget(liste_kap, 1)
 
         yeni = QPushButton("+  Yeni metot")
         yeni.setObjectName("yeniMetot")
         yeni.clicked.connect(self.yeni_metot)
-        m.addWidget(yeni)
-        m.addSpacing(14)
+        mg.addWidget(yeni)
+        mg.addSpacing(14)
         ayr = QFrame()
         ayr.setObjectName("menuAyirici")
-        m.addWidget(ayr)
-        m.addSpacing(8)
+        mg.addWidget(ayr)
+        mg.addSpacing(8)
+        self.personel_dugme = QPushButton("Personel")
+        self.personel_dugme.setCheckable(True)
+        mg.addWidget(self.personel_dugme)
         self.ayar_dugme = QPushButton("Ayarlar")
         self.ayar_dugme.setCheckable(True)
-        m.addWidget(self.ayar_dugme)
+        mg.addWidget(self.ayar_dugme)
         sv = QLabel("Sürüm %s" % SURUM)
         sv.setObjectName("kayitBilgi")
-        m.addSpacing(8)
-        m.addWidget(sv)
-        yatay.addWidget(kenar)
+        mg.addSpacing(8)
+        mg.addWidget(sv)
+        m.addWidget(self.menu_govde, 1)
+        yatay.addWidget(self.kenar)
 
         self.menu_grubu = QButtonGroup(self)
         self.menu_grubu.addButton(self.ayar_dugme)
+        self.menu_grubu.addButton(self.personel_dugme)
 
         # ---------------- sağ taraf ----------------
         self.yigin = QStackedWidget()
@@ -163,12 +192,55 @@ class AnaPencere(QMainWindow):
         self.yigin.addWidget(self.ayarlar_ekrani)
         self.ayar_dugme.clicked.connect(lambda: self._sec(None))
 
+        self.personel_ekrani = PersonelEkrani(ayarlar)
+        self.personel_ekrani.degisti.connect(self._personel_degisti)
+        self.yigin.addWidget(self.personel_ekrani)
+        self.personel_dugme.clicked.connect(lambda: self._sec("__personel__"))
+
         self.bos = self._bos_ekran()
         self.yigin.addWidget(self.bos)
 
         self.listeyi_kur()
+        if self.ayarlar["menu_dar"]:
+            self._menu_genisligi(self.DAR, anim=False)
 
     # ------------------------------------------------------------------
+    # Sol menüyü daraltma / açma
+    # ------------------------------------------------------------------
+    def menuyu_daralt_ac(self):
+        dar = self.kenar.width() > self.DAR
+        self.ayarlar["menu_dar"] = dar
+        self._menu_genisligi(self.DAR if dar else self.GENIS)
+
+    def _menu_genisligi(self, hedef, anim=True):
+        dar = hedef == self.DAR
+        self.daralt_dugme.setText("›" if dar else "‹")
+        self.daralt_dugme.setToolTip("Menüyü aç" if dar else "Menüyü daralt")
+        self.kenar.layout().setContentsMargins(11 if dar else 16, 18, 11 if dar else 16, 18)
+        if dar:   # daralırken içerik hemen gizlensin, açılırken animasyon bitince görünsün
+            self.marka_kutusu.setVisible(False)
+            self.menu_govde.setVisible(False)
+
+        def bitti():
+            if not dar:
+                self.marka_kutusu.setVisible(True)
+                self.menu_govde.setVisible(True)
+
+        if not anim:
+            self.kenar.setFixedWidth(hedef)
+            bitti()
+            return
+        self._anim = QVariantAnimation(self, startValue=self.kenar.width(), endValue=hedef, duration=180)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(lambda v: self.kenar.setFixedWidth(int(v)))
+        self._anim.finished.connect(bitti)
+        self._anim.start()
+
+    def _personel_degisti(self):
+        """Personel listesi değişince açık veri ekranlarındaki seçim kutuları yenilensin."""
+        for s in self.sayfalar.values():
+            s.ekranlari_kur()
+
     def _bos_ekran(self):
         w = QWidget()
         l = QVBoxLayout(w)
@@ -258,7 +330,7 @@ class AnaPencere(QMainWindow):
         return w if isinstance(w, MetotSayfasi) else None
 
     def _sec(self, kod):
-        """kod=None -> Ayarlar; değilse o metodun sayfası."""
+        """kod=None -> Ayarlar; '__personel__' -> Personel; değilse o metodun sayfası."""
         aktif = self._aktif_sayfa()
         if aktif and aktif.metot.kod != kod and not aktif.kaydedilmemis_sor():
             # vazgeçildi: seçimi eski metotta bırak
@@ -267,6 +339,10 @@ class AnaPencere(QMainWindow):
         if kod is None:
             self.ayar_dugme.setChecked(True)
             self.yigin.setCurrentWidget(self.ayarlar_ekrani)
+            return
+        if kod == "__personel__":
+            self.personel_dugme.setChecked(True)
+            self.yigin.setCurrentWidget(self.personel_ekrani)
             return
         if kod not in self.sayfalar:
             mt = next(m for m in metotlari_listele() if m.kod == kod)
