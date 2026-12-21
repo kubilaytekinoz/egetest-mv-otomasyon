@@ -1,37 +1,76 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # ANA PENCERE
-#   solda menü (veri giriş ekranları + Ayarlar)
-#   ortada seçili ekran
-#   altta kaydetme çubuğu (durum yazısı, Geri al, Kaydet)
+#   solda: metot validasyonları listesi (AKM, Florür, Klorür ...) + "Yeni metot" + Ayarlar
+#   sağda: seçilen metodun sayfası (arayuz/metot_sayfasi.py) ya da Ayarlar
 # ---------------------------------------------------------------------------
-import os
-
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
-                               QStackedWidget, QFrame, QButtonGroup, QMessageBox)
+                               QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox,
+                               QDialogButtonBox, QScrollArea)
 
-from cekirdek.belge import CalismaBelgesi, alan_tanimlari
-from .veri_ekrani import VeriEkrani
-from .ayarlar_ekrani import AyarlarEkrani, klasor_ac
+from cekirdek.belge import program_klasoru
+from cekirdek.metotlar import (metotlari_listele, metot_olustur, metot_sil, hazir_tanimlar,
+                               eski_surumden_tasi)
+from .metot_sayfasi import MetotSayfasi
+from .ayarlar_ekrani import AyarlarEkrani
 
-SURUM = "2.0.0"
+SURUM = "2.1.0"
+
+
+class YeniMetotPenceresi(QDialog):
+    """'Yeni metot' düğmesine basınca açılan küçük pencere: ad + (varsa) hazır veri ekranları."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Yeni metot")
+        self.setMinimumWidth(440)
+        l = QVBoxLayout(self)
+        l.setContentsMargins(24, 22, 24, 18)
+        l.setSpacing(6)
+        b = QLabel("Yeni metot validasyonu")
+        b.setObjectName("bolumBaslik")
+        l.addWidget(b)
+        a = QLabel("Metodun adını yazın. Dosyalarını bir sonraki adımda metodun kendi sayfasından yüklersiniz.")
+        a.setObjectName("aciklama")
+        a.setWordWrap(True)
+        l.addWidget(a)
+        l.addSpacing(12)
+        l.addWidget(QLabel("Ad"))
+        self.ad = QLineEdit()
+        self.ad.setPlaceholderText("ör. Florür (KMVÖ12)")
+        l.addWidget(self.ad)
+        l.addSpacing(10)
+        l.addWidget(QLabel("Hazır veri ekranları"))
+        self.tanim = QComboBox()
+        self.tanim.addItem("Yok, sonra tanımlanacak", None)
+        for t in hazir_tanimlar(program_klasoru()):
+            self.tanim.addItem(t["ad"], t)
+        l.addWidget(self.tanim)
+        l.addSpacing(16)
+        dugmeler = QDialogButtonBox()
+        self.tamam = dugmeler.addButton("Oluştur", QDialogButtonBox.AcceptRole)
+        self.tamam.setObjectName("anaDugme")
+        iptal = dugmeler.addButton("Vazgeç", QDialogButtonBox.RejectRole)
+        iptal.setObjectName("ikinciDugme")
+        dugmeler.accepted.connect(self.accept)
+        dugmeler.rejected.connect(self.reject)
+        l.addWidget(dugmeler)
+        self.tamam.setEnabled(False)
+        self.ad.textChanged.connect(lambda t: self.tamam.setEnabled(bool(t.strip())))
 
 
 class AnaPencere(QMainWindow):
     def __init__(self, ayarlar):
         super().__init__()
         self.ayarlar = ayarlar
-        self.tanimlar = alan_tanimlari()
-        self.belgeler = {}           # rol -> CalismaBelgesi
-        self.ekranlar = []           # VeriEkrani listesi
-        self.menu_dugmeleri = []     # soldaki veri ekranı düğmeleri
-        self.degisiklik_var = False
-        self.son_kayit = None
-        self._ilk_kurulum_bitti = False
+        eski_surumden_tasi(ayarlar, program_klasoru())   # 2.0.0'dan gelenler için, bir kez
+        self.sayfalar = {}          # metot kodu -> MetotSayfasi
+        self.dugmeler = {}          # metot kodu -> soldaki düğme
 
         self.setWindowTitle("Egetest Metot Validasyon")
-        self.resize(1240, 780)
-        self.setMinimumSize(980, 640)
+        self.resize(1260, 800)
+        self.setMinimumSize(1000, 640)
 
         merkez = QWidget()
         self.setCentralWidget(merkez)
@@ -40,157 +79,91 @@ class AnaPencere(QMainWindow):
         yatay.setSpacing(0)
 
         # ---------------- sol menü ----------------
-        self.kenar = QFrame()
-        self.kenar.setObjectName("kenarCubugu")
-        self.kenar.setFixedWidth(232)
-        self.menu = QVBoxLayout(self.kenar)
-        self.menu.setContentsMargins(16, 22, 16, 18)
-        self.menu.setSpacing(2)
+        kenar = QFrame()
+        kenar.setObjectName("kenarCubugu")
+        kenar.setFixedWidth(248)
+        m = QVBoxLayout(kenar)
+        m.setContentsMargins(16, 22, 16, 18)
+        m.setSpacing(2)
         m1 = QLabel("Egetest")
         m1.setObjectName("marka")
-        m2 = QLabel(self.tanimlar.get("metot", "Metot validasyon"))
+        m2 = QLabel("Metot validasyon")
         m2.setObjectName("markaAlt")
-        m2.setWordWrap(True)
-        self.menu.addWidget(m1)
-        self.menu.addWidget(m2)
-        self.menu.addSpacing(26)
-        mb = QLabel("Veri girişi")
+        m.addWidget(m1)
+        m.addWidget(m2)
+        m.addSpacing(26)
+        mb = QLabel("Metot validasyonları")
         mb.setObjectName("menuBaslik")
-        self.menu.addWidget(mb)
-        self.menu.addSpacing(4)
-        self.menu_grubu = QButtonGroup(self)
-        self.menu_grubu.setExclusive(True)
-        self.veri_dugmeleri_yeri = self.menu.count()
-        self.menu.addStretch(1)
-        self.kayit_bilgi = QLabel()
-        self.kayit_bilgi.setObjectName("kayitBilgi")
-        self.kayit_bilgi.setWordWrap(True)
-        self.menu.addWidget(self.kayit_bilgi)
-        self.menu.addSpacing(10)
+        m.addWidget(mb)
+        m.addSpacing(4)
+
+        # metot listesi (çok metot olursa kaydırılabilir)
+        liste_kap = QScrollArea()
+        liste_kap.setObjectName("menuKaydir")
+        liste_kap.setWidgetResizable(True)
+        liste_kap.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        liste_ic = QWidget()
+        liste_ic.setObjectName("menuIc")
+        self.liste = QVBoxLayout(liste_ic)
+        self.liste.setContentsMargins(0, 0, 0, 0)
+        self.liste.setSpacing(2)
+        self.liste.addStretch(1)
+        liste_kap.setWidget(liste_ic)
+        m.addWidget(liste_kap, 1)
+
+        yeni = QPushButton("+  Yeni metot")
+        yeni.setObjectName("yeniMetot")
+        yeni.clicked.connect(self.yeni_metot)
+        m.addWidget(yeni)
+        m.addSpacing(14)
+        ayr = QFrame()
+        ayr.setObjectName("menuAyirici")
+        m.addWidget(ayr)
+        m.addSpacing(8)
         self.ayar_dugme = QPushButton("Ayarlar")
         self.ayar_dugme.setCheckable(True)
-        self.menu_grubu.addButton(self.ayar_dugme)
-        self.menu.addWidget(self.ayar_dugme)
+        m.addWidget(self.ayar_dugme)
         sv = QLabel("Sürüm %s" % SURUM)
         sv.setObjectName("kayitBilgi")
-        self.menu.addSpacing(8)
-        self.menu.addWidget(sv)
-        yatay.addWidget(self.kenar)
+        m.addSpacing(8)
+        m.addWidget(sv)
+        yatay.addWidget(kenar)
+
+        self.menu_grubu = QButtonGroup(self)
+        self.menu_grubu.addButton(self.ayar_dugme)
 
         # ---------------- sağ taraf ----------------
-        sag = QWidget()
-        sag.setObjectName("icerik")
-        sl = QVBoxLayout(sag)
-        sl.setContentsMargins(0, 0, 0, 0)
-        sl.setSpacing(0)
         self.yigin = QStackedWidget()
-        sl.addWidget(self.yigin, 1)
+        self.yigin.setObjectName("icerik")
+        yatay.addWidget(self.yigin, 1)
 
-        # alt kaydetme çubuğu
-        self.alt = QFrame()
-        self.alt.setObjectName("altCubuk")
-        al = QHBoxLayout(self.alt)
-        al.setContentsMargins(36, 12, 36, 12)
-        self.durum = QLabel()
-        self.durum.setObjectName("durum")
-        al.addWidget(self.durum, 1)
-        self.klasor_dugme = QPushButton("Klasörü aç")
-        self.klasor_dugme.setObjectName("metinDugme")
-        self.klasor_dugme.clicked.connect(lambda: klasor_ac(self.ayarlar["kayit_klasoru"]))
-        self.klasor_dugme.setVisible(False)
-        al.addWidget(self.klasor_dugme)
-        al.addSpacing(16)
-        self.geri_dugme = QPushButton("Değişiklikleri geri al")
-        self.geri_dugme.setObjectName("ikinciDugme")
-        self.geri_dugme.clicked.connect(self.geri_al)
-        al.addWidget(self.geri_dugme)
-        self.kaydet_dugme = QPushButton("Kaydet")
-        self.kaydet_dugme.setObjectName("anaDugme")
-        self.kaydet_dugme.setShortcut("Ctrl+S")
-        self.kaydet_dugme.clicked.connect(self.kaydet)
-        al.addWidget(self.kaydet_dugme)
-        sl.addWidget(self.alt)
-        yatay.addWidget(sag, 1)
-
-        # Ayarlar ekranı (her zaman var)
         self.ayarlar_ekrani = AyarlarEkrani(ayarlar)
-        self.ayarlar_ekrani.sablon_degisti.connect(self.ekranlari_kur)
-        self.ayarlar_ekrani.ayar_degisti.connect(self.ekranlari_kur)
+        self.ayarlar_ekrani.ayar_degisti.connect(self._ayar_degisti)
         self.yigin.addWidget(self.ayarlar_ekrani)
-        self.ayar_dugme.clicked.connect(lambda: self._goster(self.ayarlar_ekrani))
+        self.ayar_dugme.clicked.connect(lambda: self._sec(None))
 
-        self.ekranlari_kur()
+        self.bos = self._bos_ekran()
+        self.yigin.addWidget(self.bos)
+
+        self.listeyi_kur()
 
     # ------------------------------------------------------------------
-    def ekranlari_kur(self):
-        """Şablon yüklüyse alan tanımlarından veri ekranlarını oluşturur; değilse yönlendirme ekranı gösterir."""
-        if self.degisiklik_var and not self._kaydedilmemis_sor():
-            return
-        # Şu an Ayarlar mı açık? (eski ekranları silmeden önce bakmalıyız)
-        ayarlardaydi = self._ilk_kurulum_bitti and self.yigin.currentWidget() is self.ayarlar_ekrani
-        # eski veri ekranlarını ve menü düğmelerini temizle
-        for e in self.ekranlar:
-            self.yigin.removeWidget(e)
-            e.deleteLater()
-        for b in self.menu_dugmeleri:
-            self.menu_grubu.removeButton(b)
-            self.menu.removeWidget(b)
-            b.setParent(None)
-            b.deleteLater()
-        self.menu_dugmeleri = []
-        self.ekranlar, self.belgeler = [], {}
-        self.degisiklik_var = False
-
-        sekil = "Üzerine yaz" if self.ayarlar["kayit_sekli"] == "uzerine_yaz" else "Her kayıtta yeni kopya"
-        self.kayit_bilgi.setText("Kaydetme: %s" % sekil)
-
-        hata = None
-        for i, tanim in enumerate(self.tanimlar["ekranlar"]):
-            rol = tanim["dosya"]
-            try:
-                if rol not in self.belgeler:
-                    self.belgeler[rol] = CalismaBelgesi(self.ayarlar, rol)
-                ekran = VeriEkrani(tanim, self.belgeler[rol])
-            except FileNotFoundError:
-                ekran = self._sablon_yok_ekrani()
-            except Exception as e:  # dosya bozuk/şifre yanlış vb.
-                hata = str(e)
-                ekran = self._sablon_yok_ekrani(hata)
-            if isinstance(ekran, VeriEkrani):
-                ekran.degisti.connect(self._degisti)
-            self.ekranlar.append(ekran)
-            self.yigin.addWidget(ekran)
-            d = QPushButton(tanim["baslik"])
-            d.setCheckable(True)
-            d.clicked.connect(lambda _=False, w=ekran: self._goster(w))
-            self.menu_grubu.addButton(d)
-            self.menu.insertWidget(self.veri_dugmeleri_yeri + i, d)
-            self.menu_dugmeleri.append(d)
-
-        # Ayarlar ekranındayken şablon yüklendiyse orada kal; değilse (ilk açılış dahil) ilk veri ekranını aç
-        if self.ekranlar and not ayarlardaydi:
-            self._goster(self.ekranlar[0])
-        else:
-            self._goster(self.ayarlar_ekrani)
-        self._ilk_kurulum_bitti = True
-        self._durum_yaz()
-
-    def _sablon_yok_ekrani(self, hata=None):
+    def _bos_ekran(self):
         w = QWidget()
         l = QVBoxLayout(w)
         l.setContentsMargins(36, 90, 36, 30)
         l.setSpacing(10)
-        b = QLabel("Önce şablon dosyalarını yükleyin" if not hata else "Şablon açılamadı")
+        b = QLabel("Henüz metot eklenmedi")
         b.setObjectName("sayfaBaslik")
-        a = QLabel("Metot validasyon Excel'ini Ayarlar'dan bir kez yüklemeniz yeterli. "
-                   "Uygulama kendi kopyasını saklar, bir daha sormaz." if not hata else hata)
+        a = QLabel("Soldaki Yeni metot düğmesiyle ilk metot validasyonunu ekleyin, "
+                   "sonra o metodun Excel dosyasını yükleyin.")
         a.setObjectName("aciklama")
         a.setWordWrap(True)
         a.setMaximumWidth(560)
-        d = QPushButton("Ayarlara git")
+        d = QPushButton("Yeni metot")
         d.setObjectName("anaDugme")
         d.setFixedWidth(160)
-        d.clicked.connect(lambda: self._goster(self.ayarlar_ekrani))
+        d.clicked.connect(self.yeni_metot)
         l.addWidget(b)
         l.addWidget(a)
         l.addSpacing(10)
@@ -198,101 +171,87 @@ class AnaPencere(QMainWindow):
         l.addStretch(1)
         return w
 
-    def _goster(self, w):
-        """Ekranı açar, soldaki menüde ilgili düğmeyi seçili yapar."""
-        self.yigin.setCurrentWidget(w)
-        if w is self.ayarlar_ekrani:
-            self.ayar_dugme.setChecked(True)
-        elif w in self.ekranlar:
-            self.menu_dugmeleri[self.ekranlar.index(w)].setChecked(True)
-        # Kaydet çubuğu sadece veri giriş ekranlarında görünür
-        self.alt.setVisible(isinstance(w, VeriEkrani))
-
-    # ------------------------------------------------------------------
-    def _degisti(self):
-        self.degisiklik_var = True
-        self._durum_yaz()
-
-    def _durum_yaz(self, mesaj=None, tur=None):
-        if mesaj:
-            self.durum.setText(mesaj)
-            self.durum.setObjectName({"hata": "durumHata", "tamam": "durumTamam"}.get(tur, "durum"))
-        elif self.degisiklik_var:
-            self.durum.setText("Kaydedilmemiş değişiklikler var")
-            self.durum.setObjectName("durumDegisti")
+    def listeyi_kur(self, secilecek=None):
+        """Soldaki metot listesini kayıtlı metotlardan oluşturur."""
+        for d in self.dugmeler.values():
+            self.menu_grubu.removeButton(d)
+            self.liste.removeWidget(d)
+            d.setParent(None)
+            d.deleteLater()
+        self.dugmeler = {}
+        metotlar = metotlari_listele()
+        for i, mt in enumerate(metotlar):
+            d = QPushButton(self._kisalt(mt.ad))
+            d.setCheckable(True)
+            d.setToolTip(mt.ad)
+            d.clicked.connect(lambda _=False, k=mt.kod: self._sec(k))
+            self.menu_grubu.addButton(d)
+            self.liste.insertWidget(i, d)
+            self.dugmeler[mt.kod] = d
+        if secilecek and secilecek in self.dugmeler:
+            self._sec(secilecek)
+        elif metotlar:
+            self._sec(metotlar[0].kod)
         else:
-            rol_belge = self.belgeler.get("mv")
-            kaynak = os.path.basename(rol_belge.kaynak) if rol_belge else ""
-            ad = kaynak.split("__", 1)[-1]
-            self.durum.setText("Açık dosya: %s" % ad if kaynak else "")
-            self.durum.setObjectName("durum")
-        self.durum.style().unpolish(self.durum)
-        self.durum.style().polish(self.durum)
-        self.geri_dugme.setEnabled(self.degisiklik_var)
-        self.kaydet_dugme.setEnabled(self.degisiklik_var)
+            self.yigin.setCurrentWidget(self.bos)
 
-    def kaydet(self):
-        # Hatalı (sayı olmayan) hücre var mı?
-        for e in self.ekranlar:
-            if isinstance(e, VeriEkrani) and e.hatali:
-                self._goster(e)
-                self._durum_yaz("%s ekranında sayı olmayan hücre var; kırmızı hücreleri düzeltin." % e.tanim["baslik"], "hata")
-                return
-        # Ekranları dosyaya göre grupla: aynı dosyaya giden girişler tek seferde yazılır
-        girisler = {}
-        for e in self.ekranlar:
-            if isinstance(e, VeriEkrani):
-                girisler.setdefault(e.tanim["dosya"], {}).update(e.girisler())
-        kaydedilen = []
-        try:
-            for rol, g in girisler.items():
-                kaydedilen.append(self.belgeler[rol].kaydet(g))
-        except Exception as e:
-            self._durum_yaz(str(e), "hata")
+    def _aktif_sayfa(self):
+        w = self.yigin.currentWidget()
+        return w if isinstance(w, MetotSayfasi) else None
+
+    def _sec(self, kod):
+        """kod=None -> Ayarlar; değilse o metodun sayfası."""
+        aktif = self._aktif_sayfa()
+        if aktif and aktif.metot.kod != kod and not aktif.kaydedilmemis_sor():
+            # vazgeçildi: seçimi eski metotta bırak
+            self.dugmeler[aktif.metot.kod].setChecked(True)
             return
-        self.degisiklik_var = False
-        self.son_kayit = kaydedilen
-        self._durum_yaz("Kaydedildi: %s" % ", ".join(os.path.basename(k) for k in kaydedilen), "tamam")
-        self.geri_dugme.setEnabled(False)
-        self.kaydet_dugme.setEnabled(False)
-        self.klasor_dugme.setVisible(True)
-        for rol, yol in zip(girisler, kaydedilen):
-            if self.ayarlar["kayit_sekli"] == "yeni_kopya":
-                # Bir sonraki kayıt yine temiz şablondan başlasın; ekrandaki değerler aynen kalır
-                self._belgeyi_yenile(rol, ekrani_yukle=False)
-            else:
-                self.belgeler[rol].kaynak = yol   # artık çalışma dosyası açık
+        if kod is None:
+            self.ayar_dugme.setChecked(True)
+            self.yigin.setCurrentWidget(self.ayarlar_ekrani)
+            return
+        if kod not in self.sayfalar:
+            mt = next(m for m in metotlari_listele() if m.kod == kod)
+            s = MetotSayfasi(mt, self.ayarlar)
+            s.adi_degisti.connect(lambda k=kod: self._adi_degisti(k))
+            s.silindi.connect(lambda k=kod: self._metot_sil(k))
+            self.sayfalar[kod] = s
+            self.yigin.addWidget(s)
+        self.dugmeler[kod].setChecked(True)
+        self.yigin.setCurrentWidget(self.sayfalar[kod])
 
-    def _belgeyi_yenile(self, rol, ekrani_yukle=True):
-        """Dosyayı diskten yeniden açar ve o dosyaya bağlı ekranlara verir."""
-        self.belgeler[rol] = CalismaBelgesi(self.ayarlar, rol)
-        for e in self.ekranlar:
-            if isinstance(e, VeriEkrani) and e.tanim["dosya"] == rol:
-                e.belge = self.belgeler[rol]
-                if ekrani_yukle:
-                    e.yukle()          # dosyadaki değerleri tabloya geri getir
-                else:
-                    e.sonuclari_yenile()
+    def yeni_metot(self):
+        p = YeniMetotPenceresi(self)
+        if p.exec() != QDialog.Accepted:
+            return
+        t = p.tanim.currentData()
+        mt = metot_olustur(p.ad.text(), t["ekranlar"] if t else [])
+        self.listeyi_kur(secilecek=mt.kod)
 
-    def geri_al(self):
-        """Kaydedilmemiş değişiklikleri atar, dosyadaki son hali geri getirir."""
-        for rol in list(self.belgeler):
-            self._belgeyi_yenile(rol)
-        self.degisiklik_var = False
-        self._durum_yaz()
+    def _kisalt(self, ad):
+        """Menüye sığmayan uzun adları '…' ile kısaltır (tam adı fareyle üzerine gelince görünür)."""
+        return self.fontMetrics().elidedText(ad, Qt.ElideRight, 176)
 
-    # ------------------------------------------------------------------
-    def _kaydedilmemis_sor(self):
-        c = QMessageBox.question(self, "Kaydedilmemiş değişiklikler",
-                                 "Kaydedilmemiş değişiklikler var. Kaydedilsin mi?",
-                                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
-        if c == QMessageBox.Save:
-            self.kaydet()
-            return not self.degisiklik_var
-        return c == QMessageBox.Discard
+    def _adi_degisti(self, kod):
+        ad = self.sayfalar[kod].metot.ad
+        self.dugmeler[kod].setText(self._kisalt(ad))
+        self.dugmeler[kod].setToolTip(ad)
+
+    def _metot_sil(self, kod):
+        s = self.sayfalar.pop(kod)
+        metot_sil(s.metot)
+        self.yigin.removeWidget(s)
+        s.deleteLater()
+        self.listeyi_kur()
+
+    def _ayar_degisti(self):
+        """Kayıt şekli/klasörü değişince açık metot sayfalarını yeniden kur (doğru dosya açılsın)."""
+        for s in self.sayfalar.values():
+            s.ekranlari_kur()
 
     def closeEvent(self, e):
-        if self.degisiklik_var and not self._kaydedilmemis_sor():
-            e.ignore()
-            return
+        for s in self.sayfalar.values():
+            if not s.kaydedilmemis_sor():
+                e.ignore()
+                return
         e.accept()

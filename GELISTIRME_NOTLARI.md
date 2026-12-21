@@ -9,7 +9,9 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Ayrı bir veri giriş dosyası **olmayacak**; veriler doğrudan uygulamanın ekranından girilecek.
 - Excel'ler aynen kalacak; uygulama **sadece veri girilen hücrelerin üstüne yazacak**, geri kalanını Excel formülleri hesaplayacak.
 - Çıktı olarak **sadece gelen dosyalar** (M.V. Excel, kalite kontrol kartı, Word) güncellenecek; ek dosya üretilmeyecek.
-- Şablon dosyaları **bir kez** Ayarlar'dan yüklenir; açılışta hiçbir şey sorulmaz.
+- Solda **metot validasyonları listesi** (AKM, Florür, Klorür ...); **+ Yeni metot** ile elle eklenir.
+- Her metodun dosyaları (M.V. Excel, KK, Word) kendi sayfasındaki **Dosyalar** sekmesinden **bir kez** yüklenir; açılışta hiçbir şey sorulmaz.
+- **Ayarlar** sadece ortak ayarlar içerir: kaydetme şekli ve kayıt klasörü.
 - Kaydetme şekli Ayarlar'dan seçilir: **üzerine yaz** ya da **her kayıtta yeni kopya**.
 - Personel sayısı değişirse (4, 5 kişi) Excel'e **yeni sütun eklenebilir** (sırası gelince ele alınacak).
 - Her değişiklik GitHub'a gönderilecek; kodlarda anlaşılır Türkçe yorumlar olacak.
@@ -26,12 +28,13 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)
 - `arayuz/`: pencereler (ana pencere, veri giriş ekranı, ayarlar, renkler)
-- `cekirdek/`: ayarlar ve belge işleri (şablon yükleme, canlı hesap, kaydetme)
-- `alanlar/`: hangi ekranda hangi hücrelere veri girileceği
+- `cekirdek/`: ayarlar, metotlar (her metodun dosyaları) ve belge işleri (canlı hesap, kaydetme)
+- `alanlar/`: hazır veri ekranı tanımları (yeni metot oluştururken seçilebilir)
 - `motor/`: Excel/Word'e yazma ve formül hesaplama
 
 ## Sıradaki işler
 
+- [ ] Sayfalar: her metodun Excel'inde hangi hücrelere veri girileceği (kullanıcıyla tek tek konuşulacak)
 - [ ] Diğer veri giriş alanları (kullanıcı sırayla söyleyecek)
 - [ ] Personel sayısına göre Excel'e sütun ekleme
 - [ ] Güncelleme düğmesi (exe için GitHub üzerinden yeni sürüm indirme)

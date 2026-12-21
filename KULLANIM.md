@@ -12,19 +12,22 @@ Sonuç: `dist\Egetest MV.exe`. Tek bir dosyadır; Python kurulu olmayan bilgisay
 
 ## İlk kullanım
 
-1. Uygulamayı açın, **Ayarlar**'a gidin.
-2. **Şablon dosyaları** bölümünde metot validasyon Excel'ini (ve varsa KK kartı ile Word'ü) **bir kez** yükleyin.
-   Şifreli dosyalarda şifre sorulur; şifre bu bilgisayarda saklanır, bir daha sorulmaz.
-3. **Kaydetme şekli**ni seçin:
-   - *Çalışma dosyasının üzerine yaz*: kayıt klasöründe tek ve güncel bir dosya olur.
-   - *Her kayıtta yeni kopya oluştur*: şablon temiz kalır, her kayıtta tarih-saatli yeni bir dosya oluşur.
+1. Sol alttaki **+ Yeni metot** ile metodu ekleyin (ör. "Florür (KMVÖ12)").
+   AKM için "Hazır veri ekranları" listesinden KMVÖ70'i seçebilirsiniz.
+2. Metodun sayfasında **Dosyalar** sekmesinden o metodun Excel'ini (varsa KK kartı ve Word'ünü) **bir kez** yükleyin.
+   Şifreli dosyalarda şifre bir kez sorulur ve saklanır.
+3. **Ayarlar**'dan kaydetme şeklini ve kayıt klasörünü seçin (bütün metotlar için ortak):
+   - *Çalışma dosyasının üzerine yaz*: tek ve güncel bir dosya olur.
+   - *Her kayıtta yeni kopya oluştur*: şablon temiz kalır, her kayıtta tarih-saatli yeni dosya oluşur.
+   Her metodun kayıtları, kayıt klasöründe kendi adını taşıyan alt klasöre gider.
 
 ## Günlük kullanım
 
-Soldan ekranı seçin, beyaz hücrelere değerleri yazın (Enter ile alt satıra geçilir),
-sağdaki sonuçları kontrol edin, **Kaydet**'e (Ctrl+S) basın.
+Soldan metodu seçin, üstteki sekmelerden veri ekranını açın, beyaz hücrelere yazın
+(Enter ile alt satıra geçilir), sağdaki sonuçları kontrol edin, **Kaydet**'e (Ctrl+S) basın.
 
 ## Ayarlar nerede saklanır?
 
 `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\`
-Program klasörü silinip yeniden indirilse de ayarlar ve şablonlar kaybolmaz.
+Her metodun dosyaları `metotlar\<metot>\` altında durur.
+Program klasörü silinip yeniden indirilse de metotlar ve ayarlar kaybolmaz.

@@ -5,8 +5,8 @@
 #
 # Nerede saklanır?
 #   Windows: C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\
-#       ayarlar.json   -> kayıt şekli, kayıt klasörü, dosya şifreleri
-#       sablon\        -> bir kez yüklenen şablon dosyalarının kopyası
+#       ayarlar.json   -> bütün metotlar için ortak ayarlar (kayıt şekli, kayıt klasörü)
+#       metotlar\      -> her metodun kendi klasörü (dosyalar, şifreler, ekranlar)
 # Bu klasör program klasöründen ayrı olduğu için program silinip yeniden
 # indirilse (git clone) bile ayarlar ve şablonlar kaybolmaz.
 # GitHub'a hiçbir zaman gönderilmez.
@@ -22,11 +22,12 @@ def veri_klasoru():
     if not k:
         taban = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
         k = os.path.join(taban, "EgetestMV")
-    os.makedirs(os.path.join(k, "sablon"), exist_ok=True)
+    os.makedirs(k, exist_ok=True)
     return k
 
 
 def sablon_klasoru():
+    """Eski sürümün (2.0.0) şablon klasörü; sadece taşıma için duruyor."""
     return os.path.join(veri_klasoru(), "sablon")
 
 
@@ -44,10 +45,9 @@ VARSAYILAN = {
     # "yeni_kopya" : her kayıtta şablondan yeni, tarih-saatli bir kopya oluşturur
     "kayit_sekli": "uzerine_yaz",
     "kayit_klasoru": "",
-    # Yüklenen şablonlar: rol -> {"dosya": "sablon klasöründeki ad", "orijinal": "ilk seçilen yol"}
-    # rol: "mv" (metot validasyon Excel'i), "kk" (kalite kontrol kartı), "word" (Word raporu)
+    # Eski sürümden (2.0.0) kalan tek-metot şablon bilgisi; açılışta "AKM" metoduna taşınır.
+    # Artık her metodun dosyaları ve şifreleri kendi klasöründe (cekirdek/metotlar.py).
     "sablonlar": {},
-    # Dosya şifreleri: rol -> şifre (şablon yüklenirken sorulur ve burada saklanır)
     "sifreler": {},
 }
 
@@ -75,19 +75,3 @@ class Ayarlar:
     def kaydet(self):
         with open(self.yol, "w", encoding="utf-8") as f:
             json.dump(self.veri, f, ensure_ascii=False, indent=2)
-
-    # --- şablonlar ---------------------------------------------------------
-    def sablon_yolu(self, rol):
-        """Yüklenmiş şablonun bilgisayardaki yolu; yüklenmemişse None."""
-        s = (self["sablonlar"] or {}).get(rol)
-        if not s:
-            return None
-        yol = os.path.join(sablon_klasoru(), s["dosya"])
-        return yol if os.path.exists(yol) else None
-
-    def sablon_adi(self, rol):
-        s = (self["sablonlar"] or {}).get(rol)
-        return s["dosya"] if s else None
-
-    def sifre(self, rol):
-        return (self["sifreler"] or {}).get(rol)

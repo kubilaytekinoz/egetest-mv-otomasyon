@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# AYARLAR EKRANI
-#   1) Şablon dosyaları: bir kez yüklenir, sonra hep bunlar kullanılır
-#   2) Kaydetme şekli: üzerine yaz / her kayıtta yeni kopya
-#   3) Kayıt klasörü
+# AYARLAR EKRANI  (bütün metotlar için ortak ayarlar)
+#   1) Kaydetme şekli: üzerine yaz / her kayıtta yeni kopya
+#   2) Kayıt klasörü: her metodun kayıtları burada kendi adını taşıyan alt klasöre gider
+# Metotların dosyaları her metodun kendi sayfasındaki "Dosyalar" sekmesinden yüklenir.
 # ---------------------------------------------------------------------------
 import os
 import subprocess
@@ -11,10 +11,7 @@ import sys
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog,
-                               QRadioButton, QButtonGroup, QFrame, QInputDialog, QLineEdit,
-                               QMessageBox, QScrollArea)
-
-from cekirdek.belge import (ROL_ADLARI, SifreGerekli, sablon_yukle, sablon_kaldir, gorunen_ad)
+                               QRadioButton, QButtonGroup, QScrollArea)
 
 
 def klasor_ac(yol):
@@ -29,14 +26,7 @@ def klasor_ac(yol):
 
 
 class AyarlarEkrani(QWidget):
-    sablon_degisti = Signal()   # şablon yüklenince/kaldırılınca veri ekranları yeniden kurulur
     ayar_degisti = Signal()
-
-    ACIKLAMA = {
-        "mv": "Zorunlu. Veriler bu dosyaya yazılır.",
-        "kk": "İsteğe bağlı. İlgili ekranlar eklendiğinde kullanılacak.",
-        "word": "İsteğe bağlı. İlgili ekranlar eklendiğinde kullanılacak.",
-    }
 
     def __init__(self, ayarlar, parent=None):
         super().__init__(parent)
@@ -59,16 +49,7 @@ class AyarlarEkrani(QWidget):
         kok.addWidget(b)
         kok.addSpacing(16)
 
-        # ---- 1) Şablon dosyaları ----
-        kok.addWidget(self._baslik("Şablon dosyaları",
-                                   "Dosyaları bir kez yükleyin; uygulama kendi kopyasını saklar ve hep onu kullanır. "
-                                   "Orijinal dosyalarınız değişmez."))
-        self.satirlar = {}
-        for rol in ("mv", "kk", "word"):
-            kok.addWidget(self._sablon_satiri(rol))
-        kok.addSpacing(28)
-
-        # ---- 2) Kaydetme şekli ----
+        # ---- 1) Kaydetme şekli ----
         kok.addWidget(self._baslik("Kaydetme şekli", "Kaydet'e bastığınızda dosyalar nasıl kaydedilsin?"))
         self.grup = QButtonGroup(self)
         for kod, ad, acik in (
@@ -90,8 +71,9 @@ class AyarlarEkrani(QWidget):
         self.grup.buttonToggled.connect(self._kayit_sekli)
         kok.addSpacing(18)
 
-        # ---- 3) Kayıt klasörü ----
-        kok.addWidget(self._baslik("Kayıt klasörü", "Kaydedilen dosyalar buraya yazılır."))
+        # ---- 2) Kayıt klasörü ----
+        kok.addWidget(self._baslik("Kayıt klasörü",
+                                   "Kaydedilen dosyalar buraya yazılır. Her metot kendi adını taşıyan bir alt klasöre kaydedilir."))
         satir = QHBoxLayout()
         self.klasor_etiket = QLabel(ayarlar["kayit_klasoru"])
         self.klasor_etiket.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -122,82 +104,6 @@ class AyarlarEkrani(QWidget):
         l.addWidget(b)
         l.addWidget(a)
         return w
-
-    def _sablon_satiri(self, rol):
-        w = QFrame()
-        w.setObjectName("satir")
-        l = QHBoxLayout(w)
-        l.setContentsMargins(0, 12, 0, 12)
-        sol = QVBoxLayout()
-        sol.setSpacing(2)
-        ad = QLabel(ROL_ADLARI[rol])
-        ad.setObjectName("dosyaAd")
-        dosya = QLabel()
-        dosya.setWordWrap(True)
-        sol.addWidget(ad)
-        sol.addWidget(dosya)
-        l.addLayout(sol, 1)
-        yukle = QPushButton()
-        yukle.setObjectName("ikinciDugme")
-        yukle.clicked.connect(lambda _=False, r=rol: self._yukle(r))
-        kaldir = QPushButton("Kaldır")
-        kaldir.setObjectName("metinDugme")
-        kaldir.clicked.connect(lambda _=False, r=rol: self._kaldir(r))
-        l.addWidget(kaldir)
-        l.addSpacing(10)
-        l.addWidget(yukle)
-        self.satirlar[rol] = (dosya, yukle, kaldir)
-        self._satir_guncelle(rol)
-        return w
-
-    def _satir_guncelle(self, rol):
-        dosya, yukle, kaldir = self.satirlar[rol]
-        ad = gorunen_ad(self.ayarlar, rol) if self.ayarlar.sablon_yolu(rol) else None
-        if ad:
-            bilgi = (self.ayarlar["sablonlar"] or {}).get(rol, {})
-            dosya.setText("%s   ·   %s tarihinde yüklendi" % (ad, bilgi.get("yuklenme", "")))
-            dosya.setObjectName("aciklama")
-            yukle.setText("Değiştir")
-            kaldir.setVisible(True)
-        else:
-            dosya.setText("Yüklenmedi. %s" % self.ACIKLAMA[rol])
-            dosya.setObjectName("dosyaYok")
-            yukle.setText("Yükle")
-            kaldir.setVisible(False)
-        dosya.style().unpolish(dosya)
-        dosya.style().polish(dosya)
-
-    def _yukle(self, rol):
-        filtre = "Word (*.docx)" if rol == "word" else "Excel (*.xlsx *.xlsm)"
-        yol, _ = QFileDialog.getOpenFileName(self, ROL_ADLARI[rol] + " seçin", "", filtre)
-        if not yol:
-            return
-        sifre = None
-        while True:
-            try:
-                sablon_yukle(self.ayarlar, rol, yol, sifre)
-                break
-            except SifreGerekli:
-                sifre, tamam = QInputDialog.getText(
-                    self, "Şifreli dosya",
-                    "%s şifreli. Dosyanın şifresini girin.\nŞifre bu bilgisayarda saklanır, bir daha sorulmaz." % os.path.basename(yol),
-                    QLineEdit.Password)
-                if not tamam:
-                    return
-            except Exception as e:  # yanlış dosya vb.
-                QMessageBox.warning(self, "Yüklenemedi", str(e))
-                return
-        self._satir_guncelle(rol)
-        self.sablon_degisti.emit()
-
-    def _kaldir(self, rol):
-        if QMessageBox.question(self, "Şablonu kaldır",
-                                "%s şablonu kaldırılsın mı? Kayıt klasörünüzdeki dosyalar silinmez." % ROL_ADLARI[rol]
-                                ) != QMessageBox.Yes:
-            return
-        sablon_kaldir(self.ayarlar, rol)
-        self._satir_guncelle(rol)
-        self.sablon_degisti.emit()
 
     def _kayit_sekli(self, dugme, secili):
         if secili:

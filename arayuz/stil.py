@@ -29,7 +29,7 @@ QWidget {{
     font-size: 10pt;
     color: {murekkep};
 }}
-QMainWindow, #icerik {{ background: {zemin}; }}
+QMainWindow, #icerik, MetotSayfasi {{ background: {zemin}; }}
 
 /* ---------- sol menü ---------- */
 #kenarCubugu {{ background: {kenar_cubugu}; }}
@@ -44,6 +44,28 @@ QMainWindow, #icerik {{ background: {zemin}; }}
 #kenarCubugu QPushButton:hover {{ background: #1E3F39; }}
 #kenarCubugu QPushButton:checked {{ background: {vurgu}; color: #FFFFFF; font-weight: 600; }}
 #kayitBilgi {{ color: #93AEA6; font-size: 9pt; }}
+#menuKaydir, #menuIc {{ background: transparent; border: none; }}
+#menuAyirici {{ background: #2A4842; max-height: 1px; min-height: 1px; }}
+#kenarCubugu QPushButton#yeniMetot {{
+    color: #CFE3DD; border: 1px dashed #3E6159; background: transparent; padding: 8px 14px;
+}}
+#kenarCubugu QPushButton#yeniMetot:hover {{ border-color: #8FB9AE; color: #FFFFFF; background: transparent; }}
+
+/* ---------- metot sayfası sekmeleri ---------- */
+QPushButton#sekme {{
+    background: transparent; border: none; border-bottom: 3px solid transparent;
+    padding: 8px 14px 10px 14px; color: {ikincil}; font-size: 10.5pt; border-radius: 0;
+}}
+QPushButton#sekme:hover {{ color: {murekkep}; }}
+QPushButton#sekme:checked {{ color: {murekkep}; border-bottom-color: {vurgu}; font-weight: 600; }}
+QPushButton#metinDugmeTehlike {{
+    background: transparent; border: none; color: {hata}; padding: 2px 0; text-decoration: underline;
+}}
+QDialog {{ background: {yuzey}; }}
+QLineEdit, QComboBox {{
+    border: 1px solid #B9C7C2; border-radius: 4px; padding: 7px 9px; background: #FFFFFF;
+}}
+QLineEdit:focus, QComboBox:focus {{ border-color: {vurgu}; }}
 
 /* ---------- başlıklar ---------- */
 #sayfaBaslik {{ font-size: 19pt; font-weight: 600; }}
