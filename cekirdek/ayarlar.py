@@ -13,6 +13,14 @@
 # ---------------------------------------------------------------------------
 import json
 import os
+import sys
+
+
+def program_klasoru():
+    """Programın kendi klasörü (.exe olarak çalışırken de doğru yeri verir)."""
+    if getattr(sys, "frozen", False):
+        return getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def veri_klasoru():
@@ -45,6 +53,8 @@ VARSAYILAN = {
     # "yeni_kopya" : her kayıtta şablondan yeni, tarih-saatli bir kopya oluşturur
     "kayit_sekli": "uzerine_yaz",
     "kayit_klasoru": "",
+    # Sol menüde kapalı (daraltılmış) kategoriler
+    "kapali_kategoriler": [],
     # Eski sürümden (2.0.0) kalan tek-metot şablon bilgisi; açılışta "AKM" metoduna taşınır.
     # Artık her metodun dosyaları ve şifreleri kendi klasöründe (cekirdek/metotlar.py).
     "sablonlar": {},

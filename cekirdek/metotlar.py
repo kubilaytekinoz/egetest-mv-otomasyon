@@ -18,7 +18,7 @@ import unicodedata
 
 from motor.xlsx_paket import XlsxPaket, sifre_coz
 
-from .ayarlar import veri_klasoru
+from .ayarlar import veri_klasoru, program_klasoru
 
 ROL_ADLARI = {"mv": "Metot validasyon Excel'i", "kk": "Kalite kontrol kartı", "word": "Word raporu"}
 
@@ -62,8 +62,25 @@ class Metot:
         return self.veri.get("ad", self.kod)
 
     @property
+    def kategori(self):
+        """Sol menüdeki grup: Atıksu, Emisyon, Su ... (verilmemişse 'Diğer')"""
+        return (self.veri.get("kategori") or "").strip() or "Diğer"
+
+    def kategori_degistir(self, kategori):
+        self.veri["kategori"] = kategori.strip()
+        self.kaydet()
+
+    @property
     def ekranlar(self):
-        """Bu metodun veri giriş ekranlarının tanımları (alanlar/*.json biçiminde)."""
+        """Bu metodun veri giriş ekranlarının tanımları.
+        Metot programdaki hazır bir tanıma bağlıysa (alanlar/*.json) her seferinde oradan okunur;
+        böylece programa yeni ekran eklendiğinde (git pull) mevcut metotlara da gelir."""
+        t = self.veri.get("tanim")
+        if t:
+            yol = os.path.join(program_klasoru(), "alanlar", t)
+            if os.path.exists(yol):
+                with open(yol, encoding="utf-8") as f:
+                    return json.load(f).get("ekranlar", [])
         return self.veri.get("ekranlar") or []
 
     def kaydet(self):
@@ -142,15 +159,26 @@ def metotlari_listele():
                 out.append(Metot(kod))
             except (OSError, ValueError):
                 pass
+    _eski_metotlari_bagla(out)
     return sorted(out, key=lambda m: (m.veri.get("olusturma", ""), m.ad.lower()))
 
 
-def metot_olustur(ad, ekranlar=None):
+VARSAYILAN_KATEGORILER = ["Atıksu", "Emisyon", "Su"]
+
+
+def kategorileri_listele():
+    """Menüde gösterilecek kategoriler: varsayılanlar + metotlarda kullanılanlar (alfabetik, 'Diğer' en sonda)."""
+    k = set(VARSAYILAN_KATEGORILER) | {m.kategori for m in metotlari_listele()}
+    return sorted(k - {"Diğer"}, key=lambda x: x.lower()) + (["Diğer"] if "Diğer" in k else [])
+
+
+def metot_olustur(ad, ekranlar=None, kategori="", tanim=None):
+    """tanim: programdaki hazır tanım dosyasının adı (ör. 'KMVO70_AKM.json'); yoksa None."""
     kod = _kod_uret(ad)
     klasor = os.path.join(metotlar_klasoru(), kod)
     os.makedirs(klasor)
-    veri = {"ad": ad.strip(), "olusturma": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "sablonlar": {}, "sifreler": {}, "ekranlar": ekranlar or []}
+    veri = {"ad": ad.strip(), "kategori": (kategori or "").strip(), "olusturma": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "sablonlar": {}, "sifreler": {}, "tanim": tanim, "ekranlar": [] if tanim else (ekranlar or [])}
     with open(os.path.join(klasor, "metot.json"), "w", encoding="utf-8") as f:
         json.dump(veri, f, ensure_ascii=False, indent=2)
     return Metot(kod)
@@ -158,6 +186,23 @@ def metot_olustur(ad, ekranlar=None):
 
 def metot_sil(metot):
     shutil.rmtree(metot.klasor, ignore_errors=True)
+
+
+def _eski_metotlari_bagla(metotlar):
+    """2.1.0'da ekranlar metodun içine kopyalanıyordu. İlk ekran kimliği hazır bir tanımla
+    aynıysa metodu o tanıma bağlar (yeni eklenen ekranlar da gelsin diye). Bir kez yapılır."""
+    hazir = None
+    for m in metotlar:
+        if m.veri.get("tanim") or not m.veri.get("ekranlar"):
+            continue
+        hazir = hazir if hazir is not None else hazir_tanimlar(program_klasoru())
+        ilk = m.veri["ekranlar"][0].get("id")
+        t = next((t for t in hazir if t["ekranlar"] and t["ekranlar"][0].get("id") == ilk), None)
+        if t:
+            m.veri["tanim"], m.veri["ekranlar"] = t["dosya"], []
+            if not m.veri.get("kategori") and t.get("kategori"):
+                m.veri["kategori"] = t["kategori"]
+            m.kaydet()
 
 
 # ---------------------------------------------------------------------------
@@ -171,7 +216,8 @@ def hazir_tanimlar(program_klasoru):
         if f.endswith(".json"):
             with open(os.path.join(k, f), encoding="utf-8") as fh:
                 d = json.load(fh)
-            out.append({"dosya": f, "ad": d.get("metot", f), "ekranlar": d.get("ekranlar", [])})
+            out.append({"dosya": f, "ad": d.get("metot", f), "kategori": d.get("kategori", ""),
+                        "ekranlar": d.get("ekranlar", [])})
     return out
 
 
@@ -181,7 +227,8 @@ def eski_surumden_tasi(ayarlar, program_klasoru):
     if not eski or metotlari_listele():
         return
     tanim = next((t for t in hazir_tanimlar(program_klasoru) if "AKM" in t["ad"]), None)
-    m = metot_olustur(tanim["ad"] if tanim else "AKM", tanim["ekranlar"] if tanim else [])
+    m = metot_olustur(tanim["ad"] if tanim else "AKM", None,
+                      tanim["kategori"] if tanim else "Atıksu", tanim["dosya"] if tanim else None)
     eski_klasor = os.path.join(veri_klasoru(), "sablon")
     for rol, bilgi in eski.items():
         kaynak = os.path.join(eski_klasor, bilgi["dosya"])

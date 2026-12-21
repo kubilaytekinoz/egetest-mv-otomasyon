@@ -45,6 +45,11 @@ QMainWindow, #icerik, MetotSayfasi {{ background: {zemin}; }}
 #kenarCubugu QPushButton:checked {{ background: {vurgu}; color: #FFFFFF; font-weight: 600; }}
 #kayitBilgi {{ color: #93AEA6; font-size: 9pt; }}
 #menuKaydir, #menuIc {{ background: transparent; border: none; }}
+#kenarCubugu QPushButton#kategori {{
+    color: #9DBAB2; font-size: 9.5pt; font-weight: 600; padding: 10px 8px 4px 8px; background: transparent;
+}}
+#kenarCubugu QPushButton#kategori:hover {{ color: #FFFFFF; background: transparent; }}
+#kenarCubugu QPushButton#metotDugme {{ padding-left: 26px; }}
 #menuAyirici {{ background: #2A4842; max-height: 1px; min-height: 1px; }}
 #kenarCubugu QPushButton#yeniMetot {{
     color: #CFE3DD; border: 1px dashed #3E6159; background: transparent; padding: 8px 14px;
@@ -99,6 +104,7 @@ QTableWidget QLineEdit {{
 /* ---------- alt çubuk ---------- */
 #altCubuk {{ background: {yuzey}; border-top: 1px solid {cizgi}; }}
 #durum {{ color: {ikincil}; }}
+#uyariYazi {{ color: #A86A12; font-weight: 600; }}
 #durumDegisti {{ color: #A86A12; font-weight: 600; }}
 #durumHata {{ color: {hata}; font-weight: 600; }}
 #durumTamam {{ color: {uygun}; font-weight: 600; }}

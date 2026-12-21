@@ -1,30 +1,121 @@
 {
   "_aciklama": "Uygulamada hangi ekranda hangi Excel hücrelerine veri girileceğini tanımlar. Yeni alan eklemek için 'ekranlar' listesine yeni bir bölüm eklenir; kod değişmez.",
   "metot": "KMVÖ70 - Atıksuda Askıda Katı Madde (AKM)",
-
+  "kategori": "Atıksu",
   "ekranlar": [
     {
       "id": "loq",
       "baslik": "LOQ tayini",
-      "aciklama": "10 tekrar ölçümün okunan değerlerini girin. Ortalama, standart sapma, LOD ve LOQ Excel'deki formüllerle hesaplanır.",
+      "aciklama": "10 tekrar ölçümün okunan değerlerini girin. LOQ teyit için bunlardan 5 tanesi rastgele seçilir. Sonuçlar Excel'deki formüllerle hesaplanır.",
       "dosya": "mv",
       "sayfa": "loq",
       "ilk_satir": 4,
       "son_satir": 13,
       "sutunlar": [
-        {"baslik": "No",                 "sutun": "B", "tur": "salt"},
-        {"baslik": "Gerçek değer (ppm)", "sutun": "C", "tur": "salt"},
-        {"baslik": "Okunan değer (ppm)", "sutun": "D", "tur": "giris"},
-        {"baslik": "% Geri kazanım",     "sutun": "E", "tur": "hesap"}
+        {
+          "baslik": "No",
+          "sutun": "B",
+          "tur": "salt"
+        },
+        {
+          "baslik": "Gerçek değer (ppm)",
+          "sutun": "C",
+          "tur": "salt"
+        },
+        {
+          "baslik": "Okunan değer (ppm)",
+          "sutun": "D",
+          "tur": "giris"
+        },
+        {
+          "baslik": "% Geri kazanım",
+          "sutun": "E",
+          "tur": "hesap"
+        }
       ],
       "sonuclar": [
-        {"ad": "Ortalama",          "sayfa": "loq", "hucre": "D14", "ondalik": 3},
-        {"ad": "Standart sapma",    "sayfa": "loq", "hucre": "D15", "ondalik": 4},
-        {"ad": "LOD",               "sayfa": "loq", "hucre": "D16", "ondalik": 3, "birim": "ppm"},
-        {"ad": "LOQ",               "sayfa": "loq", "hucre": "D17", "ondalik": 3, "birim": "ppm", "vurgu": true},
-        {"ad": "LOQ doğrulaması",   "sayfa": "loq doğrulaması", "hucre": "D18", "tur": "karar",
-         "aciklama": "LOQ standart sapması, izin verilen en büyük S değerinden küçük olmalı."}
-      ]
+        {
+          "ad": "Ortalama",
+          "sayfa": "loq",
+          "hucre": "D14",
+          "ondalik": 3
+        },
+        {
+          "ad": "Standart sapma",
+          "sayfa": "loq",
+          "hucre": "D15",
+          "ondalik": 4
+        },
+        {
+          "ad": "LOD",
+          "sayfa": "loq",
+          "hucre": "D16",
+          "ondalik": 3,
+          "birim": "ppm"
+        },
+        {
+          "ad": "LOQ",
+          "sayfa": "loq",
+          "hucre": "D17",
+          "ondalik": 3,
+          "birim": "ppm",
+          "vurgu": true
+        },
+        {
+          "ad": "LOQ doğrulaması",
+          "sayfa": "loq doğrulaması",
+          "hucre": "D18",
+          "tur": "karar",
+          "aciklama": "LOQ standart sapması, izin verilen en büyük S değerinden küçük olmalı."
+        },
+        {
+          "ad": "Teyit ortalaması",
+          "sayfa": "loq",
+          "hucre": "D28",
+          "ondalik": 3
+        },
+        {
+          "ad": "Teyit standart sapması",
+          "sayfa": "loq",
+          "hucre": "D29",
+          "ondalik": 4
+        }
+      ],
+      "secim": {
+        "_aciklama": "LOQ teyit: yukarıdaki ölçümlerden rastgele seçilen satırların değerleri bu hücrelere yazılır.",
+        "baslik": "LOQ teyit",
+        "aciklama": "Yukarıdaki 10 ölçümden rastgele seçilen 5 ölçüm. Yukarıda bir değeri değiştirirseniz seçilen satırlar kendiliğinden güncellenir.",
+        "ilk_satir": 23,
+        "son_satir": 27,
+        "hedef_sutun": "D",
+        "kaynak_sutun": "D",
+        "sutunlar": [
+          {
+            "baslik": "No",
+            "sutun": "B",
+            "tur": "salt"
+          },
+          {
+            "baslik": "Seçilen ölçüm",
+            "tur": "kaynak"
+          },
+          {
+            "baslik": "Gerçek (ppm)",
+            "sutun": "C",
+            "tur": "salt"
+          },
+          {
+            "baslik": "Okunan (ppm)",
+            "sutun": "D",
+            "tur": "secim"
+          },
+          {
+            "baslik": "% GK",
+            "sutun": "E",
+            "tur": "hesap"
+          }
+        ]
+      }
     }
   ]
 }

@@ -9,13 +9,13 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, Q
                                QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox,
                                QDialogButtonBox, QScrollArea)
 
-from cekirdek.belge import program_klasoru
+from cekirdek.ayarlar import program_klasoru
 from cekirdek.metotlar import (metotlari_listele, metot_olustur, metot_sil, hazir_tanimlar,
-                               eski_surumden_tasi)
+                               eski_surumden_tasi, kategorileri_listele)
 from .metot_sayfasi import MetotSayfasi
 from .ayarlar_ekrani import AyarlarEkrani
 
-SURUM = "2.1.0"
+SURUM = "2.2.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -41,11 +41,21 @@ class YeniMetotPenceresi(QDialog):
         self.ad.setPlaceholderText("ör. Florür (KMVÖ12)")
         l.addWidget(self.ad)
         l.addSpacing(10)
+        l.addWidget(QLabel("Kategori"))
+        self.kategori = QComboBox()
+        self.kategori.setEditable(True)          # listede yoksa yeni kategori yazılabilir
+        self.kategori.addItems(kategorileri_listele())
+        self.kategori.setCurrentIndex(-1)
+        self.kategori.lineEdit().setPlaceholderText("Seçin ya da yeni kategori yazın")
+        l.addWidget(self.kategori)
+        l.addSpacing(10)
         l.addWidget(QLabel("Hazır veri ekranları"))
         self.tanim = QComboBox()
         self.tanim.addItem("Yok, sonra tanımlanacak", None)
         for t in hazir_tanimlar(program_klasoru()):
             self.tanim.addItem(t["ad"], t)
+        # hazır tanım seçilince adı ve kategoriyi (boşlarsa) doldur
+        self.tanim.currentIndexChanged.connect(self._tanim_secildi)
         l.addWidget(self.tanim)
         l.addSpacing(16)
         dugmeler = QDialogButtonBox()
@@ -59,6 +69,15 @@ class YeniMetotPenceresi(QDialog):
         self.tamam.setEnabled(False)
         self.ad.textChanged.connect(lambda t: self.tamam.setEnabled(bool(t.strip())))
 
+    def _tanim_secildi(self):
+        t = self.tanim.currentData()
+        if not t:
+            return
+        if not self.ad.text().strip():
+            self.ad.setText(t["ad"])
+        if not self.kategori.currentText().strip() and t.get("kategori"):
+            self.kategori.setCurrentText(t["kategori"])
+
 
 class AnaPencere(QMainWindow):
     def __init__(self, ayarlar):
@@ -67,6 +86,8 @@ class AnaPencere(QMainWindow):
         eski_surumden_tasi(ayarlar, program_klasoru())   # 2.0.0'dan gelenler için, bir kez
         self.sayfalar = {}          # metot kodu -> MetotSayfasi
         self.dugmeler = {}          # metot kodu -> soldaki düğme
+        self.kategori_dugmeleri = {}  # kategori adı -> başlık düğmesi
+        self.liste_ogeleri = []     # menüdeki tüm başlık/metot düğmeleri (yeniden kurarken silinir)
 
         self.setWindowTitle("Egetest Metot Validasyon")
         self.resize(1260, 800)
@@ -172,28 +193,65 @@ class AnaPencere(QMainWindow):
         return w
 
     def listeyi_kur(self, secilecek=None):
-        """Soldaki metot listesini kayıtlı metotlardan oluşturur."""
-        for d in self.dugmeler.values():
-            self.menu_grubu.removeButton(d)
-            self.liste.removeWidget(d)
-            d.setParent(None)
-            d.deleteLater()
-        self.dugmeler = {}
+        """Soldaki menüyü kurar: kategori başlıkları ve altlarında metotlar.
+        Başlığa tıklayınca o kategori açılır/kapanır (durum ayarlarda saklanır)."""
+        for w in self.liste_ogeleri:
+            if isinstance(w, QPushButton) and w in self.menu_grubu.buttons():
+                self.menu_grubu.removeButton(w)
+            self.liste.removeWidget(w)
+            w.setParent(None)
+            w.deleteLater()
+        self.liste_ogeleri, self.dugmeler, self.kategori_dugmeleri = [], {}, {}
+        kapali = set(self.ayarlar["kapali_kategoriler"] or [])
         metotlar = metotlari_listele()
-        for i, mt in enumerate(metotlar):
-            d = QPushButton(self._kisalt(mt.ad))
-            d.setCheckable(True)
-            d.setToolTip(mt.ad)
-            d.clicked.connect(lambda _=False, k=mt.kod: self._sec(k))
-            self.menu_grubu.addButton(d)
-            self.liste.insertWidget(i, d)
-            self.dugmeler[mt.kod] = d
+        gruplar = {}
+        for mt in metotlar:
+            gruplar.setdefault(mt.kategori, []).append(mt)
+        sira = [k for k in kategorileri_listele() if k in gruplar]
+        i = 0
+        for kat in sira:
+            b = QPushButton()
+            b.setObjectName("kategori")
+            b.clicked.connect(lambda _=False, k=kat: self._kategori_ac_kapa(k))
+            self.liste.insertWidget(i, b)
+            self.liste_ogeleri.append(b)
+            self.kategori_dugmeleri[kat] = b
+            i += 1
+            for mt in sorted(gruplar[kat], key=lambda m: m.ad.lower()):
+                d = QPushButton(self._kisalt(mt.ad))
+                d.setObjectName("metotDugme")
+                d.setCheckable(True)
+                d.setToolTip(mt.ad)
+                d.setProperty("kategori", kat)
+                d.clicked.connect(lambda _=False, k=mt.kod: self._sec(k))
+                d.setVisible(kat not in kapali)
+                self.menu_grubu.addButton(d)
+                self.liste.insertWidget(i, d)
+                self.liste_ogeleri.append(d)
+                self.dugmeler[mt.kod] = d
+                i += 1
+            self._kategori_yazisi(kat, len(gruplar[kat]), kat not in kapali)
         if secilecek and secilecek in self.dugmeler:
             self._sec(secilecek)
         elif metotlar:
-            self._sec(metotlar[0].kod)
+            self._sec(sorted(gruplar[sira[0]], key=lambda m: m.ad.lower())[0].kod)
         else:
             self.yigin.setCurrentWidget(self.bos)
+
+    def _kategori_yazisi(self, kat, adet, acik):
+        self.kategori_dugmeleri[kat].setText("%s   %s  (%d)" % ("▾" if acik else "▸", kat, adet))
+
+    def _kategori_ac_kapa(self, kat):
+        kapali = set(self.ayarlar["kapali_kategoriler"] or [])
+        acik = kat in kapali          # kapalıysa açılacak
+        kapali.discard(kat) if acik else kapali.add(kat)
+        self.ayarlar["kapali_kategoriler"] = sorted(kapali)
+        adet = 0
+        for d in self.dugmeler.values():
+            if d.property("kategori") == kat:
+                d.setVisible(acik)
+                adet += 1
+        self._kategori_yazisi(kat, adet, acik)
 
     def _aktif_sayfa(self):
         w = self.yigin.currentWidget()
@@ -215,9 +273,13 @@ class AnaPencere(QMainWindow):
             s = MetotSayfasi(mt, self.ayarlar)
             s.adi_degisti.connect(lambda k=kod: self._adi_degisti(k))
             s.silindi.connect(lambda k=kod: self._metot_sil(k))
+            s.kategori_degisti.connect(lambda k=kod: self.listeyi_kur(secilecek=k))
             self.sayfalar[kod] = s
             self.yigin.addWidget(s)
-        self.dugmeler[kod].setChecked(True)
+        d = self.dugmeler[kod]
+        if not d.isVisible() and d.property("kategori") in (self.ayarlar["kapali_kategoriler"] or []):
+            self._kategori_ac_kapa(d.property("kategori"))
+        d.setChecked(True)
         self.yigin.setCurrentWidget(self.sayfalar[kod])
 
     def yeni_metot(self):
@@ -225,7 +287,7 @@ class AnaPencere(QMainWindow):
         if p.exec() != QDialog.Accepted:
             return
         t = p.tanim.currentData()
-        mt = metot_olustur(p.ad.text(), t["ekranlar"] if t else [])
+        mt = metot_olustur(p.ad.text(), None, p.kategori.currentText(), t["dosya"] if t else None)
         self.listeyi_kur(secilecek=mt.kod)
 
     def _kisalt(self, ad):

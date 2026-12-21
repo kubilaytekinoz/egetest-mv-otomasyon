@@ -138,6 +138,7 @@ class DosyalarSekmesi(QWidget):
 class MetotSayfasi(QWidget):
     adi_degisti = Signal()
     silindi = Signal()
+    kategori_degisti = Signal()
 
     def __init__(self, metot, ayarlar, parent=None):
         super().__init__(parent)
@@ -170,6 +171,18 @@ class MetotSayfasi(QWidget):
         bs.addSpacing(18)
         bs.addWidget(sil_d)
         ul.addLayout(bs)
+        ks = QHBoxLayout()
+        ks.setSpacing(8)
+        self.kategori_etiket = QLabel()
+        self.kategori_etiket.setObjectName("aciklama")
+        ks.addWidget(self.kategori_etiket)
+        kd = QPushButton("Değiştir")
+        kd.setObjectName("metinDugme")
+        kd.clicked.connect(self._kategori_degistir)
+        ks.addWidget(kd)
+        ks.addStretch(1)
+        ul.addLayout(ks)
+        self._kategori_yaz()
         # sekme çubuğu
         self.sekme_satiri = QHBoxLayout()
         self.sekme_satiri.setSpacing(4)
@@ -347,6 +360,11 @@ class MetotSayfasi(QWidget):
             return
         self.degisiklik_var = False
         self._son_klasor = os.path.dirname(kaydedilen[0]) if kaydedilen else None
+        # rastgele seçilen satırları (LOQ teyit) hatırla; açılışta aynı satırlar gösterilsin
+        secimler = {e.tanim.get("id"): e.secilenler for e in self.veri_ekranlari if e.secim and e.secilenler}
+        if secimler:
+            self.metot.veri.setdefault("secimler", {}).update(secimler)
+            self.metot.kaydet()
         self._durum_yaz("Kaydedildi: %s" % ", ".join(os.path.basename(k) for k in kaydedilen), "tamam")
         self.geri_dugme.setEnabled(False)
         self.kaydet_dugme.setEnabled(False)
@@ -401,6 +419,20 @@ class MetotSayfasi(QWidget):
             self.metot.yeniden_adlandir(ad)
             self.baslik.setText(self.metot.ad)
             self.adi_degisti.emit()
+
+    def _kategori_yaz(self):
+        self.kategori_etiket.setText("Kategori: %s" % self.metot.kategori)
+
+    def _kategori_degistir(self):
+        from cekirdek.metotlar import kategorileri_listele
+        liste = kategorileri_listele()
+        mevcut = liste.index(self.metot.kategori) if self.metot.kategori in liste else 0
+        kat, tamam = QInputDialog.getItem(self, "Kategori", "Kategori seçin ya da yeni bir ad yazın:",
+                                          liste, mevcut, True)
+        if tamam and kat.strip():
+            self.metot.kategori_degistir(kat)
+            self._kategori_yaz()
+            self.kategori_degisti.emit()
 
     def _sil(self):
         if QMessageBox.question(

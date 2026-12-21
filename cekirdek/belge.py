@@ -12,7 +12,6 @@
 import datetime as dt
 import os
 import re
-import sys
 import warnings
 
 warnings.filterwarnings("ignore")
@@ -21,13 +20,6 @@ from motor.xlsx_paket import XlsxPaket, HataDeger  # noqa: E402
 from motor.excel_hesap import Hesaplayici, onbellekleri_guncelle  # noqa: E402
 
 from .metotlar import ROL_ADLARI  # noqa: E402
-
-
-def program_klasoru():
-    """Programın kendi klasörü (.exe olarak çalışırken de doğru yeri verir)."""
-    if getattr(sys, "frozen", False):
-        return getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def guvenli_klasor_adi(ad):

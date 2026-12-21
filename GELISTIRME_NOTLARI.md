@@ -10,6 +10,7 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Excel'ler aynen kalacak; uygulama **sadece veri girilen hücrelerin üstüne yazacak**, geri kalanını Excel formülleri hesaplayacak.
 - Çıktı olarak **sadece gelen dosyalar** (M.V. Excel, kalite kontrol kartı, Word) güncellenecek; ek dosya üretilmeyecek.
 - Solda **metot validasyonları listesi** (AKM, Florür, Klorür ...); **+ Yeni metot** ile elle eklenir.
+- Metotlar **kategorilere** göre gruplanır (Atıksu, Emisyon, Su ...); kategori başlığına tıklayınca açılır/kapanır.
 - Her metodun dosyaları (M.V. Excel, KK, Word) kendi sayfasındaki **Dosyalar** sekmesinden **bir kez** yüklenir; açılışta hiçbir şey sorulmaz.
 - **Ayarlar** sadece ortak ayarlar içerir: kaydetme şekli ve kayıt klasörü.
 - Kaydetme şekli Ayarlar'dan seçilir: **üzerine yaz** ya da **her kayıtta yeni kopya**.
@@ -20,7 +21,8 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 
 | # | Excel sayfası | Alan | Hücreler | Not |
 |---|---|---|---|---|
-| 1 | loq | Okunan değer (ppm) | D4 – D13 | 10 değer |
+| 1 | loq | Okunan değer (ppm) | D4 – D13 | 10 değer, elle girilir |
+| 2 | loq | LOQ teyit okunan değer | D23 – D27 | Yukarıdaki 10 ölçümden **rastgele 5'i** seçilir ("Başka 5 seç" ile yeniden seçilir) |
 
 Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine bir bölüm eklenir.
 
