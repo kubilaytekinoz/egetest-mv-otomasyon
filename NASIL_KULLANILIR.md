@@ -21,7 +21,7 @@ doldurulur ve GitHub'a hiçbir zaman gönderilmez.
 
 ## Güncelleme
 
-Penceredeki **⟳ GÜNCELLE** düğmesine basın.
+Sayfanın sağ üstündeki **Güncellemeleri denetle** düğmesine basın.
 - İlk basışta GitHub erişim anahtarı (token) sorulur. Bir kez girmeniz yeterli.
 - Yeni sürüm varsa iner, kurulur ve program yeniden açılır.
 - Eski sürüm `yedek` klasörüne alınır.
@@ -32,17 +32,33 @@ Sadece `egetest-mv-otomasyon` deposunu seçin ve **Contents: Read-only** izni ve
 
 ## Her çalışmada
 
-1. `VERI_GIRIS_KMVO70.xlsx` dosyasını açın (içinde şu anki veriler hazır).
-   Sadece **yeni/değişen** satırları düzeltin.
-   - **Sarı hücreler:** veri girişi
-   - **Yeşil hücreler:** tartım (ilk/son tartım, hacim). Tartım girilirse sonuç sütununu boş bırakın.
-     Sonuç, Excel'deki `(son-ilk)*katsayı/hacim` formülüyle hesaplanır.
-   - **GENEL sayfası:** personel listesi (operatör no, kısaltma, ad soyad) ve yeni revizyon bilgileri.
-     Revizyon no boş bırakılırsa Word'e revizyon satırı eklenmez.
-2. `calistir.bat` → dosyaları seçin → **ÇALIŞTIR**.
-3. `cikti\cikti_TARİH_SAAT` klasörü açılır. İçinde şunlar olur:
-   - M.V. Excel, KK kartı, Word raporu (aynı şifrelerle, **orijinallerin üzerine yazılmaz**)
-   - `KONTROL_RAPORU.txt`: tüm UYGUN / UYGUN DEĞİL sonuçları, ANOVA, KK limit dışı noktalar, uyarılar
+1. `calistir.bat` dosyasına çift tıklayın. Program tarayıcıda açılır; internet gerekmez, her şey bu
+   bilgisayarda çalışır. Siyah pencere program açık kaldığı sürece açık kalmalı.
+2. Dosyaları sayfanın solundaki alana sürükleyin. Dördünü birden bırakabilirsiniz; hangisinin ne
+   olduğunu program kendisi tanır.
+   - Veri giriş dosyası (zorunlu)
+   - Metot validasyon Excel'i (zorunlu)
+   - Kalite kontrol kartı ve Word raporu (isteğe bağlı)
+3. **Çalıştır**'a basın. Sağda şunlar görünür:
+   - Kriterlerin sonucu
+   - Kalite kontrol kartı grafiği (limit dışı noktalar işaretli)
+   - ANOVA ve hesaplanan değerler
+   - Word'de elle yapıştırılacak tabloların kontrol listesi
+4. Çıktılar soldan indirilebilir ya da **Çıktı klasörünü aç** ile açılabilir. Orijinal dosyaların
+   üzerine yazılmaz.
+
+İlk kez kullanırken: metot validasyon Excel'ini bırakıp **Mevcut Excel'den veri giriş dosyası
+oluştur**'a basın. Excel'deki veriler giriş dosyasına aktarılır, siz sadece değişen satırları
+düzeltirsiniz.
+
+Veri giriş dosyasında:
+- **Sarı hücreler:** veri girişi
+- **Yeşil hücreler:** tartım (ilk/son tartım, hacim). Tartım girilirse sonuç sütunu boş bırakılır;
+  sonuç Excel'deki `(son-ilk)*katsayı/hacim` formülüyle hesaplanır.
+- **GENEL sayfası:** personel listesi ve yeni revizyon bilgileri. Revizyon no boşsa Word'e revizyon
+  satırı eklenmez.
+
+Program ayrıca komut satırından da çalışır (ayrıntı için `python mv_otomasyon.py --help`).
 
 ## Program ne yapar?
 

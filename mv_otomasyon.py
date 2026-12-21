@@ -369,9 +369,8 @@ class Otomasyon:
                     self.yaz(hedef, s, "%s%d" % (col, r + 1), res[key])
                 for col, key in zip("CD", ("ss_top", "df_top")):
                     self.yaz(hedef, s, "%s%d" % (col, r + 3), res[key])
-                durum = "UYGUN (F < F ölçütü)" if res["F"] < res["F_kritik"] else "DİKKAT: F ≥ F ölçütü"
-                self.anova_sonuclari.append("%s %s mg/L: F=%.4f, F ölçütü=%.4f, p=%.4f -> %s" %
-                                            (s, sv, res["F"], res["F_kritik"], res["p"], durum))
+                self.anova_sonuclari.append({"sayfa": s, "seviye": sv, "F": res["F"], "F_kritik": res["F_kritik"],
+                                             "p": res["p"], "uygun": res["F"] < res["F_kritik"]})
         self.log("- %s: %d kayıt yazıldı" % (ad, len(kayitlar)))
         return {"gruplar": gruplar, "ayar": ayar}
 
@@ -527,91 +526,115 @@ class Otomasyon:
         self.uyarilar.extend(wd.notlar)
 
     # ---------------------------------------------------------------
-    def kontrol_raporu(self):
+    ONEMLI_DEGERLER = [
+        ("LOD", "loq", "D16"), ("LOQ (hesaplanan)", "loq", "D17"),
+        ("Tekrarlanabilirlik RSDpool", "TA1", "B40"), ("Tekrarüretilebilirlik RSDpool", "TÜ", "C53"),
+        ("Geri kazanım (ortalama)", "GERİ KAZANIM", "H29"),
+        ("Geri kazanım relatif belirsizliği", "GERİ KAZANIM", "H34"),
+        ("Örneklemeden gelen belirsizlik", "atıksu-örneklemeden gelen", "H25"),
+        ("Hacim ve cihaz belirsizliği", "hacim belirsizliği", "G7"),
+        ("Birleşik belirsizlik (örneklemeli)", "ÖRN.BELİRSİZLİK", "D11"),
+        ("Genişletilmiş belirsizlik (örneklemeli, k=2)", "ÖRN.BELİRSİZLİK", "D12"),
+        ("Birleşik belirsizlik (müşteri numunesi)", "BELİRSİZLİK", "D10"),
+        ("Genişletilmiş belirsizlik (müşteri numunesi, k=2)", "BELİRSİZLİK", "D11"),
+    ]
+
+    def ozet(self):
+        """Arayüz ve rapor için yapılandırılmış sonuç."""
         h = self.hesap["mv"]
-        satirlar = []
-        uygunsuz = 0
+        kriterler = []
         for (sayfa, ref), v in sorted(h.sonuc.items(), key=lambda kv: (h.wb.sheetnames.index(kv[0][0]),
                                                                           ref_ayir(kv[0][1])[1], sutun_no(ref_ayir(kv[0][1])[0]))):
-            if isinstance(v, str) and "UYGUN" in v.upper():
-                col, row = ref_ayir(ref)
-                ws = h.wb[sayfa]
-                etiket = ""
-                for cc in range(sutun_no(col) - 1, 0, -1):
-                    x = ws.cell(row, cc).value
-                    if isinstance(x, str) and not x.startswith("="):
-                        etiket = x.strip()
-                        break
-                ust = ""
-                for rr in range(row - 1, 0, -1):
-                    x = ws.cell(rr, sutun_no(col)).value
-                    if isinstance(x, str) and not x.startswith("=") and "UYGUN" not in x.upper():
-                        ust = x.strip()
-                        break
-                if "DEĞİL" in v.upper():
-                    uygunsuz += 1
-                satirlar.append("  %-22s %-6s %-28s %-14s %s" % (sayfa, ref, etiket[:28], ust[:14], v))
-        hatali = [(s, r, v) for (s, r), v in h.sonuc.items() if isinstance(v, HataDeger)]
-        out = []
-        out.append("METOT VALİDASYON OTOMASYONU - KONTROL RAPORU")
-        out.append("Tarih: %s" % dt.datetime.now().strftime("%d.%m.%Y %H:%M"))
-        out.append("Profil: %s" % self.profil["ad"])
-        out.append("Giriş dosyası: %s" % os.path.basename(self.giris_yolu))
-        out.append("Yazılan hücre sayısı: %d" % self.yazilan)
-        out.append("")
-        out.append("GENEL DURUM: %s" % ("TÜM KRİTERLER UYGUN" if uygunsuz == 0 else "%d KRİTER UYGUN DEĞİL" % uygunsuz))
-        out.append("")
-        out.append("UYGUNLUK SONUÇLARI (Excel formüllerinin sonucu)")
-        out.extend(satirlar)
-        out.append("")
-        out.append("ANOVA (Tek Etken, α=0,05)")
-        out.extend("  " + x for x in self.anova_sonuclari)
-        out.append("")
-        out.append("ÖNEMLİ DEĞERLER")
-        for ad, s, r in [("LOD", "loq", "D16"), ("LOQ (hesaplanan)", "loq", "D17"),
-                         ("Tekrarlanabilirlik RSDpool", "TA1", "B40"), ("Tekrarüretilebilirlik RSDpool", "TÜ", "C53"),
-                         ("Geri kazanım (ort.)", "GERİ KAZANIM", "H29"), ("Geri kazanım rel. belirsizlik", "GERİ KAZANIM", "H34"),
-                         ("Örneklemeden gelen bel.", "atıksu-örneklemeden gelen", "H25"),
-                         ("Hacim/cihaz belirsizliği", "hacim belirsizliği", "G7"),
-                         ("Birleşik belirsizlik (örneklemeli)", "ÖRN.BELİRSİZLİK", "D11"),
-                         ("Genişletilmiş bel. (örneklemeli, k=2)", "ÖRN.BELİRSİZLİK", "D12"),
-                         ("Birleşik belirsizlik (müşteri numunesi)", "BELİRSİZLİK", "D10"),
-                         ("Genişletilmiş bel. (müşteri numunesi, k=2)", "BELİRSİZLİK", "D11")]:
+            if not (isinstance(v, str) and "UYGUN" in v.upper()):
+                continue
+            col, row = ref_ayir(ref)
+            ws = h.wb[sayfa]
+            etiket = ""
+            for cc in range(sutun_no(col) - 1, 0, -1):
+                x = ws.cell(row, cc).value
+                if isinstance(x, str) and not x.startswith("="):
+                    etiket = x.strip()
+                    break
+            ust = ""
+            for rr in range(row - 1, 0, -1):
+                x = ws.cell(rr, sutun_no(col)).value
+                if isinstance(x, str) and not x.startswith("=") and "UYGUN" not in x.upper():
+                    ust = x.strip()
+                    break
+            kriterler.append({"sayfa": sayfa, "hucre": ref, "etiket": etiket, "grup": ust,
+                              "sonuc": v, "uygun": "DEĞİL" not in v.upper()})
+        degerler = []
+        for ad, s, r in self.ONEMLI_DEGERLER:
             if s in h.wb.sheetnames:
                 v = h.deger(s, r)
-                vs = ("%.5f" % v) if isinstance(v, float) else str(v)
-                out.append("  %-42s %s" % (ad, vs))
+                degerler.append({"ad": ad, "deger": v if isinstance(v, (int, float)) else None})
+        kk = None
         if "kk" in self.hesap:
             k = self.hesap["kk"]
-            out.append("")
-            out.append("KALİTE KONTROL KARTI")
-            for ad, r in [("Xort", "D9"), ("s", "E9"), ("AUL", "F9"), ("ÜUL", "G9"), ("AKL", "H9"), ("ÜKL", "I9")]:
-                v = k.deger("veriler", r)
-                out.append("  %-6s %s" % (ad, ("%.4f" % v) if isinstance(v, float) else v))
-            disari = []
+            lim = {ad: k.deger("veriler", r) for ad, r in
+                   [("Xort", "D9"), ("s", "E9"), ("AUL", "F9"), ("ÜUL", "G9"), ("AKL", "H9"), ("ÜKL", "I9")]}
+            noktalar = []
             for i in range(9, 90):
                 x = k.deger("veriler", "B%d" % i)
                 if isinstance(x, (int, float)):
-                    akl, ukl = k.deger("veriler", "H9"), k.deger("veriler", "I9")
-                    if isinstance(akl, float) and (x < akl or x > ukl):
-                        disari.append("%d. nokta (%.3f)" % (i - 8, x))
-            out.append("  Kontrol limiti dışı nokta: %s" % (", ".join(disari) if disari else "yok"))
-        if self.word_degisim:
-            out.append("")
-            out.append("WORD RAPORUNDA YAPILANLAR")
-            out.extend("  - " + x for x in self.word_degisim)
-            out.append("  ! Word'deki tablolar Excel'den RESİM olarak yapıştırılmış; bunlar otomatik değişmez.")
-            out.append("    Yeni Excel'den kopyalayıp 'Resim olarak yapıştır' ile değiştirin:")
-            out.extend("      * " + x for x in self.profil["word"].get("elle_guncellenecek_resimler", []))
-        if hatali:
-            out.append("")
-            out.append("HATA VEREN FORMÜLLER (dosyada zaten var olan)")
-            out.extend("  %s!%s -> %s" % x for x in hatali)
-        if self.uyarilar:
-            out.append("")
-            out.append("UYARILAR")
-            out.extend("  - " + u for u in self.uyarilar)
-        return "\n".join(out), uygunsuz
+                    t = k.deger("veriler", "M%d" % i)
+                    if isinstance(t, (int, float)):
+                        t = (dt.date(1899, 12, 30) + dt.timedelta(days=int(t))).strftime("%d.%m.%Y")
+                    noktalar.append({"no": i - 8, "x": x, "personel": k.deger("veriler", "L%d" % i),
+                                     "tarih": t if isinstance(t, str) else None})
+            ok = all(isinstance(v, float) for v in lim.values())
+            for n in noktalar:
+                n["durum"] = "normal"
+                if ok:
+                    if n["x"] < lim["AKL"] or n["x"] > lim["ÜKL"]:
+                        n["durum"] = "kontrol_disi"
+                    elif n["x"] < lim["AUL"] or n["x"] > lim["ÜUL"]:
+                        n["durum"] = "uyari"
+            kk = {"limitler": lim if ok else None, "noktalar": noktalar}
+        hatali = [{"sayfa": s, "hucre": r, "hata": str(v)} for (s, r), v in h.sonuc.items() if isinstance(v, HataDeger)]
+        uygunsuz = sum(1 for k in kriterler if not k["uygun"]) + sum(1 for a in self.anova_sonuclari if not a["uygun"])
+        return {
+            "profil": self.profil["ad"], "giris": os.path.basename(self.giris_yolu),
+            "yazilan": self.yazilan, "uygunsuz": uygunsuz,
+            "kriterler": kriterler, "anova": self.anova_sonuclari, "degerler": degerler, "kk": kk,
+            "word": self.word_degisim,
+            "resimler": self.profil.get("word", {}).get("elle_guncellenecek_resimler", []) if self.word_degisim else [],
+            "hatali": hatali, "uyarilar": self.uyarilar,
+        }
+
+    def kontrol_raporu(self):
+        o = self.ozet()
+        out = ["METOT VALİDASYON OTOMASYONU - KONTROL RAPORU",
+               "Tarih: %s" % dt.datetime.now().strftime("%d.%m.%Y %H:%M"),
+               "Profil: %s" % o["profil"], "Giriş dosyası: %s" % o["giris"],
+               "Yazılan hücre sayısı: %d" % o["yazilan"], "",
+               "GENEL DURUM: %s" % ("TÜM KRİTERLER UYGUN" if o["uygunsuz"] == 0 else "%d KRİTER UYGUN DEĞİL" % o["uygunsuz"]),
+               "", "UYGUNLUK SONUÇLARI (Excel formüllerinin sonucu)"]
+        out += ["  %-22s %-6s %-28s %-14s %s" % (k["sayfa"], k["hucre"], k["etiket"][:28], k["grup"][:14], k["sonuc"])
+                for k in o["kriterler"]]
+        out += ["", "ANOVA (Tek Etken, α=0,05)"]
+        out += ["  %s %s mg/L: F=%.4f, F ölçütü=%.4f, p=%.4f -> %s" %
+                (a["sayfa"], a["seviye"], a["F"], a["F_kritik"], a["p"], "UYGUN" if a["uygun"] else "DİKKAT: F ≥ F ölçütü")
+                for a in o["anova"]]
+        out += ["", "ÖNEMLİ DEĞERLER"]
+        out += ["  %-48s %s" % (d["ad"], "%.5f" % d["deger"] if d["deger"] is not None else "-") for d in o["degerler"]]
+        if o["kk"]:
+            out += ["", "KALİTE KONTROL KARTI"]
+            if o["kk"]["limitler"]:
+                out += ["  %-6s %.4f" % (k, v) for k, v in o["kk"]["limitler"].items()]
+            dis = ["%d. nokta (%.3f)" % (n["no"], n["x"]) for n in o["kk"]["noktalar"] if n["durum"] == "kontrol_disi"]
+            out.append("  Kontrol limiti dışı nokta: %s" % (", ".join(dis) if dis else "yok"))
+        if o["word"]:
+            out += ["", "WORD RAPORUNDA YAPILANLAR"] + ["  - " + x for x in o["word"]]
+            out += ["  ! Word'deki tablolar Excel'den RESİM olarak yapıştırılmış; bunlar otomatik değişmez.",
+                    "    Yeni Excel'den kopyalayıp 'Resim olarak yapıştır' ile değiştirin:"]
+            out += ["      * " + x for x in o["resimler"]]
+        if o["hatali"]:
+            out += ["", "HATA VEREN FORMÜLLER (dosyada zaten var olan)"]
+            out += ["  %s!%s -> %s" % (x["sayfa"], x["hucre"], x["hata"]) for x in o["hatali"]]
+        if o["uyarilar"]:
+            out += ["", "UYARILAR"] + ["  - " + u for u in o["uyarilar"]]
+        return "\n".join(out), o["uygunsuz"]
 
     def kaydet(self):
         zaman = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -744,7 +767,10 @@ def pencere():
 
 
 def main():
-    if len(sys.argv) == 1:
+    if len(sys.argv) == 1 or sys.argv[1:] == ["--yeniden"]:
+        import web_arayuz
+        return web_arayuz.baslat()
+    if sys.argv[1:] == ["--pencere"]:
         return pencere()
     ap = argparse.ArgumentParser(description="EGETEST metot validasyon otomasyonu")
     ap.add_argument("--profil", required=True)
