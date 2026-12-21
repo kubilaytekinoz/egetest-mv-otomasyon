@@ -16,7 +16,7 @@ from .metot_sayfasi import MetotSayfasi
 from .ayarlar_ekrani import AyarlarEkrani
 from .personel_ekrani import PersonelEkrani
 
-SURUM = "2.4.0"
+SURUM = "2.5.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -208,9 +208,25 @@ class AnaPencere(QMainWindow):
     # Sol menüyü daraltma / açma
     # ------------------------------------------------------------------
     def menuyu_daralt_ac(self):
+        """Kullanıcı ‹ / › düğmesine bastı: tercihi kaydet."""
         dar = self.kenar.width() > self.DAR
         self.ayarlar["menu_dar"] = dar
+        self._oto_dar = False
         self._menu_genisligi(self.DAR if dar else self.GENIS)
+
+    OTO_DARALMA = 1240   # pencere bundan darsa menü kendiliğinden daralır (tercih kaydedilmez)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.ayarlar["menu_dar"]:
+            return                              # kullanıcı zaten dar istiyor
+        dar_olmali = self.width() < self.OTO_DARALMA
+        if dar_olmali and self.kenar.width() > self.DAR:
+            self._oto_dar = True
+            self._menu_genisligi(self.DAR, anim=False)
+        elif not dar_olmali and getattr(self, "_oto_dar", False):
+            self._oto_dar = False
+            self._menu_genisligi(self.GENIS, anim=False)
 
     def _menu_genisligi(self, hedef, anim=True):
         dar = hedef == self.DAR

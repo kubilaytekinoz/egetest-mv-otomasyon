@@ -143,12 +143,13 @@ QScrollArea {{ border: none; background: transparent; }}
 #ipucu {{ color: #7C8B86; font-size: 9pt; }}
 QLineEdit[hatali="true"] {{ border: 1px solid {hata}; background: #FDF1EF; }}
 QDateEdit {{
-    border: 1px solid #B9C7C2; border-radius: 4px; padding: 6px 9px; background: #FFFFFF;
+    border: 1px solid #B9C7C2; border-radius: 4px; padding: 0 9px; background: #FFFFFF;
     font-family: {sayi}; font-size: 10.5pt;
 }}
 QDateEdit:focus {{ border-color: {vurgu}; }}
 QDateEdit::drop-down, QComboBox::drop-down {{ border: none; width: 22px; }}
-QComboBox {{ padding: 6px 9px; }}
+QComboBox {{ padding: 0 9px; }}
+QLineEdit {{ padding: 0 9px; }}
 QComboBox QAbstractItemView {{
     border: 1px solid {cizgi}; background: #FFFFFF; selection-background-color: #D7EAE7;
     selection-color: {murekkep}; outline: none; padding: 4px;
@@ -169,7 +170,7 @@ QDateEdit#hucreTarih {{
 QDateEdit#hucreTarih:hover {{ background: #EEF3F1; }}
 QDateEdit#hucreTarih:disabled {{ color: {ikincil}; }}
 QDateEdit:disabled {{ color: {ikincil}; background: #F4F7F5; }}
-QCheckBox {{ spacing: 7px; color: {ikincil}; font-size: 9pt; }}
+QCheckBox {{ spacing: 7px; color: {ikincil}; font-size: 9pt; padding-top: 2px; }}
 QCheckBox::indicator {{ width: 15px; height: 15px; }}
 
 /* ---------- personel ---------- */
@@ -192,6 +193,10 @@ QScrollBar::handle:vertical:hover {{ background: #A8B8B2; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 #menuKaydir QScrollBar::handle:vertical {{ background: #2E4E47; }}
+
+/* giriş kutularının yüksekliği her yerde aynı */
+QLineEdit, QComboBox, QDateEdit {{ min-height: 32px; }}
+QTableWidget QLineEdit, QComboBox#hucreSecim, QDateEdit#hucreTarih {{ min-height: 0; }}
 
 QToolTip {{ background: {murekkep}; color: #FFFFFF; border: none; padding: 6px 8px; }}
 """.format(yazi=YAZI, sayi=SAYI, **RENK)
