@@ -6,22 +6,35 @@ Excel (.xlsx) dosyasını XML seviyesinde açıp sadece istenen hücrelere değe
 - Grafik, resim, çizim, stil, korumalar olduğu gibi kalır (openpyxl ile kaydedilmez).
 - Şifreli dosyaları açar ve aynı şifreyle tekrar şifreleyerek kaydeder.
 """
+# ---------------------------------------------------------------------------
+# NE İŞE YARAR?
+# Bir .xlsx dosyası aslında içinde XML (metin) dosyaları olan bir ZIP'tir.
+#   xl/workbook.xml          -> sayfa adları
+#   xl/worksheets/sheet1.xml -> bir sayfanın hücreleri
+#   xl/charts/chart1.xml     -> grafikler
+# Bu dosya Excel'i ZIP olarak açar, SADECE istediğimiz hücrenin XML'ini değiştirir,
+# geri kalan her şeyi (grafik, resim, stil, şifre) bayt bayt aynen bırakır.
+# openpyxl ile kaydetseydik grafikler ve resimler kaybolurdu; bu yüzden böyle yapıyoruz.
+# ---------------------------------------------------------------------------
 import io
 import re
 import zipfile
 import datetime as dt
 from lxml import etree
 
+# Excel XML'inde kullanılan ad alanları (Excel'in kendi standart adresleri, değiştirmeyin)
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 RNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 PNS = "http://schemas.openxmlformats.org/package/2006/relationships"
 N = "{%s}" % NS
 
 
+# Formül olan bir hücreye yazmaya çalışırsak bu hata fırlatılır -> formüller korunur.
 class FormulHucresiHatasi(Exception):
     pass
 
 
+# Şifreli dosyayı açar. Şifre listesini sırayla dener (ör. ['egetest', '5858']).
 def sifre_coz(veri: bytes, sifreler):
     """Şifreli Office dosyasını çözer. (cozulmus_bytes, kullanilan_sifre) döner."""
     if veri[:4] == b"PK\x03\x04":
@@ -39,6 +52,7 @@ def sifre_coz(veri: bytes, sifreler):
     raise ValueError("Dosya şifreli ve verilen şifrelerle açılamadı.")
 
 
+# Kaydederken dosyayı tekrar aynı şifreyle kilitler.
 def sifrele(veri: bytes, sifre):
     if not sifre:
         return veri
@@ -48,6 +62,7 @@ def sifrele(veri: bytes, sifre):
     return out.getvalue()
 
 
+# 'D12' -> ('D', 12) gibi hücre adresini sütun harfi ve satır numarasına ayırır.
 def ref_ayir(ref):
     m = re.match(r"^\$?([A-Z]+)\$?(\d+)$", ref.upper())
     if not m:
@@ -55,6 +70,7 @@ def ref_ayir(ref):
     return m.group(1), int(m.group(2))
 
 
+# 'A'->1, 'B'->2, 'AA'->27 ... (sütun harfini sayıya çevirir)
 def sutun_no(harf):
     n = 0
     for ch in harf:
@@ -70,6 +86,7 @@ def sutun_harf(n):
     return s
 
 
+# Excel tarihleri 30.12.1899'dan beri geçen gün sayısı olarak tutar. Ör: 01.01.2024 = 45292
 def excel_tarih(d):
     if isinstance(d, dt.datetime):
         d0 = dt.datetime(1899, 12, 30)
@@ -79,6 +96,11 @@ def excel_tarih(d):
     raise TypeError(d)
 
 
+# ANA SINIF: bir Excel dosyasını temsil eder.
+# Kullanımı:
+#     pk = XlsxPaket("dosya.xlsx", ["sifre1", "sifre2"])
+#     pk.yaz("loq", "D4", 10.4)      # loq sayfası D4 hücresine 10,4 yaz
+#     pk.kaydet("yeni.xlsx")          # aynı şifreyle kaydet
 class XlsxPaket:
     def __init__(self, yol, sifreler=None):
         ham = open(yol, "rb").read()
@@ -100,6 +122,7 @@ class XlsxPaket:
             self._agaclar[yol] = etree.fromstring(self.parcalar[yol])
         return self._agaclar[yol]
 
+    # Sayfa adı -> içindeki XML dosyasının yolu  (ör. 'loq' -> 'xl/worksheets/sheet2.xml')
     def _sayfa_yollari(self):
         wb = self._xml("xl/workbook.xml")
         rels = etree.fromstring(self.parcalar["xl/_rels/workbook.xml.rels"])
@@ -115,6 +138,7 @@ class XlsxPaket:
     def sayfa_var(self, ad):
         return ad in self.sayfalar
 
+    # Verilen hücrenin XML elemanını bulur; yoksa (olustur=True ise) satırı/hücreyi oluşturur.
     def _hucre(self, sayfa, ref, olustur=True):
         if sayfa not in self.sayfalar:
             raise KeyError("Sayfa bulunamadı: %s" % sayfa)
@@ -171,6 +195,7 @@ class XlsxPaket:
                 del row.attrib["spans"]
         return c, yol
 
+    # Yeni oluşturulan hücreye, üstündeki hücrenin biçimini (yazı tipi, kenarlık, sayı biçimi) verir.
     def _stil_bul(self, sd, harf, satir):
         bulunan = None
         for r in sd.iterchildren(N + "row"):
@@ -183,10 +208,14 @@ class XlsxPaket:
         return bulunan
 
     # ---- dışa açık -------------------------------------------------------
+    # Hücrede formül var mı? (True/False)
     def formul_mu(self, sayfa, ref):
         c, _ = self._hucre(sayfa, ref, olustur=False)
         return c is not None and c.find(N + "f") is not None
 
+    # HÜCREYE DEĞER YAZAR. Programın en önemli fonksiyonu.
+    # - Hücrede formül varsa YAZMAZ, hata verir (formüller korunur).
+    # - deger: sayı, yazı, tarih ya da None (None = hücreyi boşalt).
     def yaz(self, sayfa, ref, deger):
         """deger: None (temizle), sayı, metin, tarih."""
         c, yol = self._hucre(sayfa, ref, olustur=deger is not None)
@@ -220,6 +249,8 @@ class XlsxPaket:
                 t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
         self.degisen.add(yol)
 
+    # Formül hücresinde ekranda görünen son sonucu günceller (formülün kendisine dokunmaz).
+    # Excel dosyayı açınca zaten yeniden hesaplar; bu, dosya Excel'de açılmadan da doğru sonucun görünmesi için.
     def onbellek_yaz(self, sayfa, ref, deger):
         """Formül hücresinin önbellek (gösterilen) değerini günceller; formüle dokunmaz."""
         c, yol = self._hucre(sayfa, ref, olustur=False)
@@ -249,6 +280,8 @@ class XlsxPaket:
         self.parcalar[yol] = veri
         self._agaclar.pop(yol, None)
 
+    # Dosyayı kaydeder. fullCalcOnLoad: 'Excel açılınca tüm formülleri yeniden hesapla' işareti.
+    # Bu yüzden Excel kapatırken 'kaydedilsin mi?' diye sorabilir, normaldir.
     def kaydet(self, yol, sifre="__ayni__", tam_hesapla=True):
         # Excel açılışta her şeyi yeniden hesaplasın
         if tam_hesapla:
@@ -276,6 +309,7 @@ class XlsxPaket:
             f.write(veri)
         return yol
 
+    # Dosyanın şu anki (şifresiz) halini bellekte verir; formül hesaplamak için kullanılır.
     def zip_bytes(self):
         """Şifresiz, güncel hali (hesaplama için)."""
         out = io.BytesIO()
@@ -291,6 +325,7 @@ class XlsxPaket:
         return out.getvalue()
 
 
+# Excel hata değerleri (#REF!, #DIV/0! gibi) için özel tip.
 class HataDeger(str):
     """Excel hata değeri (#REF!, #DIV/0! ...)."""
     pass

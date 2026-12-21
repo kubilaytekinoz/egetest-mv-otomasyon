@@ -4,9 +4,18 @@ Excel 'Veri Çözümleme > Anova: Tek Etken' aracının çıktısını üretir.
 (Excel'de bu tablolar formül değil, aracın yapıştırdığı sabit sayılardır.)
 Ek kütüphane gerektirmez.
 """
+# ---------------------------------------------------------------------------
+# NE İŞE YARAR?
+# Excel'deki TA-ANOVA ve TÜ-ANOVA sayfalarındaki tablolar formül DEĞİL;
+# 'Veri > Veri Çözümleme > Anova: Tek Etken' aracının yapıştırdığı sabit sayılar.
+# Veri değişince kendiliğinden güncellenmezler. Bu dosya aynı hesabı yapar
+# ve sonuçları aynı hücrelere yazmamızı sağlar.
+# Test: Excel'in çıktısıyla birebir aynı (F=0,3294 / p=0,7236 / F ölçütü=3,5546).
+# ---------------------------------------------------------------------------
 import math
 
 
+# Aşağıdaki iki fonksiyon F dağılımının matematiği (p değeri için). Değiştirmeye gerek yok.
 def _betacf(a, b, x):
     MAXIT, EPS, FPMIN = 300, 3e-16, 1e-300
     qab, qap, qam = a + b, a + 1.0, a - 1.0
@@ -53,6 +62,7 @@ def betai(a, b, x):
     return 1.0 - bt * _betacf(b, a, 1 - x) / b
 
 
+# p değeri: Excel'deki F.DAĞ.SAĞK fonksiyonu
 def f_sag_kuyruk(F, d1, d2):
     """F.DIST.RT"""
     if F <= 0:
@@ -61,6 +71,7 @@ def f_sag_kuyruk(F, d1, d2):
     return betai(d2 / 2.0, d1 / 2.0, x)
 
 
+# F ölçütü: Excel'deki F.TERS.SAĞK(0,05; ...) fonksiyonu
 def f_kritik(alfa, d1, d2):
     """F.INV.RT"""
     lo, hi = 0.0, 1.0
@@ -75,6 +86,12 @@ def f_kritik(alfa, d1, d2):
     return (lo + hi) / 2
 
 
+# ASIL HESAP. gruplar = her personelin ölçümleri, ör:
+#    [[10.4, 10.6, ...],   # ST
+#     [10.3,  9.8, ...],   # MA
+#     [10.45, 10.85, ...]] # RA
+# Sonuç: Excel tablosundaki her sayı (Say, Toplam, Ortalama, Varyans, SS, df, MS, F, P, F ölçütü).
+# F < F ölçütü ise personeller arasında anlamlı fark yok -> UYGUN.
 def tek_etken(gruplar, alfa=0.05):
     """gruplar: [[x,...], ...]  -> dict (Excel çıktısındaki tüm sayılar)"""
     ozet = []

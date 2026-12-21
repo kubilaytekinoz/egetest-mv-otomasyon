@@ -7,6 +7,15 @@ sayılar, grafik önbellekleri). Formüller Excel'den aynen okunur; burada yeni
 bir hesap yöntemi tanımlanmaz. Excel dosyası açıldığında Excel zaten her şeyi
 kendisi yeniden hesaplar (fullCalcOnLoad).
 """
+# ---------------------------------------------------------------------------
+# NE İŞE YARAR?
+# Excel'deki formülleri (ör. =AVERAGE(D4:D13)) Excel olmadan Python'da çalıştırır.
+# Formülleri BİZ yazmıyoruz; Excel dosyasının içinden aynen okuyoruz ve çalıştırıyoruz.
+# Böylece:
+#   * Excel açılmadan sonuçları (UYGUN / UYGUN DEĞİL, LOQ, RSD...) ekranda gösterebiliriz
+#   * Word'e yazılacak sayıları alabiliriz
+# Test: orijinal dosyadaki 1147 formülün hepsi Excel'in sonucuyla birebir aynı çıktı.
+# ---------------------------------------------------------------------------
 import io
 import math
 
@@ -23,12 +32,14 @@ from .xlsx_paket import HataDeger
 warnings.filterwarnings("ignore")
 
 
+# Formül hesaplanırken Excel hatası oluşursa (#DIV/0! gibi) kullanılır.
 class ExcelHata(Exception):
     def __init__(self, kod):
         super().__init__(kod)
         self.kod = kod
 
 
+# Fonksiyonlara gelen değerlerden sadece sayıları süzer (boş ve yazı hücreleri atlanır, Excel gibi).
 def _sayilar(args):
     for a in args:
         v = a()
@@ -52,6 +63,8 @@ def _sayilar(args):
                     raise ExcelHata("#VALUE!")
 
 
+# ----- Excel fonksiyonlarının Python karşılıkları -----
+# AVERAGE = ORTALAMA
 def _AVERAGE(*a):
     s = list(_sayilar(a))
     if not s:
@@ -59,6 +72,7 @@ def _AVERAGE(*a):
     return sum(s) / len(s)
 
 
+# STDEV = STDSAPMA (örneklem standart sapması, n-1)
 def _STDEV(*a):
     s = list(_sayilar(a))
     if len(s) < 2:
@@ -103,6 +117,7 @@ def _tek(x):
     return float(v)
 
 
+# IF = EĞER(koşul; doğruysa; yanlışsa)
 def _IF(kosul, evet=lambda: True, hayir=lambda: False):
     k = kosul()
     if isinstance(k, list):
@@ -128,6 +143,9 @@ def _ROUND(x, n):
     return math.floor(abs(v) * f + 0.5) / f * (1 if v >= 0 else -1)
 
 
+# Excel'deki fonksiyon adı -> Python karşılığı.
+# Excel dosyasında burada olmayan bir fonksiyon geçerse o formül hesaplanmaz ve
+# olduğu gibi bırakılır (Excel açılınca kendisi hesaplar). Yeni fonksiyon gerekirse buraya eklenir.
 FONKSIYONLAR = {
     "AVERAGE": _AVERAGE, "ORTALAMA": _AVERAGE,
     "STDEV": _STDEV, "STDEV.S": _STDEV, "STDSAPMA": _STDEV,
@@ -166,6 +184,10 @@ def _deger_hazirla(v):
     return v
 
 
+# ANA SINIF: bir Excel dosyasının tüm formüllerini hesaplar.
+# Kullanımı:
+#     h = Hesaplayici(pk.zip_bytes())
+#     h.deger("loq", "D17")     # -> 4.28 (LOQ)
 class Hesaplayici:
     def __init__(self, xlsx_bytes):
         self.wb = load_workbook(io.BytesIO(xlsx_bytes), data_only=False)
@@ -188,6 +210,7 @@ class Hesaplayici:
         self._derlenmis = {}
 
     # --- referanslar --------------------------------------------------------
+    # Bir hücrenin değerini verir; formülse önce hesaplar.
     def hucre(self, sayfa, ref):
         ref = ref.replace("$", "").upper()
         k = (sayfa, ref)
@@ -195,6 +218,7 @@ class Hesaplayici:
             return self._formul(k)
         return self.sabitler.get(k)
 
+    # 'B9:B29' gibi bir aralıktaki tüm değerleri liste olarak verir.
     def aralik(self, sayfa, ref):
         ref = ref.replace("$", "").upper()
         c1, r1, c2, r2 = range_boundaries(ref)
@@ -204,6 +228,7 @@ class Hesaplayici:
                 out.append(self.hucre(sayfa, "%s%d" % (get_column_letter(c), r)))
         return out
 
+    # Formülü hesaplar ve sonucu hafızada tutar (aynı formül iki kez hesaplanmaz).
     def _formul(self, k):
         if k in self.sonuc:
             v = self.sonuc[k]
@@ -232,6 +257,9 @@ class Hesaplayici:
         return v
 
     # --- derleyici ----------------------------------------------------------
+    # Excel formülünü Python koduna çevirir. Örnek:
+    #    =AVERAGE(D4:D13)*10   ->   _F['AVERAGE'](lambda: _r('loq','D4:D13')) * 10.0
+    # openpyxl'in Tokenizer'ı formülü parçalara (sayı, hücre, fonksiyon, işlem) ayırıyor.
     def _derle(self, sayfa, formul):
         anahtar = (sayfa, formul)
         if anahtar in self._derlenmis:
@@ -321,6 +349,7 @@ class Hesaplayici:
             return "_r(%r, %r)" % (s, r)
         return "_c(%r, %r)" % (s, r)
 
+    # Dosyadaki bütün formülleri hesaplar.
     def hepsini_hesapla(self):
         for k in self.formuller:
             try:
@@ -329,6 +358,7 @@ class Hesaplayici:
                 self.sonuc[k] = DESTEKSIZ
         return {k: v for k, v in self.sonuc.items() if v is not DESTEKSIZ}
 
+    # Dışarıdan kullanım için: istenen hücrenin sonucunu verir.
     def deger(self, sayfa, ref):
         ref = ref.replace("$", "").upper()
         k = (sayfa, ref)
@@ -354,6 +384,7 @@ def _hata_firlat(kod):
     raise ExcelHata(kod)
 
 
+# Tüm formülleri hesaplayıp sonuçlarını dosyaya 'görünen değer' olarak yazar.
 def onbellekleri_guncelle(paket):
     """Paketteki tüm formül hücrelerini hesaplar ve gösterilen değerlerini yazar.
     Hesaplanamayanlar olduğu gibi bırakılır. (Hesaplayici, desteklenmeyen_sayisi) döner."""

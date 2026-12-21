@@ -4,6 +4,17 @@ Word (.docx) raporunda biçimi bozmadan metin/sayı günceller, revizyon satır�
 sayfa başlığındaki revizyon no/tarihini değiştirir, personel listesini yazar ve
 gömülü kalite kontrol grafiğinin verisini yeniler.
 """
+# ---------------------------------------------------------------------------
+# NE İŞE YARAR?
+# .docx de .xlsx gibi içinde XML olan bir ZIP'tir (word/document.xml = metin).
+# Bu dosya Word raporunda biçimi bozmadan şunları değiştirir:
+#   * metin içindeki sayılar (RSDpool, LOQ)
+#   * revizyon tablosuna yeni satır
+#   * sayfa başlığındaki revizyon no / tarih
+#   * 'Çalışmaya katılanlar' listesi
+#   * gömülü kalite kontrol grafiğinin verileri
+# DİKKAT: Word'deki tablolar Excel'den RESİM olarak yapıştırılmış; onlar değiştirilemez.
+# ---------------------------------------------------------------------------
 import copy
 import io
 import re
@@ -19,10 +30,13 @@ c_ = "{%s}" % C
 XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 
 
+# Bir Word elemanının (paragraf, hücre) düz metnini verir.
 def metin(el):
     return "".join(t.text or "" for t in el.iter(w + "t"))
 
 
+# Word bir cümleyi birden çok parçaya (run) bölebilir, ör: 'RSD' + 'POOL= 0,0' + '23'.
+# Bu fonksiyon parçalara bakmadan metindeki bir aralığı değiştirir ve yazı biçimini korur.
 def paragraf_aralik_degistir(p, bas, son, yeni):
     """Paragrafın düz metnindeki [bas, son) aralığını 'yeni' ile değiştirir;
     ilk karakterin bulunduğu çalışmanın (run) biçimini korur."""
@@ -55,6 +69,7 @@ def paragraf_metni_yaz(p, yeni):
         t.text = ""
 
 
+# 0.0227 -> '0,023' (Türkçe ondalık virgül)
 def tr_sayi(x, ondalik):
     return ("{:.%df}" % ondalik).format(float(x)).replace(".", ",")
 
@@ -69,6 +84,9 @@ def _grid_hucreleri(tr):
     return out
 
 
+# ANA SINIF: bir Word dosyasını temsil eder.
+#     wd = WordPaket("rapor.docx", ["5858"])
+#     wd.sayi_degistir(...); wd.kaydet("yeni.docx")
 class WordPaket:
     def __init__(self, yol, sifreler=None):
         ham = open(yol, "rb").read()
@@ -89,6 +107,7 @@ class WordPaket:
         return self.x("word/document.xml").find(w + "body")
 
     # --- sayılar ----------------------------------------------------------
+    # Metinde deseni bulur (ör. 'RSD POOL= 0,023'), sayıyı yenisiyle değiştirir. kacinci: kaçıncı eşleşme.
     def sayi_degistir(self, desen, kacinci, yeni_metin):
         rx = re.compile(desen)
         bulunan = 0
@@ -104,6 +123,7 @@ class WordPaket:
         return None
 
     # --- revizyon ---------------------------------------------------------
+    # Revizyon tablosuna, son dolu satırı kopyalayarak yeni satır ekler (biçim aynı kalır).
     def revizyon_ekle(self, tablo_no, rev_no, sayfa_no, tarih, aciklamalar):
         tablolar = self.govde.findall(w + "tbl")
         tbl = tablolar[tablo_no]
@@ -143,6 +163,7 @@ class WordPaket:
             paragraf_metni_yaz(p, a)
             tc.append(p)
 
+    # Her sayfanın üstündeki tabloda 'REVİZYON NO' ve 'REVİZYON TARİHİ' altını günceller.
     def baslik_revizyon(self, rev_no, tarih):
         for yol in list(self.parcalar):
             if not re.match(r"word/header\d*\.xml$", yol):
@@ -161,6 +182,7 @@ class WordPaket:
                                 paragraf_metni_yaz(ps[0], str(deger))
 
     # --- personel ---------------------------------------------------------
+    # 'Ad Soyad (Operatör n)' satırlarını yazar; kişi sayısı artarsa satır ekler, azalırsa siler.
     def personel_yaz(self, desen, personel):
         """personel: [(operatör_no, ad_soyad), ...]"""
         rx = re.compile(desen)
@@ -181,6 +203,7 @@ class WordPaket:
             p.getparent().remove(p)
 
     # --- grafik -----------------------------------------------------------
+    # Word içindeki grafiklerin verisini ve içlerindeki gömülü Excel'i yeniler.
     def grafikleri_guncelle(self, deger_fn, yeni_gomulu_xlsx=None):
         sayi = 0
         for yol in list(self.parcalar):
@@ -214,6 +237,8 @@ class WordPaket:
         open(yol, "wb").write(veri)
 
 
+# Grafik XML'inde her serinin 'veriler!$B$9:$B$89' gibi bir kaynak adresi ve
+# o anki değerlerin kopyası (önbellek) vardır. Bu fonksiyon kopyayı yeni değerlerle değiştirir.
 def grafik_onbellek_guncelle(kok, deger_fn):
     """Grafik XML'indeki (Excel veya Word içi) her seri için önbellek değerlerini
     deger_fn(sayfa, aralik) -> [değer,...] ile yeniden yazar."""
