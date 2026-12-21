@@ -11,7 +11,7 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Çıktı olarak **sadece gelen dosyalar** (M.V. Excel, kalite kontrol kartı, Word) güncellenecek; ek dosya üretilmeyecek.
 - Solda **metot validasyonları listesi** (AKM, Florür, Klorür ...); **+ Yeni metot** ile elle eklenir.
 - Metotlar **kategorilere** göre gruplanır (Atıksu, Emisyon, Su ...); kategori başlığına tıklayınca açılır/kapanır.
-- Her metodun dosyaları (M.V. Excel, KK, Word) kendi sayfasındaki **Dosyalar** sekmesinden **bir kez** yüklenir; açılışta hiçbir şey sorulmaz.
+- Her metodun dosyaları (M.V. Excel, KK, Word) kendi sayfasındaki **Dosyalar** adımından **bir kez** yüklenir; açılışta hiçbir şey sorulmaz.
 - **Ayarlar** sadece ortak ayarlar içerir: kaydetme şekli ve kayıt klasörü.
 - **Personel** ayrı bir sayfada bir kez girilir; kısaltma ad soyaddan üretilir (Merve Akarı → MA, Mehmet Akif Kızılkaya → MAK), elle değiştirilebilir. Excel'e kısaltma yazılır.
 - Sol menü bir düğmeyle **daraltılıp açılabilir** (durum hatırlanır).

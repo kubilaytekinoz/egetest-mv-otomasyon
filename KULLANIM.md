@@ -25,7 +25,7 @@ Sonuç: `dist\Egetest MV.exe`. Tek bir dosyadır; Python kurulu olmayan bilgisay
 
 ## Günlük kullanım
 
-Soldan metodu seçin, üstteki sekmelerden veri ekranını açın, beyaz hücrelere yazın
+Soldan metodu seçin, altında açılan adımlardan birine tıklayın, sarı hücrelere yazın
 (Enter ile alt satıra geçilir), sağdaki sonuçları kontrol edin, **Kaydet**'e (Ctrl+S) basın.
 
 ## Ayarlar nerede saklanır?

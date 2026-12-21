@@ -23,7 +23,7 @@ for N in [1, 2, 3, 4, 5]:
             for r, v in enumerate(vals):
                 p.yaz("TA1", "%s%d" % (L(c), 6 + r), v)
     h = Hesaplayici(p.zip_bytes())
-    hatalar = [k for k, f in h.formuller.items() if "#REF" in f]
+    hatalar = [k for k, f in h.formuller.items() if "#REF" in f and "#REF" not in o.formuller.get(k, "")]   # sadece yeni oluşanlar
     # beklenen
     rsd = {}
     ok = True
