@@ -28,6 +28,9 @@ Sonuç: `dist\Egetest MV.exe`. Tek bir dosyadır; Python kurulu olmayan bilgisay
 Soldan metodu seçin, altında açılan adımlardan birine tıklayın, sarı hücrelere yazın
 (Enter ile alt satıra geçilir), sağdaki sonuçları kontrol edin, **Kaydet**'e (Ctrl+S) basın.
 
+Yeni bir validasyona başlarken sağ üstteki **⋯** menüsünden **Yeni çalışma için ölçümleri boşalt**'ı seçin.
+Analistler ve cihaz bilgileri kalır; Kaydet'e basana kadar **Geri al** ile dönebilirsiniz.
+
 ## Ayarlar nerede saklanır?
 
 `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\`

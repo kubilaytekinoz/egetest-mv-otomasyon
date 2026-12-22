@@ -901,6 +901,15 @@ class MatrisEkrani(EkranIskeleti):
                 out[(sa, "%s%d" % (col, blok["toplam"]))] = res[key] if res else None
         return out
 
+    def onizleme_girisleri(self):
+        self._yapiyi_esitle()
+        return self._girisler(onizleme=True)
+
+    def temizle(self):
+        for k in self.veri:
+            self.veri[k] = [None] * self.tekrar
+        self._degisti()
+
     def girisler(self):
         self._yapiyi_esitle()
         if self._uyumlu():
@@ -1114,11 +1123,16 @@ class MatrisEkrani(EkranIskeleti):
     def _karar_hucreleri(self, s):
         """Bütün analist sütunlarındaki UYGUN / UYGUN DEĞİL hücreleri."""
         return ["%s%d" % (self._sutun(sv, a), r) for sv in range(self.seviye_sayisi)
-                for a in range(len(self.analistler)) for r in s["satirlar"]]
+                for a in range(len(self.analistler)) for r in s["satirlar"]
+                if self._kart_durumu(sv, a) in ("uygun", "degil")]      # boş kartı Excel "UYGUN" sayar, saymayalım
 
     def _sonuclari_goster(self):
         super()._sonuclari_goster()
         uyumlu = self._uyumlu()
+        if not any(v is not None for d in self.veri.values() for v in d):    # hiç ölçüm yokken anlamsız sayı görünmesin
+            for s, etiket in self.sonuc_etiketleri:
+                if not s.get("tur"):
+                    etiket.setText("–")
         for s, etiket in self.sonuc_etiketleri:
             if s.get("tur") == "matris_karar_ozet":
                 # her analist sütununun UYGUN / UYGUN DEĞİL hücreleri (sütun sayısı değişken)

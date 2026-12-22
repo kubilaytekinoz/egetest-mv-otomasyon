@@ -26,6 +26,7 @@ from .stil import RENK
 
 SATIR_YUKSEKLIGI = 36
 BASLIK_YUKSEKLIGI = 38
+GIRIS_ONDALIK = 6         # girilen sayılar en çok 6 ondalıkla gösterilir (terazi sapması 0,0001 gibi)
 ICERIK_GENISLIGI = 1000   # içerik pencereyle birlikte genişler ama bundan fazla yayılmaz
 PANEL_GENISLIGI = 320     # sağdaki sonuç paneli
 PANEL_DAR = 256           # dar pencerede panel en fazla bu kadar daralır (hiçbir zaman alta inmez)
@@ -232,7 +233,7 @@ def tablo_hazirla(tablo, sutunlar, satir_sayisi):
     # Başlık, altındaki değerlerle aynı tarafa yaslanır: sayılar sağda, yazılar solda
     for i, s in enumerate(sutunlar):
         baslik = QTableWidgetItem(s["baslik"])
-        sayi_sutunu = s.get("tur") in ESNEYEN and s["baslik"] != "No"
+        sayi_sutunu = s.get("tur") in ESNEYEN and s["baslik"] != "No" and not s.get("sola")
         baslik.setTextAlignment((Qt.AlignRight if sayi_sutunu else Qt.AlignLeft) | Qt.AlignVCenter)
         tablo.setHorizontalHeaderItem(i, baslik)
     tablo.verticalHeader().setVisible(False)
@@ -388,10 +389,10 @@ class EkranIskeleti(QWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         # önce içerik rahat genişliğini (720) alır, kalan yere göre panel 256 - 320 arasında olur
-        bos = self.width() - (KENAR_SOL + 720 + KENAR_SAG + 12 + 38)
+        bos = self.width() - (KENAR_SOL + 720 + KENAR_SAG + 12 + 50)
         g = max(PANEL_DAR, min(PANEL_GENISLIGI, bos))
         self.panel.setFixedWidth(g)
-        self._sag.setFixedWidth(g + 28 + 10)     # sağ boşluk + ince kaydırma çubuğu
+        self._sag.setFixedWidth(g + 10 + 28 + 12)     # sağ boşluk + ince kaydırma çubuğu
 
     def _icerik_en_az(self):
         """İçeriğin kesilmeden sığabileceği en dar genişlik. Tablolu ekranlar kendi tablolarına göre hesaplar."""
@@ -409,7 +410,7 @@ class EkranIskeleti(QWidget):
         ic.setObjectName("kaydirIc")
         sag.setWidget(ic)
         sl_dis = QVBoxLayout(ic)
-        sl_dis.setContentsMargins(0, 20, 28, 12)   # üstü içerikle aynı hizada
+        sl_dis.setContentsMargins(10, 20, 28, 12)   # üstü içerikle aynı hizada
         sl_dis.setAlignment(Qt.AlignTop)
         self.panel = QFrame()
         self.panel.setObjectName("sonucPanel")
@@ -516,6 +517,14 @@ class EkranIskeleti(QWidget):
                 etiket.setMinimumWidth(etiket.fontMetrics().horizontalAdvance(etiket.text()) + 6)
 
 
+    # ---- metot sayfasının kullandığı ortak işler ---------------------------
+    def onizleme_girisleri(self):
+        """Formülleri canlı hesaplamak için ekrandaki geçerli değerler."""
+        return self.girisler()
+
+    def temizle(self):
+        """Yeni çalışma: ölçümleri boşaltır (cihaz değerleri gibi kalıcı bilgiler durur)."""
+
     # ---- adımın durumu (sol menü ve Özet ekranı kullanır) ------------------
     def durum(self):
         """(durum, açıklama) — durum: 'uygun' | 'degil' | 'eksik' | 'bos'"""
@@ -562,7 +571,7 @@ class VeriEkrani(EkranIskeleti):
             kok.addSpacing(26)
 
         # ---- ana tablo ----
-        b = QLabel("Ölçümler")
+        b = QLabel(tanim.get("tablo_baslik", "Ölçümler"))
         b.setObjectName("bolumBaslik")
         ekle(b)
         kok.addSpacing(6)
@@ -666,6 +675,7 @@ class VeriEkrani(EkranIskeleti):
     def yukle(self):
         """Excel'deki mevcut değerleri ekrana doldurur."""
         self._yukleniyor = True
+        self._ilk = {}       # (satır, sütun) ya da bilgi id -> (ekrandaki yazı, dosyadaki tam değer)
         sayfa = self.tanim["sayfa"]
         for r in range(self.tablo.rowCount()):
             for c, s in enumerate(self.tanim["sutunlar"]):
@@ -685,15 +695,19 @@ class VeriEkrani(EkranIskeleti):
                 if s["baslik"] == "No":
                     metin = sayi_yazisi(v, 0)
                 elif s["tur"] == "hesap":
-                    metin = sayi_yazisi(v, 1, sade=False)     # % geri kazanım hep tek ondalık: 52,0
+                    metin = sayi_yazisi(v, s.get("ondalik", 1), sade=False)   # % geri kazanım tek ondalık: 52,0
                 else:
-                    metin = sayi_yazisi(v, 3)
-                self.tablo.setItem(r, c, hucre_ogesi(metin, s["tur"], sola=s["baslik"] == "No"))
+                    metin = sayi_yazisi(v, s.get("ondalik", GIRIS_ONDALIK)).strip()
+                if s["tur"] == "giris":
+                    self._ilk[(r, c)] = (metin, v)
+                self.tablo.setItem(r, c, hucre_ogesi(metin, s["tur"], sola=s["baslik"] == "No" or s.get("sola", False)))
         # bilgi kartı
         for b in self.bilgiler:
             w = self.bilgi_alanlari[b["id"]]
             if b["tur"] == "sayi":
-                w.setText(sayi_yazisi(self.belge.deger(sayfa, aralik_hucreleri(b["hucreler"][0])[0]), 3))
+                v = self.belge.deger(sayfa, aralik_hucreleri(b["hucreler"][0])[0])
+                w.setText(sayi_yazisi(v, GIRIS_ONDALIK))
+                self._ilk[b["id"]] = (w.text(), v)
                 w.setProperty("hatali", False)
             elif b["tur"] == "tarih":
                 tarihler = self._satir_tarihleri()
@@ -735,7 +749,7 @@ class VeriEkrani(EkranIskeleti):
                 self.hatali.discard(("bilgi", b["id"]))
                 w.setProperty("hatali", False)
                 if not yaziyor and sayi is not None:
-                    w.setText(sayi_yazisi(sayi, 3))
+                    w.setText(sayi_yazisi(sayi, GIRIS_ONDALIK))
             except ValueError:
                 self.hatali.add(("bilgi", b["id"]))
                 w.setProperty("hatali", True)
@@ -833,7 +847,7 @@ class VeriEkrani(EkranIskeleti):
         out = []
         for r in range(self.tablo.rowCount()):
             try:
-                out.append(sayi_oku(self.tablo.item(r, c).text()))
+                out.append(self._tam_deger((r, c), self.tablo.item(r, c).text()))
             except ValueError:
                 out.append(None)
         return out
@@ -899,7 +913,7 @@ class VeriEkrani(EkranIskeleti):
                 if tur == "kaynak":
                     metin = "%d. ölçüm" % (self.secilenler[r] + 1) if self.secilenler else "–"
                 elif tur == "secim":
-                    metin = sayi_yazisi(ana[self.secilenler[r]] if self.secilenler else self.dosyadaki_secim[r], 3)
+                    metin = sayi_yazisi(ana[self.secilenler[r]] if self.secilenler else self.dosyadaki_secim[r], GIRIS_ONDALIK)
                 elif tur == "secim_tarih":
                     d = tar[self.secilenler[r]] if self.secilenler and tar else self.dosyadaki_secim_tarih[r]
                     metin = d.strftime("%d.%m.%Y") if d else ""
@@ -952,7 +966,7 @@ class VeriEkrani(EkranIskeleti):
             if b["tur"] == "sayi":
                 if ("bilgi", b["id"]) in self.hatali:
                     continue
-                deger = sayi_oku(w.text())
+                deger = self._tam_deger(b["id"], w.text())
             elif b["tur"] == "tarih" and b.get("hucreler"):
                 d = tarih_oku(w)
                 deger = excel_tarihine(d) if onizleme else d
@@ -963,6 +977,25 @@ class VeriEkrani(EkranIskeleti):
                     out[(sayfa, h)] = deger
         return out
 
+    def _tam_deger(self, anahtar, yazi):
+        """Dokunulmayan hücre dosyadaki tam değeriyle kalır (ekranda yuvarlanmış görünse bile)."""
+        eski = self._ilk.get(anahtar)
+        return eski[1] if eski and eski[0] == yazi else sayi_oku(yazi)
+
+    def onizleme_girisleri(self):
+        return self.gecerli_girisler()
+
+    def temizle(self):
+        if self.tanim.get("kalici"):
+            return
+        for r in range(self.tablo.rowCount()):
+            for c in self.giris_sutunlari:
+                self.tablo.item(r, c).setText("")
+        if self.secim:
+            self.secilenler = None
+            self.dosyadaki_secim = [None] * self._secim_satir_sayisi()
+            self._secim_ciz()
+
     def _tablo_girisleri(self, sadece_gecerli=False):
         out = {}
         sayfa = self.tanim["sayfa"]
@@ -972,7 +1005,8 @@ class VeriEkrani(EkranIskeleti):
             for c in self.giris_sutunlari:
                 if sadece_gecerli and (r, c) in self.hatali:
                     continue
-                out[(sayfa, self._hucre(r, self.tanim["sutunlar"][c]))] = sayi_oku(self.tablo.item(r, c).text())
+                out[(sayfa, self._hucre(r, self.tanim["sutunlar"][c]))] = self._tam_deger(
+                    (r, c), self.tablo.item(r, c).text())
             if self.personel_sutunu is not None:
                 s = self.tanim["sutunlar"][self.personel_sutunu]
                 out[(sayfa, self._hucre(r, s))] = per[r] or None
@@ -1022,7 +1056,7 @@ class VeriEkrani(EkranIskeleti):
             it.setData(Qt.BackgroundRole, None)
             it.setToolTip("")
             self._yukleniyor = True
-            it.setText(sayi_yazisi(sayi, 3))   # 10,40 -> 10,4 (sade gösterim)
+            it.setText(sayi_yazisi(sayi, GIRIS_ONDALIK))   # 10,40 -> 10,4 (sade gösterim)
             self._yukleniyor = False
         except ValueError:
             self.hatali.add(anahtar)
@@ -1039,7 +1073,9 @@ class VeriEkrani(EkranIskeleti):
             if s["tur"] == "hesap":
                 for r in range(self.tablo.rowCount()):
                     v = self.belge.deger(self.tanim["sayfa"], self._hucre(r, s))
-                    self.tablo.item(r, c).setText(sayi_yazisi(v, 1, sade=False))
+                    if self.giris_sutunlari and not any(self.tablo.item(r, g).text().strip() for g in self.giris_sutunlari):
+                        v = None                  # ölçüm girilmeden %0,0 görünmesin
+                    self.tablo.item(r, c).setText(sayi_yazisi(v, s.get("ondalik", 1), sade=False))
         self._yukleniyor = False
         if self.secim:
             self._secim_ciz()

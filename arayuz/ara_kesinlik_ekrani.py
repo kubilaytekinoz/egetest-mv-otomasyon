@@ -588,7 +588,8 @@ class AraKesinlikEkrani(MatrisEkrani):
             t.setItem(s, len(self.istatistikler) + 1, it)
 
     def _karar_hucreleri(self, _s):
-        return ["%s%d" % (c, self.ort + i["karar"]) for c in self.yapi["sutunlar"]
+        return ["%s%d" % (c, self.ort + i["karar"]) for sv, c in enumerate(self.yapi["sutunlar"])
+                if any(self._kart_durumu(sv, a) != "bos" for a in range(len(self.analistler)))
                 for i in self.istatistikler if i.get("karar")]
 
     def durum(self):

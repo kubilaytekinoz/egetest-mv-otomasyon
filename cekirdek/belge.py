@@ -71,6 +71,7 @@ class CalismaBelgesi:
         Dosyaya ancak Kaydet'te yazılır; 'Değişiklikleri geri al' dosyadaki hali geri getirir."""
         islem(self.paket)
         self.hesap = Hesaplayici(self.paket.zip_bytes())
+        self.yapi_no = getattr(self, "yapi_no", 0) + 1     # diğer ekranlar önizlemelerini yeniden yazsın
 
     # --- canlı hesap -------------------------------------------------------
     def onizle(self, girisler):

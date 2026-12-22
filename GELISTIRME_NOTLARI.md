@@ -87,6 +87,17 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
+**Belirsizlik ekranları (3.3.0)**
+- Hacim: D (değer) ve E (sapma) girilir; faktörler salt okunur. `"kalici": true` olduğu için "ölçümleri boşalt" dokunmaz.
+- Örnekleme (`tur: ornekleme`): 6. satırdan ORTALAMA satırına kadar A:E bilgiler, F:I sonuçlar. Nokta sayısı 2-30; sadece A:M kayar,
+  hesap bloğunun altındaki boş satırlar kullanılır, 55. satırdaki örnek tablo ve sağdaki şekiller yerinde kalır.
+- Toplam (`tur: toplam`): BELİRSİZLİK ve ÖRN.BELİRSİZLİK, sadece gösterim. Pay = u² / toplam u².
+- Yapı değişince (`belge.yapi_no`) bütün ekranlar değerlerini yeniden önizletir; yoksa kaydedilmemiş girişler canlı toplamdan düşerdi.
+- **Kalite birimine sorulacak, dokunulmadı:**
+  1. ÖRN.BELİRSİZLİK D7, örnekleme RSD(S) (H22) yerine H25'i (between target: tesisler arası fark) alıyor.
+  2. Örnekleme H21: `SQRT(H19*H19)-(M17)` parantezi; `SQRT(H19^2-M17)` olmalı gibi.
+  3. Hacim: dağılım "Dikdörtgen" yazıyor ama etüv ve terazide faktör 2; terazi sapması 1 g'a oranlanıyor.
+
 **LOQ doğrulaması notları**
 - t tablosu sayfadaki iki resimden (f 1–10 ve 11–21) tek tek aktarıldı; 231 değerin hepsi scipy ile kontrol edildi, fark yok.
 - D16 şu an `loq!D15`'i (10 LOQ ölçümünün std sapması) alıyor. Teyit std sapması (`loq!D29`) mı olmalı? **Kalite birimine sorulacak**, şimdilik dokunulmadı.
@@ -108,6 +119,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - [ ] Sayfalar: her metodun Excel'inde hangi hücrelere veri girileceği (kullanıcıyla tek tek konuşulacak)
 - [ ] Diğer veri giriş alanları (kullanıcı sırayla söyleyecek)
 - [ ] Personel sayısına göre Excel'e sütun ekleme
+- [ ] Word raporunun programdan güncellenmesi
 - [ ] LOQ doğrulaması: n değerinin nereden geleceği netleşince otomatik yap; D16 için kalite birimi cevabı
 - [x] Analist sayısına göre Excel'e sütun ekleme/çıkarma (TA1, TA-ANOVA). TÜ ve diğerleri sırası gelince
 - [ ] Arayüzün genel elden geçirilmesi (kullanıcı hâlâ beğenmiyor)

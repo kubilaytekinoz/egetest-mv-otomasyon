@@ -20,6 +20,8 @@ from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
 from .ara_kesinlik_ekrani import AraKesinlikEkrani
 from .geri_kazanim_ekrani import GeriKazanimEkrani
+from .ornekleme_ekrani import OrneklemeEkrani
+from .toplam_ekrani import ToplamEkrani
 from .ozet_ekrani import OzetEkrani
 from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, kaydetme_sorusu, stil_yenile
 from .ayarlar_ekrani import klasor_ac
@@ -225,6 +227,7 @@ class MetotSayfasi(QWidget):
         m.addAction("Yeniden adlandır", self._yeniden_adlandir)
         m.addAction("Kategorisini değiştir", self._kategori_degistir)
         m.addAction("Kayıt klasörünü aç", self._klasor_ac)
+        m.addAction("Yeni çalışma için ölçümleri boşalt", self._olcumleri_bosalt)
         m.addSeparator()
         m.addAction("Metodu sil", self._sil)
         islem.setMenu(m)
@@ -276,7 +279,8 @@ class MetotSayfasi(QWidget):
                 if rol not in self.belgeler:
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
                 sinif = {"form": FormEkrani, "matris": MatrisEkrani,
-                         "ara_kesinlik": AraKesinlikEkrani, "geri_kazanim": GeriKazanimEkrani}.get(tanim.get("tur"), VeriEkrani)
+                         "ara_kesinlik": AraKesinlikEkrani, "geri_kazanim": GeriKazanimEkrani,
+                         "ornekleme": OrneklemeEkrani, "toplam": ToplamEkrani}.get(tanim.get("tur"), VeriEkrani)
                 w = sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 w.gezin.connect(self.gezin)
@@ -288,6 +292,9 @@ class MetotSayfasi(QWidget):
             except Exception as e:  # dosya bozuk, şifre yanlış vb.
                 w = self._bilgi_ekrani("Dosya açılamadı", str(e))
             veri.append((tanim["baslik"], w))
+        for e in self.veri_ekranlari:                 # sonuç ekranı, önceki adımların durumuna bakar
+            if hasattr(e, "onceki_adimlar"):
+                e.onceki_adimlar = [x for x in self.veri_ekranlari if x is not e]
         self.ozet = None
         if self.veri_ekranlari:
             self.ozet = OzetEkrani(self.metot, self.veri_ekranlari)
@@ -319,6 +326,16 @@ class MetotSayfasi(QWidget):
         return w.durum()[0] if isinstance(w, EkranIskeleti) else "bos"
 
     def _durumlari_yenile(self):
+        # Bir adım Excel'in satır/sütun sayısını değiştirdiyse hesap baştan kurulur; diğer adımlardaki
+        # kaydedilmemiş değerler de yeniden hesaba katılsın
+        no = sum(getattr(b, "yapi_no", 0) for b in self.belgeler.values())
+        if no != getattr(self, "_yapi_no", None):
+            for e in self.veri_ekranlari:
+                e.belge.onizle(e.onizleme_girisleri())
+            self._yapi_no = sum(getattr(b, "yapi_no", 0) for b in self.belgeler.values())
+            w = self.yigin.currentWidget()
+            if isinstance(w, EkranIskeleti):
+                w.sonuclari_yenile()
         if self.ozet:
             self.ozet.yenile([e.durum() for e in self.veri_ekranlari])
         self.durum_degisti.emit()
@@ -479,6 +496,16 @@ class MetotSayfasi(QWidget):
         return False
 
     # ------------------------------------------------------------------
+    def _olcumleri_bosalt(self):
+        if not self.veri_ekranlari or not sor(
+                self, "Ölçümleri boşalt", "Bütün adımlardaki ölçümler silinir; analistler, gerçek değerler ve cihaz "
+                "bilgileri kalır. Kaydet'e basana kadar Geri al ile dönebilirsiniz.", "Boşalt", tehlike=True):
+            return
+        for e in self.veri_ekranlari:
+            e.temizle()
+        self._degisti()
+        self._goster(self.ozet)
+
     def _yeniden_adlandir(self):
         ad = metin_iste(self, "Yeniden adlandır", "", self.metot.ad, onay="Kaydet")
         if ad and ad.strip():

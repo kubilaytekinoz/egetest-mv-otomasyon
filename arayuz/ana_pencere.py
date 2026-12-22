@@ -19,7 +19,7 @@ from .personel_ekrani import PersonelEkrani
 from .parcalar import ikon, durum_ikonu, stil_yenile
 from .stil import RENK
 
-SURUM = "3.2.0"
+SURUM = "3.3.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -103,7 +103,7 @@ class AnaPencere(QMainWindow):
 
         self.setWindowTitle("Egetest Metot Validasyon")
         self.resize(1320, 820)
-        self.setMinimumSize(1000, 640)
+        self.setMinimumSize(1066, 640)
 
         merkez = QWidget()
         self.setCentralWidget(merkez)
@@ -175,12 +175,14 @@ class AnaPencere(QMainWindow):
         mg.addWidget(ayr)
         mg.addSpacing(6)
         self.personel_dugme = QPushButton("Personel")
-        self.personel_dugme.setIcon(self._menu_ikonu("kisi"))
+        self.personel_dugme.setIcon(ikon("kisi"))
         self.personel_dugme.setCheckable(True)
+        self.personel_dugme.setObjectName("altMenu")
         mg.addWidget(self.personel_dugme)
         self.ayar_dugme = QPushButton("Ayarlar")
-        self.ayar_dugme.setIcon(self._menu_ikonu("ayar"))
+        self.ayar_dugme.setIcon(ikon("ayar"))
         self.ayar_dugme.setCheckable(True)
+        self.ayar_dugme.setObjectName("altMenu")
         mg.addWidget(self.ayar_dugme)
         sv = QLabel("Sürüm %s" % SURUM)
         sv.setObjectName("surum")
@@ -224,16 +226,6 @@ class AnaPencere(QMainWindow):
         self.listeyi_kur()
         if self.ayarlar["menu_dar"]:
             self._menu_genisligi(self.DAR, anim=False)
-
-    @staticmethod
-    def _menu_ikonu(ad):
-        """Seçiliyken beyaz, değilken koyu görünen menü ikonu."""
-        from PySide6.QtGui import QIcon
-        ic = QIcon()
-        for boy in (16, 32):
-            ic.addPixmap(ikon(ad).pixmap(boy, boy), QIcon.Normal, QIcon.Off)
-            ic.addPixmap(ikon(ad, "#FFFFFF").pixmap(boy, boy), QIcon.Normal, QIcon.On)
-        return ic
 
     # ------------------------------------------------------------------
     # Açık metodun adımları (metodun altında girintili; dar modda sadece işaret)

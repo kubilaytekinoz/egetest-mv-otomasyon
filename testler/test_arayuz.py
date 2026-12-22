@@ -1,6 +1,6 @@
 # Arayüzü penceresiz çalıştırıp uçtan uca dener: giriş, yapıştırma, geri alma, analist sayısı, kayıt.
 # Kullanım:  set MV_SABLON=C:\...\_M.V.EXCEL_2.xlsx  sonra  python testler\test_arayuz.py
-import os, sys, glob, tempfile, time
+import os, re, sys, glob, tempfile, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["EGETEST_MV_VERI"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -53,10 +53,10 @@ def bekle():
 
 bekle()
 s = w.sayfalar[m.kod]
-loq, dog, ta, tu, gk = s.veri_ekranlari
+loq, dog, ta, tu, gk = s.veri_ekranlari[:5]
 orj = Hesaplayici(XlsxPaket(SABLON).zip_bytes())
 kontrol("ilk açılan sayfa Özet", s.yigin.currentWidget() is s.ozet)
-kontrol("menüde yedi adım", len(w.adim_dugmeleri) == 7)
+kontrol("menüde on satır", len(w.adim_dugmeleri) == 10)
 
 # adım gezme
 s.gezin(1); kontrol("sonraki adım LOQ tayini", s.yigin.currentWidget() is loq)
@@ -121,7 +121,7 @@ dosya_kontrol("4 analist, üzerine yaz", yol, 4, ["ST", "MA", "RA", "MAK"])
 
 ay["kayit_sekli"] = "yeni_kopya"
 s.ekranlari_kur(); bekle()
-loq, dog, ta, tu, gk = s.veri_ekranlari
+loq, dog, ta, tu, gk = s.veri_ekranlari[:5]
 ta._analist_cikar(1); bekle(); s.kaydet()
 time.sleep(1.1)
 
@@ -171,7 +171,7 @@ def kk_kontrol(ad, yol, h, n):
 
 ay["kayit_sekli"] = "uzerine_yaz"
 s.ekranlari_kur(); bekle()
-loq, dog, ta, tu, gk = s.veri_ekranlari
+loq, dog, ta, tu, gk = s.veri_ekranlari[:5]
 yol = s.belgeler["mv"].kaynak
 s._goster(tu)
 kontrol("TÜ dosyadan 3 analist x 7 gün okundu", tu.analistler == ["ST", "MA", "RA"] and tu.tekrar == 7 and tu.durum()[0] == "uygun", tu.durum())
@@ -278,6 +278,89 @@ s.ekranlari_kur(); bekle(); gk = s.veri_ekranlari[4]
 kontrol("GK yeniden açılınca aynı", gk.analistler == ["ST", "RA", "MAK"] and gk.tekrar == 5 and gk.veri[(0, 2)] == [24.1, 24.2, 24.3, 24.4, 24.5])
 gk._analist_cikar(2); gk._analist_cikar(1); bekle(); s.kaydet()
 gk_kontrol("GK 1 analist x 5 okuma", ["ST"], 5)
+# ---------------- Hacim, örnekleme, toplam -----------------
+from arayuz import ornekleme_ekrani
+ornekleme_ekrani.sor = lambda *a, **k: True
+OR = "atıksu-örneklemeden gelen"
+s.ekranlari_kur(); bekle()
+hac, orn, top = s.veri_ekranlari[5:8]
+s._goster(hac)
+kontrol("terazi sapması 0,0001 görünüyor", hac.tablo.item(2, 3).text() == "0,0001")
+hac._degisti() if hasattr(hac, "_degisti") else s._degisti(); bekle(); s.kaydet()
+h = Hesaplayici(XlsxPaket(yol).zip_bytes())
+kontrol("hacim sayfası aynen kaldı", all(h.sabitler.get(k) == v for k, v in orj.sabitler.items() if k[0] in ("hacim belirsizliği", OR))
+        and all(h.formuller.get(k) == v for k, v in orj.formuller.items() if k[0] in ("hacim belirsizliği", OR)),
+        [(k, v, h.sabitler.get(k)) for k, v in orj.sabitler.items() if k[0] in ("hacim belirsizliği", OR) and h.sabitler.get(k) != v][:4])
+hac.tablo.item(1, 3).setText("0,1234567"); bekle(); s.kaydet()
+kontrol("yeni sapma Excel'e yazıldı", abs(Hesaplayici(XlsxPaket(yol).zip_bytes()).deger("hacim belirsizliği", "E5") - 0.123457) < 1e-9)
+hac.tablo.item(1, 3).setText("1,5"); bekle()
+
+
+def orn_kontrol(ad, n):
+    h = Hesaplayici(XlsxPaket(yol).zip_bytes())
+    d = lambda c: h.deger(OR, c)
+    v = [[d("%s%d" % (c, 6 + i)) for c in "FGHI"] for i in range(n)]
+    dA = sum(abs(a - b) + abs(c - e) for a, b, c, e in v) / 2 / n
+    rT = sum(abs((a + b) / 2 - (c + e) / 2) for a, b, c, e in v) / n
+    o = [sum(x) / 4 for x in v]
+    m = sum(o) / n
+    sd = math.sqrt(sum((x - m) ** 2 for x in o) / (n - 1))
+    bek = math.sqrt(abs(sd * sd) - (rT / math.sqrt(2)) ** 2) / m
+    k = n - 8
+    ok = v == [x["sonuc"] for x in orn.kayitlar] and d("I%d" % (14 + k)) == "ORTALAMA"
+    ok &= abs(d("H%d" % (18 + k)) - dA / 1.128 / m * 100) < 1e-9 and abs(h.deger("ÖRN.BELİRSİZLİK", "D7") - bek) < 1e-12
+    # 55. satırdan aşağısı ve sağdaki şekiller hiç değişmemeli
+    ok &= all(h.formuller.get(x) == f for x, f in orj.formuller.items() if x[0] == OR and int(re.sub("[A-Z]", "", x[1])) > 40)
+    ok &= all(h.sabitler.get(x) == f for x, f in orj.sabitler.items() if x[0] == OR and int(re.sub("[A-Z]", "", x[1])) > 40)
+    ok &= XlsxPaket(yol).parcalar["xl/drawings/drawing6.xml"] == XlsxPaket(SABLON).parcalar["xl/drawings/drawing6.xml"]
+    kontrol(ad, ok, "D7 = %.4f" % h.deger("ÖRN.BELİRSİZLİK", "D7"))
+
+
+s._goster(orn)
+kontrol("örnekleme okundu", len(orn.kayitlar) == 8 and orn.durum()[0] == "uygun", orn.durum())
+for i in range(4):
+    orn.kayitlar.append({"personel": "DENEME", "tarih": None, "yer": "Yer %d" % i, "metot": "TS ISO 5667-10", "nokta": "AS-%d" % i,
+                         "sonuc": [10 + i, 11 + i, 12.5 + i, None]})
+orn._listeyi_kur(); orn._degisti(); bekle()
+s._goster(top); bekle()
+kontrol("eksik adım toplam ekranda uyarılıyor", top.durum()[0] == "eksik" and not top.uyari.isHidden(), top.uyari.text())
+p = ornekleme_ekrani.NoktaPenceresi(orn, 8)
+p.kutular[3].setText("13,1"); p._kabul()
+for i in range(9, 12):
+    orn.kayitlar[i]["sonuc"][3] = 13 + i / 10
+orn._degisti(); bekle(); s.kaydet(); orn_kontrol("örnekleme 12 nokta", 12)
+if os.environ.get("MV_CIKTI"):
+    shutil.copy(yol, os.environ["MV_CIKTI"] + "_orn12.xlsx")
+for _ in range(7):
+    orn._nokta_cikar(0)
+bekle(); s.kaydet(); orn_kontrol("örnekleme 5 nokta", 5)
+
+# bir adımdaki kaydedilmemiş değer, başka adım satır ekleyince de toplamda sayılmalı
+once = top.belge.deger("BELİRSİZLİK", "D11")
+hac.tablo.item(1, 3).setText("30"); bekle()
+gk._analist_ekle("MA"); gk.veri[(0, len(gk.analistler) - 1)] = [24.0] * gk.tekrar; gk._degisti(); time.sleep(.2); bekle()
+s._goster(top); bekle()
+canli = top.belge.deger("BELİRSİZLİK", "D11")
+s.kaydet()
+kontrol("canlı toplam = kaydedilen toplam", abs(canli - Hesaplayici(XlsxPaket(yol).zip_bytes()).deger("BELİRSİZLİK", "D11")) < 1e-12 and canli > once,
+        "%.4f -> %.4f" % (once, canli))
+
+# yeni çalışma: ölçümleri boşalt, geri al, sonra boş kaydet
+metot_sayfasi.sor = lambda *a, **k: True
+s._olcumleri_bosalt(); bekle()
+kontrol("boşaltınca ölçüm adımları boş, cihazlar duruyor", [e.durum()[0] for e in s.veri_ekranlari] == ["bos", "bos", "bos", "bos", "bos", "uygun", "bos", "bos"],
+        [e.durum()[0] for e in s.veri_ekranlari])
+e = s.veri_ekranlari
+s._goster(e[2]); bekle()
+kontrol("boş TA1'de sahte UYGUN yok", not [x.text() for _t, x in e[2].sonuc_etiketleri if "uygun" in x.text() or x.text() == "-9"])
+s._goster(e[0]); bekle()
+kontrol("boş LOQ'da %0,0 yok", "0,0" not in [e[0].tablo.item(0, c).text() for c in range(e[0].tablo.columnCount()) if e[0].tablo.item(0, c)])
+s.geri_al(); bekle()
+kontrol("geri al ölçümleri geri getirdi", loq is not None and s.veri_ekranlari[4].durum()[0] == "uygun" and s.veri_ekranlari[0].durum()[0] == "uygun")
+s._olcumleri_bosalt(); bekle(); s.kaydet(); s.ekranlari_kur(); bekle()
+kontrol("boş çalışma kaydedilip açıldı", not s.degisiklik_var and s.veri_ekranlari[0].durum()[0] == "bos" and s.ozet.devam.text().endswith("LOQ tayini"), s.ozet.cumle.text())
+h = Hesaplayici(XlsxPaket(yol).zip_bytes())
+kontrol("boş çalışmada formüller duruyor", len(h.formuller) > 400 and not [k for k, v in h.formuller.items() if "#REF" in v and k[0] != GK])
 if os.environ.get("MV_CIKTI"):
     shutil.copy(yol, os.environ["MV_CIKTI"] + "_1.xlsx")
 print("\nSONUÇ:", "hepsi tamam" if not hata else "%d hata" % hata)

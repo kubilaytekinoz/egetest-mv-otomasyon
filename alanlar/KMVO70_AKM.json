@@ -623,6 +623,202 @@
           "ad": "Sadece bilgi için burada hesaplanır; Excel'deki t testi hücrelerine dokunulmaz."
         }
       ]
+    },
+    {
+      "id": "hacim",
+      "baslik": "Hacim ve cihaz belirsizliği",
+      "dosya": "mv",
+      "sayfa": "hacim belirsizliği",
+      "kalici": true,
+      "aciklama": "Mezür, etüv ve terazinin değer ve sapmaları kalibrasyon sertifikalarından girilir. Cihaz ya da sertifika değişmedikçe aynı kalır.",
+      "tablo_baslik": "Cihazlar",
+      "ilk_satir": 4,
+      "son_satir": 6,
+      "sutunlar": [
+        {
+          "baslik": "Belirsizlik bileşeni",
+          "sutun": "A",
+          "tur": "salt",
+          "sola": true
+        },
+        {
+          "baslik": "Faktör",
+          "sutun": "C",
+          "tur": "salt",
+          "ondalik": 3,
+          "genislik": 76
+        },
+        {
+          "baslik": "Değer (X)",
+          "sutun": "D",
+          "tur": "giris",
+          "genislik": 100
+        },
+        {
+          "baslik": "Sapma",
+          "sutun": "E",
+          "tur": "giris",
+          "genislik": 100
+        },
+        {
+          "baslik": "u(x)",
+          "sutun": "F",
+          "tur": "hesap",
+          "ondalik": 5,
+          "genislik": 96
+        },
+        {
+          "baslik": "ux/x",
+          "sutun": "G",
+          "tur": "hesap",
+          "ondalik": 5,
+          "genislik": 96
+        }
+      ],
+      "sonuclar": [
+        {
+          "ad": "Hacim ve cihaz belirsizliği",
+          "kisa_ad": "ux/x",
+          "sayfa": "hacim belirsizliği",
+          "hucre": "G7",
+          "yuzde": true,
+          "ondalik": 2,
+          "vurgu": true
+        },
+        {
+          "tur": "not",
+          "ad": "BELİRSİZLİK (D8) ve ÖRN.BELİRSİZLİK (D9) sayfalarına gider."
+        }
+      ]
+    },
+    {
+      "id": "ornekleme",
+      "tur": "ornekleme",
+      "baslik": "Örnekleme belirsizliği",
+      "dosya": "mv",
+      "sayfa": "atıksu-örneklemeden gelen",
+      "aciklama": "Her noktadan iki örnek alınır, her örnek iki kez analiz edilir. Excel'deki satırlar nokta sayısına göre artar ya da azalır.",
+      "_aciklama": "6. satırdan 'ORTALAMA' (I sütunu) satırına kadar: A personel, B tarih, C yer, D metot, E nokta, F:I sonuçlar. Sadece A:M kayar; 55. satırdaki örnek tablo yerinde kalır (aradaki boş satırlar kullanılır).",
+      "ilk_satir": 6,
+      "analist_hucresi": "F2",
+      "yapi": {
+        "bant": [
+          1,
+          13
+        ],
+        "capa_sutunu": "I",
+        "capa": "ORTALAMA",
+        "sabit_satir": 55
+      },
+      "sonuclar": [
+        {
+          "ad": "Örneklemeden gelen (H25)",
+          "kisa_ad": "RSD between target",
+          "sayfa": "atıksu-örneklemeden gelen",
+          "sutun": "H",
+          "ofset": 11,
+          "yuzde": true,
+          "ondalik": 1,
+          "vurgu": true
+        },
+        {
+          "ad": "RSD(A)",
+          "sayfa": "atıksu-örneklemeden gelen",
+          "sutun": "H",
+          "ofset": 4,
+          "yuzde": true,
+          "carpan": 1,
+          "ondalik": 1
+        },
+        {
+          "ad": "RSD(S)",
+          "sayfa": "atıksu-örneklemeden gelen",
+          "sutun": "H",
+          "ofset": 8,
+          "yuzde": true,
+          "carpan": 1,
+          "ondalik": 1
+        },
+        {
+          "ad": "ORTALAMA",
+          "sayfa": "atıksu-örneklemeden gelen",
+          "sutun": "M",
+          "ofset": 0,
+          "ondalik": 2,
+          "birim": "mg/L"
+        },
+        {
+          "ad": "STANDART SAPMA",
+          "sayfa": "atıksu-örneklemeden gelen",
+          "sutun": "M",
+          "ofset": 1,
+          "ondalik": 2
+        },
+        {
+          "tur": "not",
+          "ad": "ÖRN.BELİRSİZLİK (D7) sayfasına H25 gider: hedefler arası (between target) fark. RSD(S) sadece bilgi olarak hesaplanıyor."
+        }
+      ]
+    },
+    {
+      "id": "toplam",
+      "tur": "toplam",
+      "baslik": "Toplam belirsizlik",
+      "dosya": "mv",
+      "sayfa": "BELİRSİZLİK",
+      "aciklama": "Buraya veri girilmez. Önceki adımların sonuçları Excel'de birleşir; çubuklar hangi bileşenin ne kadar etkilediğini gösterir.",
+      "butceler": [
+        {
+          "baslik": "Analiz",
+          "sayfa": "BELİRSİZLİK",
+          "satirlar": [
+            5,
+            8
+          ],
+          "birlesik": "D10",
+          "genisletilmis": "D11"
+        },
+        {
+          "baslik": "Örnekleme dahil",
+          "sayfa": "ÖRN.BELİRSİZLİK",
+          "satirlar": [
+            5,
+            9
+          ],
+          "birlesik": "D11",
+          "genisletilmis": "D12"
+        }
+      ],
+      "adimlar": {
+        "TA1": "ta1",
+        "TÜ": "tu",
+        "GERİ KAZANIM": "geri_kazanim",
+        "hacim belirsizliği": "hacim",
+        "atıksu-örneklemeden gelen": "ornekleme"
+      },
+      "sonuclar": [
+        {
+          "ad": "Genişletilmiş belirsizlik (analiz)",
+          "kisa_ad": "Genişletilmiş belirsizlik",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D11",
+          "yuzde": true,
+          "ondalik": 1,
+          "vurgu": true
+        },
+        {
+          "ad": "Örnekleme dahil",
+          "sayfa": "ÖRN.BELİRSİZLİK",
+          "hucre": "D12",
+          "yuzde": true,
+          "ondalik": 1,
+          "vurgu": true
+        },
+        {
+          "tur": "not",
+          "ad": "k = 2, %95 güven aralığında."
+        }
+      ]
     }
   ]
 }

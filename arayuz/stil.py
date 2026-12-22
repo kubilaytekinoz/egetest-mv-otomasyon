@@ -66,6 +66,9 @@ QToolTip {{ background: {murekkep}; color: #FFFFFF; border: none; padding: 6px 8
 #kenarCubugu QPushButton#adim {{ padding-left: 16px; }}
 #kenarCubugu QPushButton#adimDar {{ padding: 0; text-align: center; }}
 #kenarCubugu QPushButton#adimDar:checked {{ background: {yuzey}; border: 1px solid {vurgu}; }}
+/* Personel ve Ayarlar: seçili görünümü adımlarla aynı */
+#kenarCubugu QPushButton#altMenu {{ border: 1px solid transparent; }}
+#kenarCubugu QPushButton#altMenu:checked {{ background: {yuzey}; color: {vurgu_koyu}; border: 1px solid {cizgi}; }}
 #kenarCubugu QPushButton#adim:checked {{ background: {yuzey}; color: {vurgu_koyu}; border: 1px solid {cizgi}; padding: 6px 9px 6px 15px; }}
 #kenarCubugu QPushButton#yeniMetot {{ color: {vurgu_koyu}; font-weight: 600; }}
 #kenarCubugu QPushButton#daralt {{ padding: 0; text-align: center; }}
@@ -178,6 +181,11 @@ QDateEdit#hucreTarih::down-arrow:disabled {{ image: none; }}
 #kararUygun {{ color: {uygun}; background: {uygun_acik}; }}
 #kararDegil {{ color: {hata}; background: {hata_acik}; }}
 #kararYok {{ color: {soluk}; background: {zemin}; }}
+
+/* ---------- belirsizlik bütçesi ---------- */
+#payCubugu {{ background: {zemin}; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; }}
+#payCubugu::chunk {{ background: {vurgu}; border-radius: 4px; }}
+#butceSonuc {{ font-size: 22pt; font-weight: 500; }}
 
 /* ---------- özet ekranı ---------- */
 #ozetSatir {{ background: transparent; border: none; border-radius: 0; }}
