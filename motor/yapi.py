@@ -382,6 +382,10 @@ def kaydir(paket, sayfa, isl, kaynak=None, kopya_bandi=None):
         if not len(mc):
             kok.remove(mc)
 
+    # 4b) kayan satırlardaki resimler (ör. formül resmi) yazılarla birlikte kaysın
+    if not sutun:
+        _resimleri_kaydir(paket, yol, isl)
+
     # 5) sütun genişlikleri
     if sutun:
         _genislikleri_kaydir(kok, isl, kaynak)
@@ -415,6 +419,57 @@ def _satiri_yerlestir(sd, yeni):
             x.addprevious(yeni)
             return
     sd.append(yeni)
+
+
+def _resimleri_kaydir(paket, sayfa_yolu, isl):
+    """Üst köşesi kayan bölgede olan resimleri de aynı sayıda satır kaydırır."""
+    rels = sayfa_yolu.replace("worksheets/", "worksheets/_rels/") + ".rels"
+    if rels not in paket.parcalar:
+        return
+    XDR = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    for r in etree.fromstring(paket.parcalar[rels]):
+        if not r.get("Type", "").endswith("/drawing"):
+            continue
+        yol = "xl/drawings/" + r.get("Target").split("/")[-1]
+        kok, degisti = etree.fromstring(paket.parcalar[yol]), False
+        for a in kok:
+            bas = a.find(XDR + "from")
+            if bas is None:
+                continue
+            c, s = int(bas.find(XDR + "col").text) + 1, int(bas.find(XDR + "row").text) + 1
+            if s < isl.p or not isl.bantta(c, c):
+                continue
+            y = isl.tek(s)
+            fark = (y if y is not None else isl.p) - s
+            for uc in (bas, a.find(XDR + "to")):
+                if uc is not None:
+                    e = uc.find(XDR + "row")
+                    e.text = str(int(e.text) + fark)
+            degisti = True
+        if degisti:
+            paket.parca_yaz(yol, etree.tostring(kok, xml_declaration=True, encoding="UTF-8", standalone=True))
+
+
+def dikey_birlesimler(paket, sayfa, sutun, ilk, son):
+    """Bir sütunda alt alta birleştirilmiş hücreler (ör. analist adı): [(ilk satır, son satır), ...]"""
+    return sorted((r1, r2) for c1, r1, c2, r2 in birlesik_alanlar(paket, sayfa)
+                  if c1 == c2 == sutun and ilk <= r1 and r2 <= son)
+
+
+def dikey_birlestir(paket, sayfa, sutun, ilk, son, bloklar):
+    """Sütundaki [ilk, son] birleştirmelerini 'bloklar' ile değiştirir."""
+    mc = paket._xml(paket.sayfalar[sayfa]).find(N + "mergeCells")
+    if mc is None:
+        raise ValueError("%s sayfasında birleştirilmiş hücre yok; dosya beklenen şablonda değil." % sayfa)
+    for m in list(mc):
+        (c1, r1), (c2, r2) = [_ayir(x) for x in m.get("ref").split(":")]
+        if c1 == c2 == sutun and r1 <= son and r2 >= ilk:
+            mc.remove(m)
+    for r1, r2 in bloklar:
+        if r2 > r1:
+            etree.SubElement(mc, N + "mergeCell").set("ref", "%s:%s" % (_ref(sutun, r1), _ref(sutun, r2)))
+    mc.set("count", str(len(mc)))
+    paket.degisen.add(paket.sayfalar[sayfa])
 
 
 def _satiri_bul(sd, r):
@@ -631,3 +686,19 @@ def metin_satiri(paket, sayfa, sutun, metin, ilk=1, son=400):
         if str(hucre_metni(paket, sayfa, "%s%d" % (sutun, r)) or "").strip() == metin:
             return r
     return None
+
+
+# ---------------------------------------------------------------------------
+# Hücre biçimi (kalın, çizgi, renk): satır/sütun kopyalanınca biçim yanlış analistte kalmasın
+# ---------------------------------------------------------------------------
+def stil_oku(paket, sayfa, ref):
+    c, _ = paket._hucre(sayfa, ref, olustur=False)
+    return None if c is None else c.get("s")
+
+
+def stil_yaz(paket, sayfa, stiller):
+    """stiller: {hücre: stil no}. Stil no'su stil_oku'dan gelir; None olanlara dokunulmaz."""
+    for ref, s in stiller.items():
+        if s is not None:
+            paket._hucre(sayfa, ref, olustur=True)[0].set("s", s)
+    paket.degisen.add(paket.sayfalar[sayfa])

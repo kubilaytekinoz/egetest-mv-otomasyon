@@ -323,6 +323,39 @@ class AraKesinlikEkrani(MatrisEkrani):
         self.anova_bloklar = yapi.anova_bloklari(p, a["sayfa"])
         ilk_blok = yapi.metin_satiri(p, a["sayfa"], "B", "Anova: Tek Etken", a["veri_ilk_satir"])
         self.anova_gun = ilk_blok - 1 - a["veri_ilk_satir"]     # arada bir boş satır var
+        self._bicimi_sakla()
+
+    # ---- satırların biçimi (kalın yazı, blok çizgileri) analistle birlikte taşınır ----
+    BICIM_SUTUNLARI = "ABCDE"
+
+    def _satir_sahipleri(self):
+        """{kısaltma: [satır no, ...]} — dosyadaki haliyle"""
+        out = {}
+        for r in range(self.ilk, self.ort):
+            k = str(yapi.hucre_metni(self.belge.paket, self.sayfa, "A%d" % r) or "").strip()
+            out.setdefault(k, []).append(r)
+        return out
+
+    def _bicim_oku(self):
+        b = super()._bicim_oku()
+        for k, satirlar in self._satir_sahipleri().items():
+            x = [{c: yapi.stil_oku(self.belge.paket, self.sayfa, "%s%d" % (c, r)) for c in self.BICIM_SUTUNLARI}
+                 for r in satirlar]
+            b[("satir", k)] = x
+            b.setdefault(("satir", None), x)
+        return b
+
+    def _bicim_uygula(self):
+        super()._bicim_uygula()
+        st = {}
+        for a, k in enumerate(self.analistler):
+            x = self._bicim.get(("satir", k), self._bicim.get(("satir", None)))
+            for i in range(self.tekrar if x else 0):
+                # ilk ve son satır bloğun kenar çizgilerini taşır; aradakiler ikinci satır gibi
+                kaynak = x[0] if i == 0 else x[-1] if i == self.tekrar - 1 else x[min(1, len(x) - 1)]
+                for c, s in kaynak.items():
+                    st["%s%d" % (c, self.ilk + a * self.tekrar + i)] = s
+        yapi.stil_yaz(self.belge.paket, self.sayfa, st)
 
     def _uyumlu(self):
         n = len(self.analistler)

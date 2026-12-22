@@ -53,6 +53,15 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Sonuç paneli her zaman sağda; dar pencerede 256 px'e kadar daralır, kısa pencerede kendi içinde kayar.
 - Test: `testler/test_arayuz.py` (MV_SABLON şablon yolu).
 
+**Geri kazanım notları** (arayuz/geri_kazanim_ekrani.py)
+- Girilen: A2 tarih, D numune, E spike, B analist, G okunan. F teorik (= numune + spike) ve C okuma no program yazar. H ve altı Excel formülü.
+- Analist = birleştirilmiş B hücresi. Satırlar analist x okuma sayısına göre artar / azalır; B:P kayar, Q:V'deki tartım tablosu yerinde kalır, sayfadaki formül resmi de yazıyla birlikte kayar.
+- Sınır (Tablo 8) `veriler/geri_kazanim_sinirlari.json`; spike miktarına göre seçilir (10 ppm: %80 - 110). Sadece ekranda.
+- t testi sadece ekranda (t = 4,68 > 2,086: fark önemli). Excel'deki N54 (#REF!), H56 (20) ve ters yazılmış sonuç cümlesine **kullanıcı isteğiyle dokunulmaz**.
+- Excel boş okumayı %0 sayar; eksik okuma varken sonuçlar ekranda gösterilmez.
+
+**Hücre biçimi**: analistin kalın yazısı ve blok çizgileri dosya açılınca saklanır, kaydederken aynı analistin satır / sütunlarına geri verilir (`_bicim_oku`, `_bicim_uygula`).
+
 **TÜ notları** (arayuz/ara_kesinlik_ekrani.py)
 - Girilen: A analist, B tarih, C:E ölçümler (4. satırdan 'ORT' satırına kadar). Satır sayısı = analist x gün; ikisi de serbest.
 - Satır ekleme/silme sadece A:E'de (motor/yapi.py `satirlari_ayarla`); aynı satırlardaki AOAC, Grubbs, tartım tabloları (G:T) yerinde kalır.

@@ -538,6 +538,91 @@
           "ad": "Kaydedince TÜ-ANOVA sayfasına, KK kartı yüklüyse 50 mg/L değerleri karta da yazılır."
         }
       ]
+    },
+    {
+      "id": "geri_kazanim",
+      "tur": "geri_kazanim",
+      "baslik": "Geri kazanım",
+      "dosya": "mv",
+      "sayfa": "GERİ KAZANIM",
+      "aciklama": "Bilinen miktarda madde eklenmiş (spike) numune okunur. Numune, spike ve okunan değerler girilir; gerisini Excel hesaplar.",
+      "_aciklama": "B analist (birleştirilmiş), C okuma no, D numune, E spike, F teorik = D+E, G okunan, H formül. Özet satırları F sütununda 'ORT' yazan satıra göre bulunur. B:P kayar; Q:V'deki tartım tablosu yerinde kalır. N54 (t testi, #REF!) ve H56'ya bilerek dokunulmaz.",
+      "ilk_satir": 4,
+      "tarih": {
+        "ad": "Analiz tarihi",
+        "hucre": "A2"
+      },
+      "yapi": {
+        "seviye_sayisi": 1,
+        "capa_sutunu": "F",
+        "capa": "ORT",
+        "bant": [
+          2,
+          16
+        ]
+      },
+      "sonuclar": [
+        {
+          "ad": "Geri kazanım (ORT)",
+          "kisa_ad": "Geri kazanım",
+          "sayfa": "GERİ KAZANIM",
+          "sutun": "H",
+          "ofset": 4,
+          "yuzde": true,
+          "ondalik": 1,
+          "vurgu": true
+        },
+        {
+          "ad": "",
+          "id": "sinir",
+          "tur": "ozel"
+        },
+        {
+          "ad": "SD",
+          "sayfa": "GERİ KAZANIM",
+          "sutun": "H",
+          "ofset": 1,
+          "ondalik": 4
+        },
+        {
+          "ad": "n",
+          "sayfa": "GERİ KAZANIM",
+          "sutun": "H",
+          "ofset": 2,
+          "ondalik": 0
+        },
+        {
+          "ad": "U(x)",
+          "sayfa": "GERİ KAZANIM",
+          "sutun": "H",
+          "ofset": 3,
+          "ondalik": 4
+        },
+        {
+          "ad": "Relatif belirsizlik",
+          "sayfa": "GERİ KAZANIM",
+          "sutun": "H",
+          "ofset": 9,
+          "ondalik": 4
+        },
+        {
+          "tur": "not",
+          "ad": "Relatif belirsizlik, BELİRSİZLİK (D7) ve ÖRN.BELİRSİZLİK (D8) sayfalarına gider."
+        },
+        {
+          "tur": "baslik",
+          "ad": "t testi"
+        },
+        {
+          "ad": "",
+          "id": "t",
+          "tur": "ozel"
+        },
+        {
+          "tur": "not",
+          "ad": "Sadece bilgi için burada hesaplanır; Excel'deki t testi hücrelerine dokunulmaz."
+        }
+      ]
     }
   ]
 }

@@ -19,6 +19,7 @@ from .veri_ekrani import VeriEkrani, EkranIskeleti
 from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
 from .ara_kesinlik_ekrani import AraKesinlikEkrani
+from .geri_kazanim_ekrani import GeriKazanimEkrani
 from .ozet_ekrani import OzetEkrani
 from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, kaydetme_sorusu, stil_yenile
 from .ayarlar_ekrani import klasor_ac
@@ -275,7 +276,7 @@ class MetotSayfasi(QWidget):
                 if rol not in self.belgeler:
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
                 sinif = {"form": FormEkrani, "matris": MatrisEkrani,
-                         "ara_kesinlik": AraKesinlikEkrani}.get(tanim.get("tur"), VeriEkrani)
+                         "ara_kesinlik": AraKesinlikEkrani, "geri_kazanim": GeriKazanimEkrani}.get(tanim.get("tur"), VeriEkrani)
                 w = sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 w.gezin.connect(self.gezin)

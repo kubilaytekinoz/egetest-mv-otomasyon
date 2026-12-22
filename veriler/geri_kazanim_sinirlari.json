@@ -1,0 +1,55 @@
+{
+ "_aciklama": "GERİ KAZANIM sayfasındaki 'Tablo 8. Geri kazanım/sapma değeri değerlendirme tablosu' resminden aktarıldı. ppm: analit miktarı. Ara değerlerde bir alttaki satır kullanılır.",
+ "satirlar": [
+  {
+   "ppm": 1000000,
+   "alt": 98,
+   "ust": 102
+  },
+  {
+   "ppm": 100000,
+   "alt": 98,
+   "ust": 102
+  },
+  {
+   "ppm": 10000,
+   "alt": 97,
+   "ust": 103
+  },
+  {
+   "ppm": 1000,
+   "alt": 95,
+   "ust": 105
+  },
+  {
+   "ppm": 100,
+   "alt": 90,
+   "ust": 107
+  },
+  {
+   "ppm": 10,
+   "alt": 80,
+   "ust": 110
+  },
+  {
+   "ppm": 1,
+   "alt": 80,
+   "ust": 110
+  },
+  {
+   "ppm": 0.1,
+   "alt": 80,
+   "ust": 110
+  },
+  {
+   "ppm": 0.01,
+   "alt": 60,
+   "ust": 115
+  },
+  {
+   "ppm": 0.001,
+   "alt": 40,
+   "ust": 120
+  }
+ ]
+}

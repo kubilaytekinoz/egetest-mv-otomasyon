@@ -433,6 +433,8 @@ class MatrisEkrani(EkranIskeleti):
                       "her derişim için analistler yan yana, tekrarlar alt alta.")
     KART_IPUCU = "Karta tıklayıp tekrarları yazın. Noktalar tekrarların ortalama çevresindeki dağılımıdır."
     SILINECEK = "sütunları"
+    IST_BASLIK = "İstatistikler"
+    IST_IPUCU = "Değerler Excel formüllerinden gelir. Kırmızı hücreler sınırı geçenlerdir."
     EK_VERI = ()        # derişimlerin yanında analist başına tutulan diğer listeler (TÜ'de tarihler)
 
     def __init__(self, tanim, belge, parent=None):
@@ -441,6 +443,7 @@ class MatrisEkrani(EkranIskeleti):
         self.yapi = tanim["yapi"]
         self.seviye_sayisi = self.yapi["seviye_sayisi"]
         self._yerlesim_belgesi = None
+        self._bicim_belgesi, self._bicim = None, {}
         self.kolonlar = []          # Excel'de her derişimin analist sütunları: [[2,3,4],[5,6,7],[8,9,10]]
         self.anova_kolonlar, self.anova_bloklar = [], []
         self.tekrar = tanim["son_satir"] - tanim["ilk_satir"] + 1 if "son_satir" in tanim else 0
@@ -490,7 +493,7 @@ class MatrisEkrani(EkranIskeleti):
 
         # ---- istatistikler: her satır bir analist, her sütun bir istatistik ----
         self._kok.addSpacing(26)
-        b2 = QLabel("İstatistikler")
+        b2 = QLabel(self.IST_BASLIK)
         b2.setObjectName("bolumBaslik")
         self.ekle(b2)
         self._kok.addSpacing(6)
@@ -498,7 +501,7 @@ class MatrisEkrani(EkranIskeleti):
         self.ist_tablo.setObjectName("matrisTablo")
         self._tablo_ortak(self.ist_tablo)
         self.ekle(self.ist_tablo)
-        ip = QLabel("Değerler Excel formüllerinden gelir. Kırmızı hücreler sınırı geçenlerdir.")
+        ip = QLabel(self.IST_IPUCU)
         ip.setObjectName("ipucu")
         self.ekle(ip)
 
@@ -595,6 +598,38 @@ class MatrisEkrani(EkranIskeleti):
             self.anova_kolonlar = yapi.gruplar(p, a["sayfa"], a["baslik_satiri"],
                                                column_index_from_string(a["ilk_sutun"]), self.seviye_sayisi)
             self.anova_bloklar = yapi.anova_bloklari(p, a["sayfa"])
+        self._bicimi_sakla()
+
+    # ---- hücre biçimi: her analistin kendi biçimi (ör. RA kalın) kendisiyle gelsin ----
+    def _bicimi_sakla(self):
+        """Dosya ilk açıldığında analistlerin hücre biçimlerini aklında tutar."""
+        if self._bicim_belgesi is not self.belge:
+            self._bicim_belgesi = self.belge
+            self._bicim = self._bicim_oku()
+
+    def _baslik_hucreleri(self):
+        """Analist kısaltmalarının yazıldığı başlık hücreleri: [(sayfa, satır, sütun grupları)]"""
+        out = [(self.sayfa, self.tanim["analist"]["satir"], self.kolonlar)] if "analist" in self.tanim else []
+        if self.anova:
+            out.append((self.anova["sayfa"], self.anova["analist_satiri"], self.anova_kolonlar))
+        return out
+
+    def _bicim_oku(self):
+        b, p = {}, self.belge.paket
+        for syf, r, gruplar in self._baslik_hucreleri():
+            for g in gruplar:
+                for c in g:
+                    ref = "%s%d" % (get_column_letter(c), r)
+                    kisa = str(yapi.hucre_metni(p, syf, ref) or "").strip()
+                    b.setdefault((syf, kisa), yapi.stil_oku(p, syf, ref))
+                    b.setdefault((syf, None), yapi.stil_oku(p, syf, ref))     # yeni analist: ilk sütunun biçimi
+        return b
+
+    def _bicim_uygula(self):
+        for syf, r, gruplar in self._baslik_hucreleri():
+            yapi.stil_yaz(self.belge.paket, syf, {
+                "%s%d" % (get_column_letter(c), r): self._bicim.get((syf, k), self._bicim.get((syf, None)))
+                for g in gruplar for c, k in zip(g, self.analistler)})
 
     def _uyumlu(self):
         n = len(self.analistler)
@@ -868,6 +903,8 @@ class MatrisEkrani(EkranIskeleti):
 
     def girisler(self):
         self._yapiyi_esitle()
+        if self._uyumlu():
+            self._bicim_uygula()
         return self._girisler(onizleme=False)
 
     def _degisti(self):

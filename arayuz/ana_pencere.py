@@ -19,7 +19,7 @@ from .personel_ekrani import PersonelEkrani
 from .parcalar import ikon, durum_ikonu, stil_yenile
 from .stil import RENK
 
-SURUM = "3.1.0"
+SURUM = "3.2.0"
 
 
 class YeniMetotPenceresi(QDialog):
