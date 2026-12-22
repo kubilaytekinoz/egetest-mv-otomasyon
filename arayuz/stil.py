@@ -194,8 +194,8 @@ QDateEdit#hucreTarih::down-arrow:disabled {{ image: none; }}
 
 /* ---------- analist x derişim kartları ---------- */
 QTableWidget#matrisTablo {{ font-size: 10pt; }}
-QTableWidget#matrisTablo::item {{ padding: 0 8px; }}
-QTableWidget#matrisTablo QHeaderView::section {{ padding: 0 11px; }}
+QTableWidget#matrisTablo::item {{ padding: 0 2px; }}
+QTableWidget#matrisTablo QHeaderView::section {{ padding: 0 5px; }}
 #izgaraBaslik {{ font-weight: 600; font-size: 10.5pt; }}
 #analistAd {{ font-weight: 600; }}
 #analistOzeti {{ color: {ikincil}; }}

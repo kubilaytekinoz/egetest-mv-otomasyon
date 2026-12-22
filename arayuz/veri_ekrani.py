@@ -498,7 +498,7 @@ class EkranIskeleti(QWidget):
                 continue
             v = self.belge.deger(s["sayfa"], s["hucre"])
             if s.get("yuzde") and isinstance(v, (int, float)):
-                v = v * 100   # Excel'de oran (0,0227) olarak duruyor; % olarak gösterilir
+                v = v * s.get("carpan", 100)   # Excel'de oran (0,0227) olarak duruyor; % olarak gösterilir
             if s.get("tur") == "karar":
                 metin = str(v or "–")
                 kotu = "DEĞİL" in metin.upper()

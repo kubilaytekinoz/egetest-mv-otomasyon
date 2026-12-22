@@ -293,6 +293,23 @@ def kaydir(paket, sayfa, isl, kaynak=None, kopya_bandi=None):
                     c.set("r", _ref(y, r))
             if "spans" in row.attrib:
                 del row.attrib["spans"]
+    elif isl.bant is not None:
+        # sadece banttaki sütunlar (ör. A:E) kayar; aynı satırlardaki yan tablolar yerinde kalır
+        tasinan = []
+        for row in list(sd.iterchildren(N + "row")):
+            r = int(row.get("r"))
+            if r < isl.p:
+                continue
+            for c in list(row.iterchildren(N + "c")):
+                cn, _ = _ayir(c.get("r"))
+                if isl.bant[0] <= cn <= isl.bant[1]:
+                    row.remove(c)
+                    y = isl.tek(r)
+                    if y is not None:
+                        tasinan.append((y, cn, c))
+        for y, cn, c in tasinan:
+            c.set("r", _ref(cn, y))
+            _hucreyi_yerlestir(_satiri_bul(sd, y), c)
     else:
         for row in list(sd.iterchildren(N + "row")):
             r = int(row.get("r"))
@@ -330,7 +347,17 @@ def kaydir(paket, sayfa, isl, kaynak=None, kopya_bandi=None):
                     _hucreyi_yerlestir(row, yc)
         else:
             kaynak_row = next((x for x in sd.iterchildren(N + "row") if int(x.get("r")) == kaynak), None)
-            if kaynak_row is not None:
+            if kaynak_row is not None and isl.bant is not None:
+                for kc in [c for c in kaynak_row.iterchildren(N + "c")
+                           if isl.bant[0] <= _ayir(c.get("r"))[0] <= isl.bant[1]]:
+                    for hedef in yeni_yerler:
+                        yc = copy.deepcopy(kc)
+                        yc.set("r", _ref(_ayir(kc.get("r"))[0], hedef))
+                        f = yc.find(N + "f")
+                        if f is not None and f.text:
+                            f.text = _kendi_sutununa_tasi(f.text, kaynak, hedef, "satir", isl.bant)
+                        _hucreyi_yerlestir(_satiri_bul(sd, hedef), yc)
+            elif kaynak_row is not None:
                 for hedef in yeni_yerler:
                     yr = copy.deepcopy(kaynak_row)
                     yr.set("r", str(hedef))
@@ -388,6 +415,22 @@ def _satiri_yerlestir(sd, yeni):
             x.addprevious(yeni)
             return
     sd.append(yeni)
+
+
+def _satiri_bul(sd, r):
+    """r numaralı satır; yoksa doğru yere boş satır açar."""
+    for x in sd.iterchildren(N + "row"):
+        n = int(x.get("r"))
+        if n == r:
+            if "spans" in x.attrib:
+                del x.attrib["spans"]
+            return x
+        if n > r:
+            break
+    yeni = etree.Element(N + "row")
+    yeni.set("r", str(r))
+    _satiri_yerlestir(sd, yeni)
+    return yeni
 
 
 def _genislikleri_kaydir(kok, isl, kaynak):
@@ -564,3 +607,27 @@ def anova_bloklarini_ayarla(paket, sayfa, hedef):
     for b in anova_bloklari(paket, sayfa):
         for i, r in enumerate(b["ozet"]):
             paket.yaz(sayfa, "B%d" % r, "Sütun %d" % (i + 1))
+
+
+# ---------------------------------------------------------------------------
+# Satır havuzu: ölçümler alt alta (TÜ: her satır bir analistin bir günü). Satır sayısı = analist x gün
+# ---------------------------------------------------------------------------
+def satirlari_ayarla(paket, sayfa, ilk, son, hedef, bant=None):
+    """[ilk, son] satırlarındaki veri tablosunu 'hedef' satıra getirir. Ekleme son satırın önüne, silme ilk
+    satırın arkasına yapılır; böylece AVERAGE(C4:C24) gibi aralıklar Excel'deki gibi genişler / daralır.
+    Hücrelerin değerleri sonra baştan yazılır; burada sadece yer açılır."""
+    n = son - ilk + 1
+    if hedef < 2:
+        raise ValueError("En az 2 satır olmalı.")
+    if hedef > n:
+        kaydir(paket, sayfa, Islem("satir", son, hedef - n, bant), kaynak=ilk)
+    elif hedef < n:
+        kaydir(paket, sayfa, Islem("satir", ilk + 1, -(n - hedef), bant))
+
+
+def metin_satiri(paket, sayfa, sutun, metin, ilk=1, son=400):
+    """Sütunda 'metin' yazan ilk satır (ör. TÜ'de B sütununda 'ORT'); yoksa None."""
+    for r in range(ilk, son):
+        if str(hucre_metni(paket, sayfa, "%s%d" % (sutun, r)) or "").strip() == metin:
+            return r
+    return None

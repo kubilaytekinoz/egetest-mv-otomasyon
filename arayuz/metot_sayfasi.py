@@ -18,6 +18,7 @@ from cekirdek.metotlar import ROL_ADLARI, SifreGerekli
 from .veri_ekrani import VeriEkrani, EkranIskeleti
 from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
+from .ara_kesinlik_ekrani import AraKesinlikEkrani
 from .ozet_ekrani import OzetEkrani
 from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, kaydetme_sorusu, stil_yenile
 from .ayarlar_ekrani import klasor_ac
@@ -273,7 +274,8 @@ class MetotSayfasi(QWidget):
             try:
                 if rol not in self.belgeler:
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
-                sinif = {"form": FormEkrani, "matris": MatrisEkrani}.get(tanim.get("tur"), VeriEkrani)
+                sinif = {"form": FormEkrani, "matris": MatrisEkrani,
+                         "ara_kesinlik": AraKesinlikEkrani}.get(tanim.get("tur"), VeriEkrani)
                 w = sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 w.gezin.connect(self.gezin)
@@ -413,6 +415,15 @@ class MetotSayfasi(QWidget):
         except Exception as e:
             self._durum_yaz(str(e), "hata")
             return
+        kk_mesaj = None
+        for e in self.veri_ekranlari:
+            if hasattr(e, "kk_aktar"):
+                try:
+                    kk_yol, kk_mesaj = e.kk_aktar(self.metot, self.ayarlar)
+                    if kk_yol:
+                        kaydedilen.append(kk_yol)
+                except Exception as h:      # M.V. Excel'i kaydedildi; sadece KK kartı yazılamadı
+                    kk_mesaj = "KK kartı yazılamadı: %s" % h
         self.degisiklik_var = False
         self._son_klasor = os.path.dirname(kaydedilen[0]) if kaydedilen else None
         # rastgele seçilen satırları (LOQ teyit) hatırla; açılışta aynı satırlar gösterilsin
@@ -420,7 +431,7 @@ class MetotSayfasi(QWidget):
         if secimler:
             self.metot.veri.setdefault("secimler", {}).update(secimler)
             self.metot.kaydet()
-        self._durum_yaz("Kaydedildi", "tamam")
+        self._durum_yaz("Kaydedildi" + (". " + kk_mesaj if kk_mesaj else ""), "tamam")
         self.durum.setToolTip("\n".join(kaydedilen))
         self.klasor_dugme.setVisible(True)
         for rol, yol in zip(girisler, kaydedilen):

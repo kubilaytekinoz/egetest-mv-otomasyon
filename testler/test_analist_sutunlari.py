@@ -1,6 +1,6 @@
 # Analist sayısı 1-5 için TA1 sütun ekleme/çıkarmayı doğrular.
 # Kullanım:  set MV_SABLON=C:\...\_M.V.EXCEL_2.xlsx  sonra  python testler\test_analist_sutunlari.py
-import os, sys, math, random, io
+import os, sys, math, random
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from motor.xlsx_paket import XlsxPaket
 from motor.excel_hesap import Hesaplayici

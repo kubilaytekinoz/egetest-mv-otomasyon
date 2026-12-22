@@ -118,3 +118,12 @@ def tek_etken(gruplar, alfa=0.05):
         "ss_ic": ss_ic, "df_ic": df_ic, "ms_ic": ms_ic,
         "ss_top": ss_ara + ss_ic, "df_top": df_ara + df_ic,
     }
+
+
+def grubbs_siniri(n, alfa=0.05):
+    """Grubbs tablo değeri: G(0.05, n), iki yönlü. TÜ sayfasındaki K:M tablosuyla aynı değerleri verir
+    (n=7 -> 2,020; n=14 -> 2,507; n=21 -> 2,734) ama n için üst sınır yoktur."""
+    if n < 3:
+        return None
+    t2 = f_kritik(alfa / n, 1, n - 2)        # t^2 (iki yönlü alfa/n) = F(1, n-2)
+    return (n - 1) / math.sqrt(n) * math.sqrt(t2 / (n - 2 + t2))

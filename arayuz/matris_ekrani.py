@@ -429,6 +429,11 @@ class DegerPenceresi(QDialog):
 # Ekran
 # ---------------------------------------------------------------------------
 class MatrisEkrani(EkranIskeleti):
+    YAPISTIR_IPUCU = ("TA1 sayfasındaki gibi kopyalanmış bütün bloğu yapıştırır: "
+                      "her derişim için analistler yan yana, tekrarlar alt alta.")
+    KART_IPUCU = "Karta tıklayıp tekrarları yazın. Noktalar tekrarların ortalama çevresindeki dağılımıdır."
+    SILINECEK = "sütunları"
+    EK_VERI = ()        # derişimlerin yanında analist başına tutulan diğer listeler (TÜ'de tarihler)
 
     def __init__(self, tanim, belge, parent=None):
         super().__init__(tanim, belge, parent)
@@ -438,7 +443,7 @@ class MatrisEkrani(EkranIskeleti):
         self._yerlesim_belgesi = None
         self.kolonlar = []          # Excel'de her derişimin analist sütunları: [[2,3,4],[5,6,7],[8,9,10]]
         self.anova_kolonlar, self.anova_bloklar = [], []
-        self.tekrar = tanim["son_satir"] - tanim["ilk_satir"] + 1
+        self.tekrar = tanim["son_satir"] - tanim["ilk_satir"] + 1 if "son_satir" in tanim else 0
         self.istatistikler = tanim.get("istatistikler", [])
         self.anova = tanim.get("anova")
         self.analistler = []    # ['ST', 'MA', ...] — sayısı serbest
@@ -463,8 +468,7 @@ class MatrisEkrani(EkranIskeleti):
         tablo_yap.setIcon(ikon("yapistir", RENK["vurgu"]))
         tablo_yap.setObjectName("metinDugme")
         tablo_yap.setCursor(Qt.PointingHandCursor)
-        tablo_yap.setToolTip("TA1 sayfasındaki gibi kopyalanmış bütün bloğu yapıştırır: "
-                             "her derişim için analistler yan yana, tekrarlar alt alta.")
+        tablo_yap.setToolTip(self.YAPISTIR_IPUCU)
         tablo_yap.clicked.connect(lambda: self.yapistir(QGuiApplication.clipboard().text()))
         bas.addWidget(tablo_yap)
         self.ekle(bw)
@@ -480,7 +484,7 @@ class MatrisEkrani(EkranIskeleti):
         self.izgara.setHorizontalSpacing(10)
         self.izgara.setVerticalSpacing(10)
         self.ekle(self.izgara_kap)
-        ip0 = QLabel("Karta tıklayıp tekrarları yazın. Noktalar tekrarların ortalama çevresindeki dağılımıdır.")
+        ip0 = QLabel(self.KART_IPUCU)
         ip0.setObjectName("ipucu")
         self.ekle(ip0)
 
@@ -510,7 +514,7 @@ class MatrisEkrani(EkranIskeleti):
             self._tablo_ortak(self.anova_tablo)
             self.ekle(self.anova_tablo)
             ip3 = QLabel("Analistler arasında fark var mı? F < F ölçütü ise UYGUN. "
-                         "Kaydedince TA-ANOVA sayfasına yazılır.")
+                         "Kaydedince %s sayfasına yazılır." % self.anova["sayfa"])
             ip3.setObjectName("ipucu")
             ip3.setWordWrap(True)
             self.ekle(ip3)
@@ -666,7 +670,7 @@ class MatrisEkrani(EkranIskeleti):
     def _analist_ekle(self, kisa):
         a = len(self.analistler)
         self.analistler.append(kisa)
-        for s in range(self.seviye_sayisi):
+        for s in [*range(self.seviye_sayisi), *self.EK_VERI]:
             self.veri[(s, a)] = [None] * self.tekrar
         self._yeniden_diz()
         self._degisti()
@@ -674,8 +678,8 @@ class MatrisEkrani(EkranIskeleti):
     def _analist_cikar(self, a):
         dolu = any(v is not None for s in range(self.seviye_sayisi) for v in (self.veri.get((s, a)) or []))
         if dolu and not sor(self, "Analisti çıkar",
-                            "%s ve girdiği bütün değerler çıkarılsın mı? Kaydedince Excel'deki sütunları da silinir."
-                            % self.analistler[a], "Çıkar", tehlike=True):
+                            "%s ve girdiği bütün değerler çıkarılsın mı? Kaydedince Excel'deki %s da silinir."
+                            % (self.analistler[a], self.SILINECEK), "Çıkar", tehlike=True):
             return
         del self.analistler[a]
         yeni = {}
@@ -691,7 +695,7 @@ class MatrisEkrani(EkranIskeleti):
         if not 0 <= b < len(self.analistler):
             return
         self.analistler[a], self.analistler[b] = self.analistler[b], self.analistler[a]
-        for s in range(self.seviye_sayisi):
+        for s in [*range(self.seviye_sayisi), *self.EK_VERI]:
             self.veri[(s, a)], self.veri[(s, b)] = self.veri.get((s, b)), self.veri.get((s, a))
         self._yeniden_diz()
         self._degisti()
@@ -839,7 +843,8 @@ class MatrisEkrani(EkranIskeleti):
         """TA-ANOVA sayfası: ölçümlerin kopyası + her derişim için Anova: Tek Etken tablosu (sabit sayılar)."""
         an, out = self.anova, {}
         sa = an["sayfa"]
-        out[(sa, an["tarih"])] = tarih
+        if an.get("tarih"):
+            out[(sa, an["tarih"])] = tarih
         for s, cols in enumerate(self.anova_kolonlar):
             for a, c in enumerate(cols):
                 sut = get_column_letter(c)
@@ -1069,14 +1074,18 @@ class MatrisEkrani(EkranIskeleti):
                 t.setItem(s, c + 1, it)
 
     # ------------------------------------------------------------------
+    def _karar_hucreleri(self, s):
+        """Bütün analist sütunlarındaki UYGUN / UYGUN DEĞİL hücreleri."""
+        return ["%s%d" % (self._sutun(sv, a), r) for sv in range(self.seviye_sayisi)
+                for a in range(len(self.analistler)) for r in s["satirlar"]]
+
     def _sonuclari_goster(self):
         super()._sonuclari_goster()
         uyumlu = self._uyumlu()
         for s, etiket in self.sonuc_etiketleri:
             if s.get("tur") == "matris_karar_ozet":
                 # her analist sütununun UYGUN / UYGUN DEĞİL hücreleri (sütun sayısı değişken)
-                hucreler = ["%s%d" % (self._sutun(sv, a), r) for sv in range(self.seviye_sayisi)
-                            for a in range(len(self.analistler)) for r in s["satirlar"]] if uyumlu else []
+                hucreler = self._karar_hucreleri(s) if uyumlu else []
                 kotu = [h for h in hucreler if "DEĞİL" in str(self.belge.deger(self.sayfa, h) or "").upper()]
                 if not hucreler:
                     etiket.setText("–")

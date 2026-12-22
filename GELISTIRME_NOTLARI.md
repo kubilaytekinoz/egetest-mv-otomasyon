@@ -53,6 +53,17 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Sonuç paneli her zaman sağda; dar pencerede 256 px'e kadar daralır, kısa pencerede kendi içinde kayar.
 - Test: `testler/test_arayuz.py` (MV_SABLON şablon yolu).
 
+**TÜ notları** (arayuz/ara_kesinlik_ekrani.py)
+- Girilen: A analist, B tarih, C:E ölçümler (4. satırdan 'ORT' satırına kadar). Satır sayısı = analist x gün; ikisi de serbest.
+- Satır ekleme/silme sadece A:E'de (motor/yapi.py `satirlari_ayarla`); aynı satırlardaki AOAC, Grubbs, tartım tabloları (G:T) yerinde kalır.
+- Özet hücreleri 'ORT' satırına göre bulunur (JSON'da `ofset`), sabit adres kullanılmaz.
+- Grubbs tablo değeri ölçüm sayısına göre yazılır (motor/anova.py `grubbs_siniri`). Şablondaki 2,51 14 ölçüm içindi, 21 ölçümde 2,734.
+- Kaydedince TÜ-ANOVA ve (yüklüyse) KK kartı B9:B.. (50 mg/L) da yazılır; karttaki D9/E9 aralığı ölçüm sayısına uyar. Karta sonradan gözlem eklenmişse dokunulmaz.
+- Sorulacak: C50, C51, C54 formülleri 100 mg/L'yi katmıyor (TA1'de RSDPOOL üçünü de alıyor). Katılırsa TU RSDPOOL 0,0298 -> 0,0251.
+- RA'nın tartım tablosu (P:T) ölçümlere elle kopyalanmış; program tartımları kullanmıyor.
+- Word raporundaki RSDPOOL ve tablolar henüz güncellenmiyor.
+- Testler: testler/test_tu_satirlari.py, testler/test_arayuz.py (MV_KK, MV_KK_SIFRE isteğe bağlı).
+
 **TA1 notları**
 - Ekran analist sayısından bağımsız: her analist bir satır, her derişim bir kart. Karta tıklanınca değer penceresi açılır.
 - Şablondaki 3 analist sütunu sadece taslak. Analist eklenip çıkarılınca Excel'deki tablo o sayıya göre

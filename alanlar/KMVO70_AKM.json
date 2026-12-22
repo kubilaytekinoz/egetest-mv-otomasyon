@@ -381,6 +381,163 @@
         "seviye_sayisi": 3,
         "tablo_son_satir": 36
       }
+    },
+    {
+      "id": "tu",
+      "tur": "ara_kesinlik",
+      "baslik": "Tekrarüretilebilirlik (TÜ)",
+      "dosya": "mv",
+      "sayfa": "TÜ",
+      "aciklama": "Her analist farklı günlerde, her derişimde birer ölçüm yapar. Excel'deki satırlar analist ve gün sayısına göre artar ya da azalır.",
+      "_aciklama": "Her satır bir analistin bir günü: A analist, B tarih, C:E derişimler. Özet satırları B sütununda 'ORT' yazan satıra göre bulunur ('ofset' = ORT satırından kaç satır aşağıda). Sadece A:E kayar; G:T'deki AOAC, Grubbs ve tartım tabloları yerinde kalır.",
+      "ilk_satir": 4,
+      "yapi": {
+        "seviye_sayisi": 3,
+        "baslik_satiri": 3,
+        "analist_sutunu": "A",
+        "tarih_sutunu": "B",
+        "sutunlar": [
+          "C",
+          "D",
+          "E"
+        ],
+        "capa_sutunu": "B",
+        "capa": "ORT",
+        "bant": [
+          1,
+          5
+        ]
+      },
+      "grubbs": {
+        "ofsetler": [
+          5,
+          8,
+          10
+        ],
+        "_aciklama": "Grubbs tablo değeri ölçüm sayısına göre (G 0.05, n) yazılır; şablondaki 2,51 14 ölçüm içindi."
+      },
+      "istatistikler": [
+        {
+          "ad": "ORT",
+          "ofset": 0,
+          "ondalik": 2
+        },
+        {
+          "ad": "SD",
+          "ofset": 1,
+          "ondalik": 3
+        },
+        {
+          "ad": "%RSD",
+          "ofset": 12,
+          "ondalik": 2,
+          "karar": 13,
+          "limit": "< 7,3",
+          "limit_degeri": 7.3
+        },
+        {
+          "ad": "Grubb low",
+          "ofset": 4,
+          "ondalik": 3,
+          "karar": 6,
+          "limit_ofset": 5
+        },
+        {
+          "ad": "Grubb High",
+          "ofset": 7,
+          "ondalik": 3,
+          "karar": 9,
+          "limit_ofset": 8
+        },
+        {
+          "ad": "Horrat r",
+          "ofset": 16,
+          "ondalik": 3,
+          "karar": 17,
+          "limit": "< 2"
+        },
+        {
+          "ad": "r",
+          "ofset": 19,
+          "ondalik": 2,
+          "aciklama": "Excel'de: Tekrarüretilebilirlik standart sapması (r) = SD × 2,8"
+        }
+      ],
+      "anova": {
+        "sayfa": "TÜ-ANOVA",
+        "baslik_satiri": 2,
+        "ilk_sutun": "C",
+        "bant": [
+          2,
+          null
+        ],
+        "analist_satiri": 4,
+        "veri_ilk_satir": 5
+      },
+      "kk": {
+        "_aciklama": "KK kartındaki gözlemler TÜ'nün 50 mg/L ölçümleridir. Xort ve s bu gözlemlerden hesaplanır (D9, E9).",
+        "sayfa": "veriler",
+        "ilk_satir": 9,
+        "sutun": "B",
+        "gercek_sutun": "C",
+        "aralik_hucreleri": [
+          "D9",
+          "E9"
+        ],
+        "seviye": 1
+      },
+      "sonuclar": [
+        {
+          "tur": "baslik",
+          "ad": "TÜ"
+        },
+        {
+          "ad": "TU RSDPOOL",
+          "sayfa": "TÜ",
+          "sutun": "C",
+          "ofset": 28,
+          "yuzde": true,
+          "ondalik": 2,
+          "vurgu": true
+        },
+        {
+          "ad": "En kötü durum",
+          "sayfa": "TÜ",
+          "sutun": "C",
+          "ofset": 29,
+          "yuzde": true,
+          "carpan": 1,
+          "ondalik": 2
+        },
+        {
+          "ad": "Toplam(n-1)",
+          "sayfa": "TÜ",
+          "sutun": "C",
+          "ofset": 25,
+          "ondalik": 0
+        },
+        {
+          "ad": "Uygunluk",
+          "tur": "matris_karar_ozet",
+          "aciklama": "Grubb low, Grubb High, %RSD ve Horrat r kontrolleri, üç derişimde."
+        },
+        {
+          "tur": "not",
+          "ad": "TU RSDPOOL, BELİRSİZLİK ve ÖRN.BELİRSİZLİK sayfalarına (D6) gider. Excel formülü 100 mg/L'yi katmıyor."
+        },
+        {
+          "tur": "baslik",
+          "ad": "TÜ-ANOVA"
+        },
+        {
+          "ad": "",
+          "tur": "anova_detay"
+        },
+        {
+          "tur": "not",
+          "ad": "Kaydedince TÜ-ANOVA sayfasına, KK kartı yüklüyse 50 mg/L değerleri karta da yazılır."
+        }
+      ]
     }
   ]
 }
