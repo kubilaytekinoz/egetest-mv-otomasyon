@@ -198,7 +198,7 @@ class NoktaPenceresi(QDialog):
         vaz.clicked.connect(self.reject)
         self.tamam = QPushButton("Kaydet")
         self.tamam.clicked.connect(lambda: self._kabul())
-        self.sonraki = QPushButton("Kaydet, sonrakine geç")
+        self.sonraki = QPushButton("Kaydet, sonrakine geç", self)
         self.sonraki.clicked.connect(lambda: self._kabul(True))
         son = i + 1 >= len(ekran.kayitlar)
         self.sonraki.setVisible(not son)

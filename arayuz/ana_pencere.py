@@ -21,7 +21,7 @@ from .parcalar import ikon, durum_ikonu, stil_yenile
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.4.0"
+SURUM = "3.4.1"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -268,8 +268,8 @@ class AnaPencere(QMainWindow):
                 d.setCheckable(True)
                 d.setToolTip(a["ad"])
                 d.clicked.connect(lambda _=False, w=a["w"]: s._goster(w))
-                d.setVisible(not ana.isHidden())
                 self.liste.insertWidget(yer + i, d)
+                d.setVisible(not ana.isHidden())      # yerine konduktan SONRA; önce olursa ayrı pencere gibi parlar
                 self.adim_dugmeleri.append((a, d))
                 k = QPushButton()
                 k.setObjectName("adimDar")
@@ -400,8 +400,8 @@ class AnaPencere(QMainWindow):
                 d.setToolTip(mt.ad)
                 d.setProperty("kategori", kat)
                 d.clicked.connect(lambda _=False, k=mt.kod: self._sec(k))
-                d.setVisible(kat not in kapali)
                 self.liste.insertWidget(i, d)
+                d.setVisible(kat not in kapali)
                 self.liste_ogeleri.append(d)
                 self.dugmeler[mt.kod] = d
                 i += 1

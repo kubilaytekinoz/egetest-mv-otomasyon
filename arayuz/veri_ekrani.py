@@ -456,7 +456,7 @@ class EkranIskeleti(QWidget):
             sl = QVBoxLayout(satir) if dikey else QHBoxLayout(satir)
             sl.setContentsMargins(0, 8, 0, 8)
             sl.setSpacing(2)
-            ad = QLabel(s["ad"])
+            ad = QLabel(s["ad"], satir)
             ad.setObjectName("sonucAd")
             ad.setVisible(bool(s["ad"]))
             if dikey:

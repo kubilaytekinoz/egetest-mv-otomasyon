@@ -5,10 +5,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 G = tempfile.mkdtemp()
 os.environ["EGETEST_MV_VERI"] = os.path.join(G, "veri")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from PySide6.QtCore import Qt, QRect, QPoint, QPointF
+from PySide6.QtCore import Qt, QObject, QEvent, QRect, QPoint, QPointF
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QSpinBox
+from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QSpinBox, QWidget, QMainWindow
 from arayuz import pencere as pn, metot_sayfasi as ms, ayarlar_ekrani as ae, parcalar
 from arayuz.ana_pencere import AnaPencere, YeniMetotPenceresi
 from arayuz.ara_kesinlik_ekrani import AnalistPenceresi
@@ -27,6 +27,20 @@ app.setStyleSheet(QSS)
 suz = pn.TekerlekSuzgeci(app)
 app.installEventFilter(suz)
 hatalar = []
+
+
+class PencereSayaci(QObject):
+    """Yerine konmadan gösterilen parçalar bir an ayrı pencere olarak parlar; hiç olmamalı."""
+    kacak = []
+
+    def eventFilter(self, o, e):
+        if e.type() == QEvent.Show and isinstance(o, QWidget) and o.windowType() == Qt.Window and not isinstance(o, QMainWindow):
+            self.kacak.append("%s %s" % (type(o).__name__, o.text() if hasattr(o, "text") else ""))
+        return False
+
+
+sayac = PencereSayaci(app)
+app.installEventFilter(sayac)
 sys.excepthook = lambda *a: (hatalar.append(a), sys.__excepthook__(*a))
 sonuc = []
 
@@ -239,5 +253,6 @@ with open(ay.yol, "w") as f:
     f.write("{bozuk")
 a2 = Ayarlar()
 kontrol("bozuk ayar dosyası saklanıyor", a2["kayit_sekli"] == "uzerine_yaz" and os.path.exists(ay.yol + ".bozuk"))
+kontrol("kendiliğinden açılıp kapanan pencere yok", not sayac.kacak, sayac.kacak[:5])
 kontrol("çalışırken beklenmeyen hata yok", not hatalar)
 print("\nSONUÇ:", "hepsi tamam" if all(sonuc) else "%d HATA" % sonuc.count(False))

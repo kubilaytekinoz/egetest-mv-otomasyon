@@ -340,7 +340,7 @@ class DegerPenceresi(QDialog):
         self.tamam = QPushButton("Kaydet")
         self.tamam.setObjectName("ikinciDugme")
         self.tamam.clicked.connect(lambda: self._kabul())
-        self.sonraki = QPushButton("Kaydet, sonrakine geç")
+        self.sonraki = QPushButton("Kaydet, sonrakine geç", self)
         self.sonraki.setObjectName("anaDugme")
         self.sonraki.clicked.connect(lambda: self._kabul(sonraki=True))
         self.sonraki.setVisible(ekran.sonraki_kart(s, a) is not None)

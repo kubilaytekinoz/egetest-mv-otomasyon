@@ -94,6 +94,7 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Kayıt klasörü metodun adından gelir: ad değişince klasör de yeniden adlandırılır, aynı ad iki metoda verilemez.
 - Yüklenen dosya kayıt klasörünün içindeyse kayıtlar `... - çalışma.xlsx` adıyla tutulur (`metot.kayit_adi`).
 - Açılır pencerelerdeki tablo yüksekliği `sigan_satir` ile ekrana göre belirlenir.
+- `setVisible(True)` parça yerleşime eklendikten (ya da üst öğesi verildikten) sonra çağrılmalı; yoksa Windows'ta bir an ayrı pencere açılıp kapanır.
 - Test: `testler/test_akis.py`.
 - Hâlâ sabit: LOQ 10 ölçüm + 5 teyit, TA1 7 tekrar, üç derişim. Değişip değişmediği soruldu.
 

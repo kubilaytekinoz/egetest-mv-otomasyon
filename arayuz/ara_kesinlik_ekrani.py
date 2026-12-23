@@ -163,7 +163,7 @@ class AnalistPenceresi(QDialog):
         vaz.clicked.connect(self.reject)
         self.tamam = QPushButton("Kaydet")
         self.tamam.clicked.connect(lambda: self._kabul())
-        self.sonraki = QPushButton("Kaydet, sonraki analiste geç")
+        self.sonraki = QPushButton("Kaydet, sonraki analiste geç", self)
         self.sonraki.clicked.connect(lambda: self._kabul(True))
         son = a + 1 >= len(ekran.analistler)
         self.sonraki.setVisible(not son)
