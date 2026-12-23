@@ -18,6 +18,7 @@ import unicodedata
 
 from motor.xlsx_paket import XlsxPaket, sifre_coz
 
+from . import ortak
 from .ayarlar import veri_klasoru, program_klasoru, json_yaz
 
 ROL_ADLARI = {"mv": "Metot validasyon Excel'i", "kk": "Kalite kontrol kartı", "word": "Word raporu"}
@@ -80,14 +81,75 @@ class Metot:
             yol = os.path.join(program_klasoru(), "alanlar", t)
             if os.path.exists(yol):
                 with open(yol, encoding="utf-8") as f:
-                    return json.load(f).get("ekranlar", [])
+                    return self._derisim_yazilari(json.load(f).get("ekranlar", []))
         return self.veri.get("ekranlar") or []
+
+    def _derisim_yazilari(self, ekranlar):
+        """Paneldeki '50 mg/L' gibi notlar bu metodun derişimleriyle yazılsın."""
+        d = self.veri.get("derisimler")
+        if not d or d == ortak.VARSAYILAN_DERISIM:
+            return ekranlar
+        yeni = {"10 ve 50 mg/L": "%s ve %s" % (ortak.derisim_yazisi(d[0]).replace(" mg/L", ""), ortak.derisim_yazisi(d[1])),
+                "100 mg/L": ortak.derisim_yazisi(d[2]), "50 mg/L": ortak.derisim_yazisi(d[1])}
+        for e in ekranlar:
+            for s in e.get("sonuclar", []):
+                for k in ("ad", "aciklama"):
+                    if isinstance(s.get(k), str):
+                        s[k] = re.sub(r"10 ve 50 mg/L|\b100 mg/L|\b50 mg/L", lambda m: yeni[m.group(0)], s[k])
+        return ekranlar
 
     def kaydet(self):
         json_yaz(self.json_yolu, self.veri)
 
     def yeniden_adlandir(self, yeni_ad):
+        """Adı değiştirir. Ortak Excel'den gelen dosyanın adında metot adı geçtiği için o da değişir;
+        kayıt klasöründeki dosyanın (eski ad, yeni ad) çifti döner, gerekmiyorsa None."""
+        cift = None
+        s = self.sablon_bilgi("mv")
         self.veri["ad"] = yeni_ad.strip()
+        if s and s.get("ortak"):
+            eski, yeni = s["dosya"], "mv__" + self._ortak_dosya_adi()
+            if eski != yeni:
+                cift = (self.kayit_adi("mv"), self._ortak_dosya_adi())
+                if os.path.exists(os.path.join(self.klasor, eski)):
+                    os.replace(os.path.join(self.klasor, eski), os.path.join(self.klasor, yeni))
+                s["dosya"] = yeni
+        self.kaydet()
+        return cift
+
+    # --- ortak Excel -------------------------------------------------------
+    def _ortak_dosya_adi(self):
+        # Her metodun dosyası ayrı adla: Excel aynı adlı iki dosyayı birlikte açamaz
+        from .belge import guvenli_klasor_adi
+        return "%s - metot validasyon.xlsx" % guvenli_klasor_adi(self.ad)
+
+    def ortaktan_basla(self, ayarlar, derisimler=None):
+        """Ortak M.V. Excel'inin ölçümleri boşaltılmış kopyasını bu metodun şablonu yapar."""
+        kaynak = ortak.ortak_yolu(ayarlar)
+        if not kaynak:
+            raise ValueError("Ortak metot validasyon Excel'i yüklenmemiş. Ayarlar'dan bir kez yükleyin.")
+        b, d = ayarlar["ortak_mv"], list(derisimler or ortak.VARSAYILAN_DERISIM)
+        ad = "mv__" + self._ortak_dosya_adi()
+        ortak.temiz_kopya(kaynak, b.get("sifre"), os.path.join(self.klasor, ad), self.ad, self.kategori, d)
+        eski = self.sablon_bilgi("mv")
+        if eski and eski["dosya"] != ad and os.path.exists(os.path.join(self.klasor, eski["dosya"])):
+            os.remove(os.path.join(self.klasor, eski["dosya"]))
+        self.veri.setdefault("sablonlar", {})["mv"] = {
+            "dosya": ad, "orijinal": b["orijinal"], "ortak": True, "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
+        if b.get("sifre"):
+            self.veri.setdefault("sifreler", {})["mv"] = b["sifre"]
+        self.veri.update(tanim=ortak.STANDART_TANIM, ekranlar=[], derisimler=d)
+        self.kaydet()
+
+    def derisimleri_degistir(self, derisimler, calisma_yolu=None):
+        """Şablondaki ve varsa çalışma dosyasındaki derişim başlıklarını değiştirir (sadece yazı)."""
+        sifre = self.sifre("mv")
+        for yol in (calisma_yolu, self.sablon_yolu("mv")):       # önce kullanıcının dosyası: açıksa hiçbir şey değişmesin
+            if yol and os.path.exists(yol):
+                p = XlsxPaket(yol, [sifre] if sifre else None)
+                ortak.derisimleri_yaz(p, derisimler)
+                p.kaydet(yol)
+        self.veri["derisimler"] = list(derisimler)
         self.kaydet()
 
     # --- dosyalar ----------------------------------------------------------
@@ -132,6 +194,11 @@ class Metot:
             _, kullanilan = sifre_coz(ham, [s for s in (sifre, self.sifre(rol)) if s])
         except ValueError:
             raise SifreGerekli()
+
+        # Ekranı tanımlanmamış metoda ortak M.V. Excel'iyle aynı yapıda dosya yüklendiyse ekranlar da gelsin
+        if rol == "mv" and not self.ekranlar:
+            if not ortak.eksik_sayfalar(XlsxPaket(kaynak_yol, [kullanilan] if kullanilan else None)):
+                self.veri["tanim"], self.veri["ekranlar"] = ortak.STANDART_TANIM, []
 
         # Bu metodun veri ekranları belli sayfaları istiyorsa, dosyada o sayfalar var mı?
         if rol in ("mv", "kk"):

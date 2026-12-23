@@ -87,6 +87,15 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
+**Ortak M.V. Excel'i (3.5.0)**
+- MVÖ Excel'i bütün metotlarda aynı: bir kez yüklenir (`cekirdek/ortak.py`, AppData\\Roaming\\EgetestMV\\ortak). Yeni metot onun temiz kopyasıyla başlar.
+- Temizlenen: ölçümler, tarihler, LOQ personeli, numune/spike, cihaz değerleri, örnekleme, tartımlar, ANOVA çıktıları. Formül ve sınırlara dokunulmaz.
+- Derişimler (TA1, TÜ, ANOVA başlıkları) metoda göre yazılır; bunlar sadece yazı, formüle girmiyor. Birim şimdilik sadece mg/L.
+- Daha önce AKM'ye yüklenen Excel kendiliğinden ortak dosya olur. Kayıt adı: `<metot adı> - metot validasyon.xlsx`.
+- En az 2 analist (`ANALIST_EN_AZ`). Test: `testler/test_ortak.py`.
+- **Kalite birimine sorulacak:** %RSD sınırı 7,3 (AOAC, 10 ppm) formülün içinde sabit; başka derişimlerde tablo değeri farklı (1 ppm: 11 ; 100 ppm: 5,3).
+- Orijinal dosyada TÜ!D20 = 51,05 ama TÜ-ANOVA!H7 = 51,30; program kaydedince ANOVA'ya TÜ'deki değer yazılır.
+
 **Pencere ve dosya güvenliği (3.4.0)**
 - arayuz/pencere.py: ana ekranda açılış, boyut hatırlama, tek pencere (QLocalServer), tekerlek süzgeci, hata yakalama.
 - Beklenmeyen hatalar `AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.

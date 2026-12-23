@@ -15,7 +15,7 @@ from arayuz.ara_kesinlik_ekrani import AnalistPenceresi
 from arayuz.veri_ekrani import sayi_oku
 from arayuz.stil import QSS
 from cekirdek import metotlar as M
-from cekirdek.ayarlar import Ayarlar, json_yaz
+from cekirdek.ayarlar import Ayarlar
 from cekirdek.personel import personel_ekle, personel_listesi
 from motor.xlsx_paket import XlsxPaket
 from motor.excel_hesap import Hesaplayici

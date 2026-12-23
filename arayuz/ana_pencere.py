@@ -7,27 +7,27 @@
 # ---------------------------------------------------------------------------
 from PySide6.QtCore import Qt, QSize, QEvent, QTimer
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
-                               QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox,
-                               QDialogButtonBox, QScrollArea)
+                               QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox, QScrollArea)
 
 from cekirdek.ayarlar import program_klasoru
 from cekirdek.personel import tr_sira
-from cekirdek.metotlar import (ad_kullaniliyor, metotlari_listele, metot_olustur, metot_sil, hazir_tanimlar,
+from cekirdek.metotlar import (ad_kullaniliyor, metotlari_listele, metot_olustur, metot_sil,
                                eski_surumden_tasi, kategorileri_listele)
-from .metot_sayfasi import MetotSayfasi
+from .metot_sayfasi import MetotSayfasi, eski_kayit_sor
 from .ayarlar_ekrani import AyarlarEkrani
 from .personel_ekrani import PersonelEkrani
-from .parcalar import ikon, durum_ikonu, stil_yenile
+from .parcalar import (ikon, durum_ikonu, stil_yenile, uyar, ortak_yukle, derisim_kutulari, derisimleri_oku)
+from cekirdek.ortak import STANDART_TANIM, VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.4.1"
+SURUM = "3.5.0"
 
 
 class YeniMetotPenceresi(QDialog):
-    """'Yeni metot' düğmesine basınca açılan küçük pencere: ad + (varsa) hazır veri ekranları."""
+    """'Yeni metot' düğmesine basınca açılan küçük pencere: ad, kategori, derişimler. Excel ortak dosyadan gelir."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, ortak_var=True):
         super().__init__(parent)
         self.setWindowTitle("Yeni metot")
         self.setMinimumWidth(440)
@@ -37,7 +37,9 @@ class YeniMetotPenceresi(QDialog):
         b = QLabel("Yeni metot validasyonu")
         b.setObjectName("bolumBaslik")
         l.addWidget(b)
-        a = QLabel("Metodun adını yazın. Dosyalarını bir sonraki adımda metodun kendi sayfasından yüklersiniz.")
+        a = QLabel("Ortak Excel'in ölçümleri boş bir kopyasıyla başlar." if ortak_var else
+                   "Ortak metot validasyon Excel'i henüz yüklenmedi. Oluştur'a basınca bir kez seçeceksiniz; "
+                   "sonraki metotlarda sorulmaz.")
         a.setObjectName("aciklama")
         a.setWordWrap(True)
         l.addWidget(a)
@@ -59,45 +61,46 @@ class YeniMetotPenceresi(QDialog):
         self.kategori.lineEdit().setPlaceholderText("Seçin ya da yeni kategori yazın")
         l.addWidget(self.kategori)
         l.addSpacing(10)
-        l.addWidget(self._etiket("Hazır veri ekranları"))
-        self.tanim = QComboBox()
-        self.tanim.addItem("Yok, sonra tanımlanacak", None)
-        for t in hazir_tanimlar(program_klasoru()):
-            self.tanim.addItem(t["ad"], t)
-        # hazır tanım seçilince adı ve kategoriyi (boşlarsa) doldur
-        self.tanim.currentIndexChanged.connect(self._tanim_secildi)
-        l.addWidget(self.tanim)
+        l.addWidget(self._etiket("Çalışılan derişimler"))
+        w, self.derisimler = derisim_kutulari(VARSAYILAN_DERISIM)
+        l.addWidget(w)
+        self.derisim_uyari = QLabel("Üç derişimi küçükten büyüğe yazın.")
+        self.derisim_uyari.setObjectName("uyariYazi")
+        self.derisim_uyari.setVisible(False)
+        l.addWidget(self.derisim_uyari)
         l.addSpacing(16)
-        dugmeler = QDialogButtonBox()
-        self.tamam = dugmeler.addButton("Oluştur", QDialogButtonBox.AcceptRole)
+        alt = QHBoxLayout()
+        alt.setSpacing(8)
+        alt.addStretch(1)
+        vaz = QPushButton("Vazgeç", self)
+        vaz.setObjectName("ikinciDugme")
+        vaz.setAutoDefault(False)
+        vaz.clicked.connect(self.reject)
+        self.tamam = QPushButton("Oluştur", self)
         self.tamam.setObjectName("anaDugme")
-        iptal = dugmeler.addButton("Vazgeç", QDialogButtonBox.RejectRole)
-        iptal.setObjectName("ikinciDugme")
-        dugmeler.accepted.connect(self.accept)
-        dugmeler.rejected.connect(self.reject)
-        l.addWidget(dugmeler)
+        self.tamam.setDefault(True)
+        self.tamam.clicked.connect(self.accept)
+        for d in (vaz, self.tamam):
+            d.setCursor(Qt.PointingHandCursor)
+            alt.addWidget(d)
+        l.addLayout(alt)
         self.tamam.setEnabled(False)
-        self.ad.textChanged.connect(self._ad_degisti)
+        for k in [self.ad, *self.derisimler]:
+            k.textChanged.connect(self._denetle)
 
-    def _ad_degisti(self, t):
+    def _denetle(self):
+        t = self.ad.text()
         var = bool(t.strip()) and ad_kullaniliyor(t)
+        d = derisimleri_oku(self.derisimler)
         self.ad_uyari.setVisible(var)
-        self.tamam.setEnabled(bool(t.strip()) and not var)
+        self.derisim_uyari.setVisible(d is None)
+        self.tamam.setEnabled(bool(t.strip()) and not var and d is not None)
 
     @staticmethod
     def _etiket(yazi):
         e = QLabel(yazi)
         e.setObjectName("alanEtiket")
         return e
-
-    def _tanim_secildi(self):
-        t = self.tanim.currentData()
-        if not t:
-            return
-        if not self.ad.text().strip():
-            self.ad.setText(t["ad"])
-        if not self.kategori.currentText().strip() and t.get("kategori"):
-            self.kategori.setCurrentText(t["kategori"])
 
 
 class AnaPencere(QMainWindow):
@@ -107,6 +110,7 @@ class AnaPencere(QMainWindow):
         super().__init__()
         self.ayarlar = ayarlar
         eski_surumden_tasi(ayarlar, program_klasoru())   # 2.0.0'dan gelenler için, bir kez
+        ortak_yoksa_benimse(ayarlar, metotlari_listele())   # AKM için yüklenmiş Excel ortak dosya olur
         self.sayfalar = {}          # metot kodu -> MetotSayfasi
         self.dugmeler = {}          # metot kodu -> soldaki düğme
         self.kategori_dugmeleri = {}  # kategori adı -> başlık düğmesi
@@ -490,11 +494,22 @@ class AnaPencere(QMainWindow):
             self.personel_dugme.setChecked(True)
 
     def yeni_metot(self):
-        p = YeniMetotPenceresi(self)
+        s = self._aktif_sayfa()
+        if s and not s.kaydedilmemis_sor():
+            return
+        p = YeniMetotPenceresi(self, ortak_yolu(self.ayarlar) is not None)
         if p.exec() != QDialog.Accepted:
             return
-        t = p.tanim.currentData()
-        mt = metot_olustur(p.ad.text(), None, p.kategori.currentText(), t["dosya"] if t else None)
+        if not ortak_yolu(self.ayarlar) and not ortak_yukle(self, self.ayarlar):
+            return
+        mt = metot_olustur(p.ad.text(), None, p.kategori.currentText(), STANDART_TANIM)
+        try:
+            mt.ortaktan_basla(self.ayarlar, derisimleri_oku(p.derisimler))
+        except Exception as h:
+            metot_sil(mt)
+            uyar(self, "Metot oluşturulamadı", str(h))
+            return
+        eski_kayit_sor(self, mt, self.ayarlar, "mv")      # aynı adla daha önce kaydedilmiş dosya varsa
         self.listeyi_kur(secilecek=mt.kod)
 
     def _kisalt(self, ad):

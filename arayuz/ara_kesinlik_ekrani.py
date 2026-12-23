@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QVBoxLa
 from cekirdek.belge import CalismaBelgesi
 from motor import yapi
 from motor.anova import grubbs_siniri
-from .matris_ekrani import MatrisEkrani, yerel_istatistik, kisi_bul
+from .matris_ekrani import ANALIST_EN_AZ, MatrisEkrani, yerel_istatistik, kisi_bul
 from .pencere import sigan_satir
 from .parcalar import ikon, sor, uyar
 from .stil import RENK
@@ -607,6 +607,8 @@ class AraKesinlikEkrani(MatrisEkrani):
         eksik = ds.count("bos") + ds.count("eksik")
         if eksik:
             return "eksik", "%d / %d kart tamamlandı" % (len(ds) - eksik, len(ds))
+        if len(self.analistler) < ANALIST_EN_AZ:
+            return "eksik", "En az %d analist olmalı" % ANALIST_EN_AZ
         return "uygun", "UYGUN, %d analist, %d gün" % (len(self.analistler), self.tekrar)
 
     # ------------------------------------------------------------------
@@ -621,7 +623,7 @@ class AraKesinlikEkrani(MatrisEkrani):
             return None, None
         yeni = [v for a in range(len(self.analistler)) for v in self._liste(k["seviye"], a)]
         if any(v is None for v in yeni):
-            return None, "50 mg/L ölçümleri eksik olduğu için KK kartı güncellenmedi"
+            return None, "%s ölçümleri eksik olduğu için KK kartı güncellenmedi" % self.seviye_adlari[k["seviye"]]
         b = CalismaBelgesi(metot, ayarlar, "kk")
         syf, sut, ilk = k["sayfa"], k["sutun"], k["ilk_satir"]
         desen = re.compile(r"(\$?%s\$?%d:\$?%s\$?)(\d+)" % (sut, ilk, sut))

@@ -10,6 +10,7 @@
 #
 # Analist ve okuma sayısı serbesttir; Excel'deki satırlar buna göre artar / azalır (TÜ gibi).
 # ---------------------------------------------------------------------------
+import datetime as dt
 import math
 import re
 
@@ -23,7 +24,7 @@ from cekirdek.tablolar import tablo
 from motor import yapi
 from motor.anova import f_kritik
 from .ara_kesinlik_ekrani import AraKesinlikEkrani
-from .matris_ekrani import yerel_istatistik, kisi_bul
+from .matris_ekrani import ANALIST_EN_AZ, yerel_istatistik, kisi_bul
 from .pencere import sigan_satir
 from .parcalar import ikon, sor, uyar, stil_yenile
 from .stil import RENK
@@ -350,8 +351,7 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
         self._yerlesim()
         d = lambda h: self.belge.deger(self.sayfa, h)     # noqa: E731
         t = excel_tarihinden(d(self.tanim["tarih"]["hucre"]))
-        if t:
-            tarih_yaz(self.tarih, t)
+        tarih_yaz(self.tarih, t or dt.date.today())
         self.seviye_adlari = ["Geri kazanım"]
         self.analistler, self.veri, self.ekler = [], {}, {}
         okunan = []
@@ -610,4 +610,6 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
         eksik = sum(d != "uygun" for d in ds)
         if eksik:
             return "eksik", "%d / %d analist tamamlandı" % (len(ds) - eksik, len(ds))
+        if len(self.analistler) < ANALIST_EN_AZ:
+            return "eksik", "En az %d analist olmalı" % ANALIST_EN_AZ
         return "uygun", "UYGUN, %d analist, %d okuma" % (len(ds), len(ds) * self.tekrar)

@@ -204,8 +204,8 @@ s.ekranlari_kur(); bekle(); tu = s.veri_ekranlari[3]
 kontrol("yeniden açılınca aynı", tu.analistler == ["ST", "RA", "MAK"] and tu.tekrar == 5 and tu.veri[(1, 2)] == [50 + i / 10 for i in range(5)])
 tu.gun.setValue(9); bekle(); kontrol("gün artınca kartlar eksik", tu._kart_durumu(0, 0) == "eksik" and tu.tekrar == 9)
 s.geri_al(); bekle(); kontrol("geri al 5 güne döndürdü", tu.tekrar == 5 and tu.gun.value() == 5 and tu._uyumlu())
-tu._analist_cikar(2); tu._analist_cikar(1); bekle(); s.kaydet()
-kontrol("tek analist kaydedildi", not s.degisiklik_var and Hesaplayici(XlsxPaket(yol).zip_bytes()).deger("TÜ", "B9") == "ORT", s.durum.text())
+tu._analist_cikar(2); bekle(); s.kaydet()
+kontrol("iki analist kaydedildi", not s.degisiklik_var and Hesaplayici(XlsxPaket(yol).zip_bytes()).deger("TÜ", "B14") == "ORT", s.durum.text())
 # ---------------- Geri kazanım -----------------
 import math
 from lxml import etree
@@ -276,8 +276,8 @@ gk._analist_cikar(0); gk.gun.setValue(5); bekle(); s.kaydet()
 gk_kontrol("GK 3 analist x 5 okuma", ["ST", "RA/09.03.2026", "MAK"], 5)
 s.ekranlari_kur(); bekle(); gk = s.veri_ekranlari[4]
 kontrol("GK yeniden açılınca aynı", gk.analistler == ["ST", "RA", "MAK"] and gk.tekrar == 5 and gk.veri[(0, 2)] == [24.1, 24.2, 24.3, 24.4, 24.5])
-gk._analist_cikar(2); gk._analist_cikar(1); bekle(); s.kaydet()
-gk_kontrol("GK 1 analist x 5 okuma", ["ST"], 5)
+gk._analist_cikar(2); bekle(); s.kaydet()
+gk_kontrol("GK 2 analist x 5 okuma", ["ST", "RA/09.03.2026"], 5)
 # ---------------- Hacim, örnekleme, toplam -----------------
 from arayuz import ornekleme_ekrani
 ornekleme_ekrani.sor = lambda *a, **k: True

@@ -7,6 +7,7 @@
 # Adımlar arasında soldaki menüden, sayfa sonundaki düğmelerden ya da Ctrl+PageUp / PageDown ile gezilir.
 # ---------------------------------------------------------------------------
 import os
+import re
 
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -26,8 +27,28 @@ from .geri_kazanim_ekrani import GeriKazanimEkrani
 from .ornekleme_ekrani import OrneklemeEkrani
 from .toplam_ekrani import ToplamEkrani
 from .ozet_ekrani import OzetEkrani
-from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, kaydetme_sorusu, secenek_sor, stil_yenile
+from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, derisim_iste, kaydetme_sorusu, secenek_sor, stil_yenile
+from cekirdek.ortak import VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse, derisim_basliklari
 from .ayarlar_ekrani import klasor_ac
+
+
+def eski_kayit_sor(ust, metot, ayarlar, rol):
+    """Kayıt klasöründe aynı adlı çalışma dosyası duruyorsa program onu açar, yeni yüklenen görünmezdi. Sorulur."""
+    kayit = os.path.join(metot_kayit_klasoru(ayarlar, metot.ad), metot.kayit_adi(rol))
+    if metot.asil_dosyayi_koru(rol, kayit) or ayarlar["kayit_sekli"] != "uzerine_yaz":
+        return
+    if not os.path.exists(kayit) or secenek_sor(
+            ust, "Kayıtlı bir çalışma var", "%s daha önce kaydedilmiş. Kaldığınız yerden mi devam edeceksiniz, yoksa "
+            "şimdi yüklediğiniz dosyayla baştan mı başlayacaksınız? Baştan başlarsanız eski kayıt silinmez, "
+            "adına tarih eklenir." % os.path.basename(kayit),
+            [("Baştan başla", "yeni"), ("Kaldığım yerden devam et", "devam")]) != "yeni":
+        return
+    ad, uzanti = os.path.splitext(kayit)
+    try:
+        os.rename(kayit, "%s (%s öncesi)%s" % (ad, dt.datetime.now().strftime("%Y-%m-%d %H.%M.%S"), uzanti))
+    except OSError:
+        uyar(ust, "Eski kayıt kullanılıyor", "%s Excel'de açık olduğu için baştan başlanamadı. Excel'i kapatıp "
+             "dosyayı yeniden yükleyin." % os.path.basename(kayit))
 
 
 class DosyalarSekmesi(QWidget):
@@ -77,8 +98,7 @@ class DosyalarSekmesi(QWidget):
 
     def _ekran_notu_yaz(self):
         if not self.metot.ekranlar:
-            self.ekran_notu.setText("Bu metot için henüz veri giriş ekranı tanımlanmadı. "
-                                    "Dosyaları yükledikten sonra hangi alanlara veri girileceğini birlikte belirleyeceğiz.")
+            self.ekran_notu.setText("Metot validasyon Excel'i eklenince veri giriş adımları (LOQ, TA1, TÜ ...) solda açılır.")
         else:
             self.ekran_notu.setText("")
 
@@ -104,10 +124,16 @@ class DosyalarSekmesi(QWidget):
         kaldir = QPushButton("Kaldır")
         kaldir.setObjectName("metinDugme")
         kaldir.clicked.connect(lambda _=False, r=rol: self._kaldir(r))
+        if rol == "mv":
+            self.ortak_dugme = QPushButton("Ortak Excel ile başla", w)
+            self.ortak_dugme.setObjectName("anaDugme")
+            self.ortak_dugme.clicked.connect(self._ortaktan_basla)
         yukle = QPushButton()
         yukle.setObjectName("ikinciDugme")
         yukle.clicked.connect(lambda _=False, r=rol: self._yukle(r))
         l.addWidget(kaldir)
+        if rol == "mv":
+            l.addWidget(self.ortak_dugme)
         l.addWidget(yukle)
         self.satirlar[rol] = (dosya, yukle, kaldir)
         self._satir_guncelle(rol)
@@ -115,9 +141,12 @@ class DosyalarSekmesi(QWidget):
 
     def _satir_guncelle(self, rol):
         dosya, yukle, kaldir = self.satirlar[rol]
+        if rol == "mv":
+            self.ortak_dugme.setVisible(not self.metot.sablon_yolu(rol) and ortak_yolu(self.ayarlar) is not None)
         if self.metot.sablon_yolu(rol):
             b = self.metot.sablon_bilgi(rol)
-            dosya.setText("%s, %s tarihinde yüklendi" % (self.metot.gorunen_ad(rol), b.get("yuklenme", "")))
+            dosya.setText(("%s, ortak Excel'den %s tarihinde oluşturuldu" if b.get("ortak") else "%s, %s tarihinde yüklendi")
+                          % (self.metot.gorunen_ad(rol), b.get("yuklenme", "")))
             dosya.setObjectName("aciklama")
             yukle.setText("Değiştir")
             kaldir.setVisible(True)
@@ -128,6 +157,22 @@ class DosyalarSekmesi(QWidget):
             kaldir.setVisible(False)
         dosya.style().unpolish(dosya)
         dosya.style().polish(dosya)
+
+    def _ortaktan_basla(self):
+        if not self.once_sor():
+            return
+        d = derisim_iste(self, "Ortak Excel ile başla", "%s, ortak Excel'in ölçümleri boş bir kopyasıyla başlar. "
+                         "Bu metotta çalışılan derişimleri yazın (mg/L)." % self.metot.ad, VARSAYILAN_DERISIM, "Başla")
+        if not d:
+            return
+        try:
+            self.metot.ortaktan_basla(self.ayarlar, d)
+        except Exception as h:
+            uyar(self, "Başlanamadı", str(h))
+            return
+        eski_kayit_sor(self, self.metot, self.ayarlar, "mv")
+        self._satir_guncelle("mv")
+        self.degisti.emit()
 
     def _yukle(self, rol):
         if not self.once_sor():
@@ -153,7 +198,9 @@ class DosyalarSekmesi(QWidget):
                 uyar(self, "Dosya yüklenemedi", str(e))
                 return
         if rol != "word":
-            self._eski_kayit_sor(rol, yol)
+            eski_kayit_sor(self, self.metot, self.ayarlar, rol)
+        if rol == "mv":
+            ortak_yoksa_benimse(self.ayarlar, [self.metot])      # ilk yüklenen M.V. Excel'i ortak dosya olur
         self._satir_guncelle(rol)
         self.degisti.emit()
 
@@ -164,24 +211,6 @@ class DosyalarSekmesi(QWidget):
             if k and os.path.isdir(k):
                 return k
         return ""
-
-    def _eski_kayit_sor(self, rol, yol):
-        """Kayıt klasöründe aynı adlı çalışma dosyası duruyorsa program onu açar, yeni yüklenen görünmezdi. Sorulur."""
-        kayit = os.path.join(metot_kayit_klasoru(self.ayarlar, self.metot.ad), self.metot.kayit_adi(rol))
-        if self.metot.asil_dosyayi_koru(rol, kayit) or self.ayarlar["kayit_sekli"] != "uzerine_yaz":
-            return
-        if not os.path.exists(kayit) or secenek_sor(
-                self, "Kayıtlı bir çalışma var", "%s daha önce kaydedilmiş. Kaldığınız yerden mi devam edeceksiniz, yoksa "
-                "şimdi yüklediğiniz dosyayla baştan mı başlayacaksınız? Baştan başlarsanız eski kayıt silinmez, "
-                "adına tarih eklenir." % os.path.basename(kayit),
-                [("Baştan başla", "yeni"), ("Kaldığım yerden devam et", "devam")]) != "yeni":
-            return
-        ad, uzanti = os.path.splitext(kayit)
-        try:
-            os.rename(kayit, "%s (%s öncesi)%s" % (ad, dt.datetime.now().strftime("%Y-%m-%d %H.%M.%S"), uzanti))
-        except OSError:
-            uyar(self, "Eski kayıt kullanılıyor", "%s Excel'de açık olduğu için baştan başlanamadı. Excel'i kapatıp "
-                 "dosyayı yeniden yükleyin." % os.path.basename(kayit))
 
     def _kaldir(self, rol):
         if not self.once_sor():
@@ -263,6 +292,7 @@ class MetotSayfasi(QWidget):
         m = QMenu(islem)
         m.addAction("Yeniden adlandır", self._yeniden_adlandir)
         m.addAction("Kategorisini değiştir", self._kategori_degistir)
+        m.addAction("Derişimleri değiştir", self._derisim_degistir)
         m.addAction("Kayıt klasörünü aç", self._klasor_ac)
         m.addAction("Yeni çalışma için ölçümleri boşalt", self._olcumleri_bosalt)
         m.addSeparator()
@@ -600,10 +630,44 @@ class MetotSayfasi(QWidget):
             except ValueError as h:
                 uyar(self, "Ad değiştirilemedi", str(h))
                 return
-            self.metot.yeniden_adlandir(ad)
+            cift = self.metot.yeniden_adlandir(ad)
+            if cift:                        # dosya adında metot adı geçiyor; kayıt da yeni adı alsın
+                k = metot_kayit_klasoru(self.ayarlar, ad)
+                try:
+                    if os.path.exists(os.path.join(k, cift[0])):
+                        os.rename(os.path.join(k, cift[0]), os.path.join(k, cift[1]))
+                except OSError:
+                    s = self.metot.sablon_bilgi("mv")          # dosya açık: kayıt eski adıyla sürsün
+                    s["kayit_adi"] = cift[0]
+                    self.metot.kaydet()
             self._son_klasor = None
             self._baslik_yaz()
             self.adi_degisti.emit()
+
+    def _derisim_degistir(self):
+        b = self.belgeler.get("mv")
+        if b is None:
+            uyar(self, "Derişimleri değiştir", "Önce Dosyalar bölümünden metot validasyon Excel'ini ekleyin.")
+            return
+        if not self.kaydedilmemis_sor():
+            return
+        simdi = []
+        for x in derisim_basliklari(b.paket):
+            m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*mg/L\s*$", x)
+            simdi.append(float(m.group(1).replace(",", ".")) if m else None)
+        if None in simdi or len(simdi) != 3:
+            uyar(self, "Derişimleri değiştir", "Excel'deki derişim başlıkları '10 mg/L' gibi yazılmamış; Excel'den değiştirin.")
+            return
+        d = derisim_iste(self, "Derişimleri değiştir", "TA1, TÜ ve ANOVA sayfalarındaki başlıklar değişir. "
+                         "Ölçümler ve formüller aynı kalır.", simdi, "Değiştir")
+        if not d or d == simdi:
+            return
+        try:
+            self.metot.derisimleri_degistir(d, b.calisma_dosyasi_yolu() if self.ayarlar["kayit_sekli"] == "uzerine_yaz" else None)
+        except OSError:
+            uyar(self, "Derişimler değiştirilemedi", "Dosya Excel'de açık. Excel'i kapatıp yeniden deneyin.")
+            return
+        self.ekranlari_kur()
 
     def _kategori_degistir(self):
         from cekirdek.metotlar import kategorileri_listele

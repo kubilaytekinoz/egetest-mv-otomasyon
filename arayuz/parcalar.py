@@ -11,7 +11,7 @@ import os
 from PySide6.QtCore import Qt, QByteArray, QRectF
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QFontDatabase
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
+from PySide6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
                                QComboBox)
 
 from cekirdek.ayarlar import program_klasoru
@@ -182,6 +182,52 @@ def metin_iste(ust, baslik, metin, deger="", gizli=False, onay="Tamam"):
     return k.text() if p.secilen else None
 
 
+def derisim_kutulari(degerler):
+    """Üç derişim için yan yana sayı kutuları. Döner: (widget, [QLineEdit])"""
+    w = QWidget()
+    s = QHBoxLayout(w)
+    s.setContentsMargins(0, 0, 0, 0)
+    s.setSpacing(8)
+    kutular = []
+    for v in degerler:
+        k = QLineEdit(("%.6f" % v).rstrip("0").rstrip(".").replace(".", ","))
+        k.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        s.addWidget(k, 1)
+        kutular.append(k)
+    b = QLabel("mg/L")
+    b.setObjectName("aciklama")
+    s.addWidget(b)
+    return w, kutular
+
+
+def derisimleri_oku(kutular):
+    """[sayı, sayı, sayı]; eksik, hatalı ya da küçükten büyüğe sıralı değilse None."""
+    from .veri_ekrani import sayi_oku
+    try:
+        d = [sayi_oku(k.text()) for k in kutular]
+    except ValueError:
+        return None
+    if any(x is None or x < 0.000001 for x in d) or not d[0] < d[1] < d[2]:
+        return None
+    return d
+
+
+def derisim_iste(ust, baslik, metin, degerler, onay):
+    p = _Pencere(ust, baslik, metin)
+    w, kutular = derisim_kutulari(degerler)
+    p.kok.addWidget(w)
+    u = QLabel("Üç derişimi küçükten büyüğe yazın.")
+    u.setObjectName("ipucu")
+    p.kok.addWidget(u)
+    tamam = p.dugmeler([("Vazgeç", None, "ikinciDugme"), (onay, True, "anaDugme")])
+    for k in kutular:
+        k.textChanged.connect(lambda _t: tamam.setEnabled(derisimleri_oku(kutular) is not None))
+    kutular[0].setFocus()
+    kutular[0].selectAll()
+    p.exec()
+    return derisimleri_oku(kutular) if p.secilen else None
+
+
 def listeden_iste(ust, baslik, metin, liste, secili=""):
     """Listeden seçtirir ya da yeni ad yazdırır; vazgeçilirse None."""
     p = _Pencere(ust, baslik, metin)
@@ -193,3 +239,29 @@ def listeden_iste(ust, baslik, metin, liste, secili=""):
     p.dugmeler([("Vazgeç", None, "ikinciDugme"), ("Değiştir", True, "anaDugme")])
     p.exec()
     return k.currentText() if p.secilen else None
+
+
+def ortak_yukle(ust, ayarlar):
+    """Ortak M.V. Excel'ini seçtirip saklar; başarılıysa True."""
+    import os
+    from PySide6.QtWidgets import QFileDialog
+    from cekirdek.metotlar import SifreGerekli
+    from cekirdek.ortak import ortak_kaydet
+    k = os.path.dirname((ayarlar["ortak_mv"] or {}).get("orijinal", ""))
+    yol, _ = QFileDialog.getOpenFileName(ust, "Ortak metot validasyon Excel'ini seçin", k if os.path.isdir(k) else "",
+                                         "Excel (*.xlsx *.xlsm)")
+    if not yol:
+        return False
+    sifre = None
+    while True:
+        try:
+            ortak_kaydet(ayarlar, os.path.normpath(yol), sifre)
+            return True
+        except SifreGerekli:
+            sifre = metin_iste(ust, "Şifreli dosya", "%s%s şifreli. Şifreyi bir kez girin; bu bilgisayarda saklanır."
+                               % ("Şifre tutmadı, tekrar deneyin. " if sifre else "", os.path.basename(yol)), gizli=True, onay="Aç")
+            if sifre is None:
+                return False
+        except Exception as h:
+            uyar(ust, "Dosya yüklenemedi", str(h))
+            return False

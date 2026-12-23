@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # AYARLAR EKRANI  (bütün metotlar için ortak ayarlar)
+#   0) Ortak M.V. Excel'i: bir kez yüklenir, bütün yeni metotlar onunla başlar
 #   1) Kaydetme şekli: üzerine yaz / her kayıtta yeni kopya
 #   2) Kayıt klasörü: her metodun kayıtları burada kendi adını taşıyan alt klasöre gider
 # Metotların dosyaları her metodun kendi sayfasındaki "Dosyalar" sekmesinden yüklenir.
@@ -16,7 +17,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 
 from cekirdek.belge import tasinacak_klasorler, klasorleri_tasi
 from cekirdek.metotlar import metotlari_listele
-from .parcalar import secenek_sor, uyar
+from cekirdek.ortak import ortak_yolu
+from .parcalar import secenek_sor, uyar, ortak_yukle
 
 
 def klasor_ac(yol):
@@ -32,6 +34,7 @@ def klasor_ac(yol):
 
 class AyarlarEkrani(QWidget):
     ayar_degisti = Signal()
+    ortak_degisti = Signal()
 
     def __init__(self, ayarlar, parent=None):
         super().__init__(parent)
@@ -55,6 +58,23 @@ class AyarlarEkrani(QWidget):
         b.setObjectName("sayfaBaslik")
         kok.addWidget(b)
         kok.addSpacing(12)
+        kok = self._kart(dis_kok)
+
+        # ---- 0) Ortak Excel ----
+        kok.addWidget(self._baslik("Ortak metot validasyon Excel'i",
+                                   "Bir kez yüklenir. Yeni metotlar bu dosyanın ölçümleri boş bir kopyasıyla başlar. "
+                                   "Değiştirirseniz başlanmış metotlar etkilenmez."))
+        satir = QHBoxLayout()
+        self.ortak_etiket = QLabel()
+        self.ortak_etiket.setWordWrap(True)
+        satir.addWidget(self.ortak_etiket, 1)
+        self.ortak_dugme = QPushButton()
+        self.ortak_dugme.setObjectName("ikinciDugme")
+        self.ortak_dugme.clicked.connect(self._ortak_yukle)
+        satir.addWidget(self.ortak_dugme)
+        kok.addLayout(satir)
+        self.ortak_yaz()
+        dis_kok.addSpacing(10)
         kok = self._kart(dis_kok)
 
         # ---- 1) Kaydetme şekli ----
@@ -98,6 +118,21 @@ class AyarlarEkrani(QWidget):
         satir.addWidget(d2)
         kok.addLayout(satir)
         dis_kok.addStretch(1)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.ortak_yaz()
+
+    def ortak_yaz(self):
+        var = ortak_yolu(self.ayarlar) is not None
+        b = self.ayarlar["ortak_mv"] or {}
+        self.ortak_etiket.setText("%s, %s tarihinde yüklendi" % (b["dosya"], b["yuklenme"]) if var else "Henüz yüklenmedi.")
+        self.ortak_dugme.setText("Değiştir" if var else "Yükle")
+
+    def _ortak_yukle(self):
+        if ortak_yukle(self, self.ayarlar):
+            self.ortak_yaz()
+            self.ortak_degisti.emit()
 
     @staticmethod
     def _kart(dis):

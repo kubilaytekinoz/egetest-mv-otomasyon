@@ -15,6 +15,7 @@
 #
 # TA-ANOVA sayfası formül değil, sabit sayı: kaydederken ANOVA burada yeniden hesaplanıp yazılır.
 # ---------------------------------------------------------------------------
+import datetime as dt
 import math
 import re
 
@@ -37,6 +38,7 @@ from .veri_ekrani import (EkranIskeleti, sayi_yazisi, sayi_oku, excel_tarihinden
 
 SATIR_BASI = 172       # kart ızgarasında soldaki analist sütunu
 KART_YUKSEKLIGI = 104
+ANALIST_EN_AZ = 2      # MVÖ validasyonları en az iki kişiyle yapılır
 
 
 # ---------------------------------------------------------------------------
@@ -662,8 +664,7 @@ class MatrisEkrani(EkranIskeleti):
         self._yukleniyor = True
         s = self.sayfa
         d = excel_tarihinden(self.belge.deger(s, self.tanim["tarih"]["hucre"]))
-        if d:
-            tarih_yaz(self.tarih, d)
+        tarih_yaz(self.tarih, d or dt.date.today())
         self._yerlesim()
         self.seviye_adlari = [str(self.belge.deger(s, "%s%d" % (get_column_letter(g[0]), self.yapi["baslik_satiri"]))
                                   or "Derişim %d" % (i + 1)).strip() for i, g in enumerate(self.kolonlar)]
@@ -711,6 +712,10 @@ class MatrisEkrani(EkranIskeleti):
         self._degisti()
 
     def _analist_cikar(self, a):
+        if len(self.analistler) <= ANALIST_EN_AZ:
+            uyar(self, "En az %d analist gerekli" % ANALIST_EN_AZ, "Validasyon en az iki kişiyle yapılır. "
+                 "Kişiyi değiştirmek için önce yenisini ekleyin, sonra bunu çıkarın.")
+            return
         dolu = any(v is not None for s in range(self.seviye_sayisi) for v in (self.veri.get((s, a)) or []))
         if dolu and not sor(self, "Analisti çıkar",
                             "%s ve girdiği bütün değerler çıkarılsın mı? Kaydedince Excel'deki %s da silinir."
@@ -795,8 +800,8 @@ class MatrisEkrani(EkranIskeleti):
 
     def kaydetme_engeli(self):
         """Kaydetmeye engel bir durum varsa açıklaması (metot sayfası kaydetmeden önce sorar)."""
-        if not self.analistler:
-            return "Analist seçilmedi. En az bir analist ekleyin."
+        if len(self.analistler) < ANALIST_EN_AZ:
+            return "En az %d analist olmalı. Analist ekleyin." % ANALIST_EN_AZ
         return None
 
     def sonraki_kart(self, s, a):
@@ -1212,4 +1217,6 @@ class MatrisEkrani(EkranIskeleti):
         eksik = ds.count("bos") + ds.count("eksik")
         if eksik:
             return "eksik", "%d / %d kart tamamlandı" % (n - eksik, n)
+        if len(self.analistler) < ANALIST_EN_AZ:
+            return "eksik", "En az %d analist olmalı" % ANALIST_EN_AZ
         return "uygun", "UYGUN, %d analist" % len(self.analistler)
