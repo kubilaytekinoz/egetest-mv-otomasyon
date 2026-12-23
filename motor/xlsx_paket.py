@@ -104,7 +104,11 @@ def excel_tarih(d):
 #     pk.kaydet("yeni.xlsx")          # aynı şifreyle kaydet
 class XlsxPaket:
     def __init__(self, yol, sifreler=None):
-        ham = open(yol, "rb").read()
+        if isinstance(yol, bytes):            # hazır içerik (Word raporu hazırlanırken)
+            ham, yol = yol, None
+        else:
+            with open(yol, "rb") as f:
+                ham = f.read()
         self.kaynak_yol = yol
         self.zipveri, self.sifre = sifre_coz(ham, sifreler)
         z = zipfile.ZipFile(io.BytesIO(self.zipveri))
@@ -116,6 +120,11 @@ class XlsxPaket:
         self._agaclar = {}
         self.degisen = set()
         self._sayfa_yollari()
+
+    @classmethod
+    def bytes_ile(cls, veri):
+        """Şifresi çözülmüş Excel içeriğinden (bytes) açar."""
+        return cls(veri)
 
     # ---- iç yardımcılar -------------------------------------------------
     def _xml(self, yol):

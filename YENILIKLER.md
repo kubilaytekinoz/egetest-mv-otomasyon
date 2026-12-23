@@ -2,6 +2,12 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.8.0
+- Word raporu: tablolar, grafikler ve metindeki sayılar Excel'den kendiliğinden yazılıyor; tablolar artık resim değil, gerçek Word tablosu.
+- Yeni revizyon satırı, sayfa üstündeki revizyon no ve tarih, çalışmaya katılanlar ve değişiklik işaretleri raporda otomatik.
+- İçindekiler'deki sayfa numaralarını Word kendisi sayıyor.
+- TA1'de analistin analiz tarihi kendi sütununda kalıyor (analist eklenince başkasının üstüne kayıyordu) ve ekrandan değiştirilebiliyor.
+
 ## 3.7.0
 - Kalite kontrol kartı ekranı: ilk değerler TÜ'den personel ve tarihiyle gelir, sonraki gözlemler buradan girilir, grafik ve limit denetimi ekranda.
 - Kalite kontrol kartı da bir kez yükleniyor, bütün metotlar onu kullanıyor.

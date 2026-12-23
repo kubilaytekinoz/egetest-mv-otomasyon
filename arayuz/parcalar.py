@@ -184,6 +184,24 @@ def metin_iste(ust, baslik, metin, deger="", gizli=False, onay="Tamam"):
     return k.text() if p.secilen else None
 
 
+def tarih_iste(ust, baslik, metin, tarih, sifirla=None):
+    """Tarih seçtirir. Döner: date | "sifirla" | None (vazgeçildi). sifirla: varsa ortadaki düğmenin yazısı"""
+    import datetime as dt
+    from PySide6.QtCore import QDate
+    from PySide6.QtWidgets import QDateEdit
+    p = _Pencere(ust, baslik, metin)
+    k = QDateEdit(QDate(tarih.year, tarih.month, tarih.day))
+    k.setCalendarPopup(True)
+    k.setDisplayFormat("dd.MM.yyyy")
+    p.kok.addWidget(k)
+    p.dugmeler([("Vazgeç", None, "ikinciDugme")] + ([(sifirla, "sifirla", "ikinciDugme")] if sifirla else []) + [("Tamam", True, "anaDugme")])
+    p.exec()
+    if p.secilen is not True:
+        return p.secilen
+    q = k.date()
+    return dt.date(q.year(), q.month(), q.day())
+
+
 def derisim_kutulari(degerler):
     """Üç derişim için yan yana sayı kutuları. Döner: (widget, [QLineEdit])"""
     w = QWidget()

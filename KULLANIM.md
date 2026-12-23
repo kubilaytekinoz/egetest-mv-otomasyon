@@ -41,6 +41,18 @@ Kart metodun son adımıdır. TÜ tamamlanınca ilk değerler (personel ve tarih
 Validasyondan sonraki kontrol ölçümlerini **Gözlem ekle** ile girin; limit içinde mi, uyarı bölgesinde mi, kontrol dışı mı hemen görünür.
 Kart yoksa metodun **Dosyalar** adımından **Ortak kart ile başla**'ya basın.
 
+## Word raporu
+
+Metodun **Dosyalar** adımından Word raporunu bir kez yükleyin; **Word raporu** adımı açılır.
+
+- **Rev. .. güncellensin**: tablolar, grafikler ve sayılar yenilenir, revizyon tablosuna dokunulmaz.
+- **Yeni revizyon eklensin**: revizyon satırı eklenir, sayfa üstündeki no ve tarih değişir, eski işaretler kalkar.
+- Seçtiğiniz kişiler raporda kalın, italik ve altı çizili yazılır.
+- Rapor kayıt klasörüne kaydedilir. Word'de elle yaptığınız düzeltmeler sonraki hazırlamalarda korunur;
+  tabloların içini ise program her seferinde Excel'den yeniden yazar.
+- **Önceki hale dön** son hazırlamayı geri alır.
+- İçindekiler'deki sayfa numaraları eski görünürse Word'de Ctrl+A, sonra F9.
+
 ## Sorun olursa
 
 Beklenmeyen hatalar `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.

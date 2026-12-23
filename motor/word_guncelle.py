@@ -13,10 +13,11 @@ gömülü kalite kontrol grafiğinin verisini yeniler.
 #   * sayfa başlığındaki revizyon no / tarih
 #   * 'Çalışmaya katılanlar' listesi
 #   * gömülü kalite kontrol grafiğinin verileri
-# DİKKAT: Word'deki tablolar Excel'den RESİM olarak yapıştırılmış; onlar değiştirilemez.
+# Excel'den resim olarak yapıştırılmış tabloları gerçek Word tablosuna çeviren kısım word_rapor.py'dedir.
 # ---------------------------------------------------------------------------
 import copy
 import io
+import os
 import re
 import zipfile
 from lxml import etree
@@ -232,9 +233,76 @@ class WordPaket:
                 else:
                     veri = self.parcalar[ad]
                 z.writestr(info, veri)
+            for ad in self.parcalar:                      # sonradan eklenen parçalar (grafikler)
+                if ad not in {i.filename for i in self.sira}:
+                    z.writestr(ad, etree.tostring(self.agac[ad], xml_declaration=True, encoding="UTF-8", standalone=True)
+                               if ad in self.agac else self.parcalar[ad])
         veri = out.getvalue()
         veri = sifrele(veri, self.sifre if sifre == "__ayni__" else sifre)
-        open(yol, "wb").write(veri)
+        # önce yan dosyaya yazılır: yarıda kesilirse eski rapor bozulmaz
+        gecici = yol + ".tmp"
+        try:
+            with open(gecici, "wb") as f:
+                f.write(veri)
+            os.replace(gecici, yol)
+        except OSError:
+            if os.path.exists(gecici):
+                os.remove(gecici)
+            raise
+
+    # --- parça ve bağlantılar (resim, grafik) ------------------------------
+    def rel_yolu(self, parca):
+        k, ad = parca.rsplit("/", 1)
+        return "%s/_rels/%s.rels" % (k, ad)
+
+    def rel_bul(self, kimlik, parca="word/document.xml"):
+        """rId -> hedef parçanın adı (ör. 'word/media/image1.emf')"""
+        yol = self.rel_yolu(parca)
+        if yol not in self.parcalar:
+            return None
+        for r in self.x(yol):
+            if r.get("Id") == kimlik and r.get("TargetMode") != "External":
+                t = r.get("Target")
+                return t.lstrip("/") if t.startswith("/") else os.path.normpath(os.path.join(os.path.dirname(parca), t)).replace("\\", "/")
+        return None
+
+    def rel_ekle(self, tur, hedef, parca="word/document.xml"):
+        yol = self.rel_yolu(parca)
+        P = "http://schemas.openxmlformats.org/package/2006/relationships"
+        if yol not in self.parcalar:
+            self.parcalar[yol] = b""
+            self.agac[yol] = etree.Element("{%s}Relationships" % P, nsmap={None: P})
+        kok = self.x(yol)
+        var, n = {r.get("Id") for r in kok}, 1
+        while "rId%d" % n in var:
+            n += 1
+        etree.SubElement(kok, "{%s}Relationship" % P, Id="rId%d" % n, Target=hedef,
+                         Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/" + tur)
+        return "rId%d" % n
+
+    def tur_yaz(self, parca, tur, uzanti=False):
+        """[Content_Types].xml kaydı"""
+        kok = self.x("[Content_Types].xml")
+        ns = "{http://schemas.openxmlformats.org/package/2006/content-types}"
+        if uzanti:
+            if not any(e.get("Extension", "").lower() == parca for e in kok.iter(ns + "Default")):
+                kok.insert(0, etree.Element(ns + "Default", Extension=parca, ContentType=tur))
+        elif not any(e.get("PartName") == "/" + parca for e in kok.iter(ns + "Override")):
+            etree.SubElement(kok, ns + "Override", PartName="/" + parca, ContentType=tur)
+
+    def kullanilmayan_resimleri_at(self):
+        """Tabloya çevrilen eski resimler dosyada kalmasın (içlerinde eski veriler duruyor)."""
+        yol = self.rel_yolu("word/document.xml")
+        metin_ = etree.tostring(self.x("word/document.xml")).decode()
+        for r in list(self.x(yol)):
+            if r.get("Type", "").endswith("/image") and r.get("TargetMode") != "External" and '"%s"' % r.get("Id") not in metin_:
+                hedef = "word/" + r.get("Target")
+                self.x(yol).remove(r)
+                ad = r.get("Target").split("/")[-1]
+                if not any(ad.encode() in (etree.tostring(self.agac[k]) if k in self.agac else v)
+                           for k, v in self.parcalar.items() if k.endswith(".rels")):
+                    self.parcalar.pop(hedef, None)
+                    self.sira = [i for i in self.sira if i.filename != hedef]
 
 
 # Grafik XML'inde her serinin 'veriler!$B$9:$B$89' gibi bir kaynak adresi ve

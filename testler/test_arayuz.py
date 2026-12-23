@@ -56,7 +56,7 @@ s = w.sayfalar[m.kod]
 loq, dog, ta, tu, gk = s.veri_ekranlari[:5]
 orj = Hesaplayici(XlsxPaket(SABLON).zip_bytes())
 kontrol("ilk açılan sayfa Özet", s.yigin.currentWidget() is s.ozet)
-kontrol("menüde on bir satır", len(w.adim_dugmeleri) == 11)
+kontrol("menüde on iki satır", len(w.adim_dugmeleri) == 12)
 
 # adım gezme
 s.gezin(1); kontrol("sonraki adım LOQ tayini", s.yigin.currentWidget() is loq)

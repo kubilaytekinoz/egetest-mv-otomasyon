@@ -87,6 +87,9 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
+**TA1'de kişinin tarihi (3.8.0)**: 4. satırda (TA-ANOVA'da 3.) analist sütununun üstündeki tarih kişiye aittir; ekleme, çıkarma ve sıra
+değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri` / `kisi_tarih_satiri`).
+
 **Kalite kontrol kartı (3.7.0)** (`arayuz/kk_ekrani.py`, tanım: alanlar JSON'da "kk")
 - Kartın ilk n değeri = TÜ'nün orta derişimi (analist x gün; şablonda 3 x 7 = 21, ilk hali büyük ihtimalle 2 x 7 = 14). Limitler sadece bunlardan (D9, E9 aralığı).
 - Yazılanlar: B gözlem, C gerçek değer, L personel, M tarih, N açıklama (sadece sonraki gözlemler), D3 / D4 / F5 başlıklar. En çok 81 satır.
@@ -156,7 +159,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - [ ] Sayfalar: her metodun Excel'inde hangi hücrelere veri girileceği (kullanıcıyla tek tek konuşulacak)
 - [ ] Diğer veri giriş alanları (kullanıcı sırayla söyleyecek)
 - [ ] Personel sayısına göre Excel'e sütun ekleme
-- [ ] Word raporunun programdan güncellenmesi
+- [x] Word raporunun programdan güncellenmesi (3.8.0)
 - [ ] LOQ doğrulaması: n değerinin nereden geleceği netleşince otomatik yap; D16 için kalite birimi cevabı
 - [x] Analist sayısına göre Excel'e sütun ekleme/çıkarma (TA1, TA-ANOVA). TÜ ve diğerleri sırası gelince
 - [ ] Arayüzün genel elden geçirilmesi (kullanıcı hâlâ beğenmiyor)
@@ -168,4 +171,9 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - `motor/xlsx_paket.py`: Excel'e hücre yazma (formüllere dokunmaz, grafik/şifre korunur)
 - `motor/excel_hesap.py`: Excel formüllerini Excel olmadan hesaplama
 - `motor/anova.py`: ANOVA tablolarının yeniden hesaplanması
+- `motor/word_tablo.py`: Excel alanını aynı görünümde gerçek Word tablosuna çevirir (yazı tipi, kenarlık, renk, birleşik hücre, sayı biçimi)
+- `motor/word_rapor.py`: raporun tamamı. Tablo yerleri bölüm başlıklarından bulunur; koyduğumuz tablonun `tblCaption` özelliğinde
+  "EMV <kod> <genişlik>x<yükseklik>" yazar, ikinci yenilemede oradan tanınır. Aynı girdiyle ikinci kez çalışınca sonuç birebir aynıdır.
+  Belirsizlik grafikleri Excel'deki grafikten Word grafiği olarak üretilir. İşaret kuralı: kalın + italik + altı çizili = son revizyon
+- `cekirdek/rapor.py`: raporun dosya işleri (kayıt klasöründeki tek dosya, bir önceki hal metodun klasöründe `word_onceki.docx`)
 - `motor/word_guncelle.py`: Word raporunda sayı, revizyon, personel ve grafik güncelleme

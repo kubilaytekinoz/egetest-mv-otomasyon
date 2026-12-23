@@ -225,6 +225,21 @@ class Metot:
                 raise ValueError("Bu dosyada şu sayfalar yok: %s. %s metodunun dosyası olduğundan emin olun."
                                  % (", ".join(sorted(eksik)), self.ad))
 
+        if rol == "word":
+            from motor.word_guncelle import WordPaket
+            from motor.word_rapor import tablo_yerleri
+            try:
+                yerler, _ = tablo_yerleri(WordPaket(kaynak_yol, [kullanilan] if kullanilan else None))
+            except Exception:
+                raise ValueError("Bu Word dosyası okunamadı. Word'de açıp .docx olarak kaydedip yeniden deneyin.")
+            if not yerler:
+                raise ValueError("Bu Word'de rapor başlıkları (7.1 Tayin ve ölçüm limiti, 7.2.1 Tekrarlanabilirlik ...) ve altlarındaki "
+                                 "tablolar bulunamadı. Metot validasyon raporu olduğundan emin olun.")
+            self.veri.pop("rapor", None)
+            onceki = os.path.join(self.klasor, "word_onceki.docx")
+            if os.path.exists(onceki):
+                os.remove(onceki)
+
         # önce yeni dosya yazılır, eskisi ancak ondan sonra silinir (kopyalama yarıda kalırsa şablonsuz kalınmasın)
         eski = self.sablon_bilgi(rol)
         ad = "%s__%s" % (rol, os.path.basename(kaynak_yol))

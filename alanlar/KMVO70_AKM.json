@@ -251,7 +251,8 @@
         "hucre": "A6"
       },
       "analist": {
-        "satir": 5
+        "satir": 5,
+        "tarih_satiri": 4
       },
       "istatistikler": [
         {
@@ -372,14 +373,16 @@
         ],
         "tarih": "B5",
         "analist_satiri": 4,
-        "veri_ilk_satir": 5
+        "veri_ilk_satir": 5,
+        "kisi_tarih_satiri": 3
       },
       "yapi": {
         "_aciklama": "Derişim başlıkları birleştirilmiş hücre (B3:D3, E3:G3, H3:J3). Analist sayısı değişince her grup genişler/daralır. 3. satırdan aşağısı kayar (D1 gibi üstteki hücreler yerinde kalır); 36. satıra kadar olan hücreler yeni sütuna kopyalanır, altındaki özet (B37:B41) kopyalanmaz.",
         "baslik_satiri": 3,
         "ilk_sutun": "B",
         "seviye_sayisi": 3,
-        "tablo_son_satir": 36
+        "tablo_son_satir": 36,
+        "bant_ilk": 2
       }
     },
     {
@@ -872,6 +875,61 @@
         {
           "tur": "not",
           "ad": "Hepsi sadece validasyondan gelen ilk değerlerden hesaplanır."
+        }
+      ]
+    },
+    {
+      "id": "word",
+      "tur": "word",
+      "baslik": "Word raporu",
+      "dosya": "mv",
+      "gereken": "word",
+      "sayfa": "BELİRSİZLİK",
+      "aciklama": "Excel'deki tablolar, grafikler ve sayılar rapora kendiliğinden yazılır. Word'de elle yaptığınız düzeltmeler korunur.",
+      "_aciklama": "Ölçüm girilmez. Rapor kayıt klasöründeki Word dosyasıdır; hangi tablo nereye gidecek motor/word_rapor.py'de.",
+      "sonuclar": [
+        {
+          "ad": "LOQ",
+          "sayfa": "loq",
+          "hucre": "D17",
+          "ondalik": 2,
+          "birim": "ppm"
+        },
+        {
+          "ad": "Tekrarlanabilirlik RSDPOOL",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D5",
+          "ondalik": 3
+        },
+        {
+          "ad": "Tekrarüretilebilirlik RSDPOOL",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D6",
+          "ondalik": 3
+        },
+        {
+          "ad": "Geri kazanım belirsizliği",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D7",
+          "ondalik": 4
+        },
+        {
+          "ad": "Genişletilmiş (analiz)",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D11",
+          "yuzde": true,
+          "ondalik": 1
+        },
+        {
+          "ad": "Genişletilmiş (örnekleme dahil)",
+          "sayfa": "ÖRN.BELİRSİZLİK",
+          "hucre": "D12",
+          "yuzde": true,
+          "ondalik": 1
+        },
+        {
+          "tur": "not",
+          "ad": "Rapora bu değerler gider."
         }
       ]
     }

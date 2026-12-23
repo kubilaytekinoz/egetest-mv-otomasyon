@@ -31,7 +31,7 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 from cekirdek.personel import personel_listesi
 from motor import yapi
 from motor.anova import tek_etken
-from .parcalar import durum_ikonu, ikon, sor, uyar
+from .parcalar import durum_ikonu, ikon, sor, uyar, tarih_iste
 from .stil import RENK
 from .veri_ekrani import (EkranIskeleti, sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine,
                           tarih_yaz, tarih_oku)
@@ -184,7 +184,7 @@ class OlcumKarti(QFrame):
 class AnalistBasligi(QFrame):
     """Izgaranın solundaki analist satırı: kısaltma rozeti, ad ve işlemler menüsü (taşı / çıkar)."""
 
-    def __init__(self, kisa, ad, ilk, son, yukari, asagi, cikar, parent=None):
+    def __init__(self, kisa, ad, ilk, son, yukari, asagi, cikar, parent=None, tarih="", tarih_sec=None):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -197,14 +197,29 @@ class AnalistBasligi(QFrame):
         adl = QLabel(ad or "Personel listesinde yok")
         adl.setObjectName("analistAd" if ad else "ipucu")
         adl.setWordWrap(True)
-        lay.addWidget(adl, 1)
+        if tarih:                          # bu kişinin çalışması ortak tarihten farklı bir gündeyse
+            y = QVBoxLayout()
+            y.setSpacing(0)
+            y.addStretch(1)
+            y.addWidget(adl)
+            t = QLabel(tarih)
+            t.setObjectName("ipucu")
+            t.setToolTip("Bu analistin analiz tarihi")
+            y.addWidget(t)
+            y.addStretch(1)
+            lay.addLayout(y, 1)
+        else:
+            lay.addWidget(adl, 1)
         d = QToolButton()
         d.setObjectName("ikonDugme")
         d.setIcon(ikon("nokta3"))
-        d.setToolTip("Sırasını değiştir ya da çıkar")
+        d.setToolTip("Tarih, sıra ve çıkarma")
         d.setCursor(Qt.PointingHandCursor)
         d.setPopupMode(QToolButton.InstantPopup)
         m = QMenu(d)
+        if tarih_sec:
+            m.addAction("Analiz tarihi farklı...", lambda: tarih_sec())
+            m.addSeparator()
         m.addAction("Yukarı taşı", lambda: yukari()).setEnabled(not ilk)
         m.addAction("Aşağı taşı", lambda: asagi()).setEnabled(not son)
         m.addSeparator()
@@ -452,6 +467,7 @@ class MatrisEkrani(EkranIskeleti):
         self.istatistikler = tanim.get("istatistikler", [])
         self.anova = tanim.get("anova")
         self.analistler = []    # ['ST', 'MA', ...] — sayısı serbest
+        self.kisi_tarih = {}    # kısaltma -> kişinin kendi analiz tarihi (ortak tarihten farklıysa; başlığın üstünde yazar)
         self.veri = {}          # (derişim no, analist no) -> [tekrar değerleri]
         self.seviye_adlari = []
         self.anova_sonuclari = []
@@ -610,27 +626,38 @@ class MatrisEkrani(EkranIskeleti):
             self._bicim = self._bicim_oku()
 
     def _baslik_hucreleri(self):
-        """Analist kısaltmalarının yazıldığı başlık hücreleri: [(sayfa, satır, sütun grupları)]"""
-        out = [(self.sayfa, self.tanim["analist"]["satir"], self.kolonlar)] if "analist" in self.tanim else []
-        if self.anova:
-            out.append((self.anova["sayfa"], self.anova["analist_satiri"], self.anova_kolonlar))
+        """Analiste bağlı başlık hücreleri: [(sayfa, satır, kısaltmanın olduğu satır, sütun grupları)]"""
+        out, an, a = [], self.tanim.get("analist"), self.anova
+        if an:
+            out.append((self.sayfa, an["satir"], an["satir"], self.kolonlar))
+            if an.get("tarih_satiri"):
+                out.append((self.sayfa, an["tarih_satiri"], an["satir"], self.kolonlar))
+        if a:
+            out.append((a["sayfa"], a["analist_satiri"], a["analist_satiri"], self.anova_kolonlar))
+            if a.get("kisi_tarih_satiri"):
+                out.append((a["sayfa"], a["kisi_tarih_satiri"], a["analist_satiri"], self.anova_kolonlar))
         return out
 
     def _bicim_oku(self):
         b, p = {}, self.belge.paket
-        for syf, r, gruplar in self._baslik_hucreleri():
+        for syf, r, kisi_satiri, gruplar in self._baslik_hucreleri():
+            ilk = None
             for g in gruplar:
                 for c in g:
                     ref = "%s%d" % (get_column_letter(c), r)
-                    kisa = str(yapi.hucre_metni(p, syf, ref) or "").strip()
-                    b.setdefault((syf, kisa), yapi.stil_oku(p, syf, ref))
-                    b.setdefault((syf, None), yapi.stil_oku(p, syf, ref))     # yeni analist: ilk sütunun biçimi
+                    kisa = str(yapi.hucre_metni(p, syf, "%s%d" % (get_column_letter(c), kisi_satiri)) or "").strip()
+                    stil = yapi.stil_oku(p, syf, ref)
+                    ilk = ilk if ilk is not None else stil
+                    if r == kisi_satiri or self.belge.deger(syf, ref) is not None:   # tarihi boş hücrede tarih biçimi yoktur
+                        b.setdefault((syf, r, kisa), stil)
+                        b.setdefault((syf, r, None), stil)       # yeni analist: ilk dolu sütunun biçimi
+            b.setdefault((syf, r, None), ilk)
         return b
 
     def _bicim_uygula(self):
-        for syf, r, gruplar in self._baslik_hucreleri():
+        for syf, r, _k, gruplar in self._baslik_hucreleri():
             yapi.stil_yaz(self.belge.paket, syf, {
-                "%s%d" % (get_column_letter(c), r): self._bicim.get((syf, k), self._bicim.get((syf, None)))
+                "%s%d" % (get_column_letter(c), r): self._bicim.get((syf, r, k), self._bicim.get((syf, r, None)))
                 for g in gruplar for c, k in zip(g, self.analistler)})
 
     def _uyumlu(self):
@@ -651,7 +678,7 @@ class MatrisEkrani(EkranIskeleti):
 
         def islem(paket):
             yapi.gruplari_ayarla(paket, self.sayfa, y["baslik_satiri"], column_index_from_string(y["ilk_sutun"]),
-                                 self.seviye_sayisi, n, bant=(y["baslik_satiri"], 100000),
+                                 self.seviye_sayisi, n, bant=(y.get("bant_ilk", y["baslik_satiri"]), 100000),
                                  kopya_bandi=(y["baslik_satiri"], y["tablo_son_satir"]))
             if a:
                 yapi.gruplari_ayarla(paket, a["sayfa"], a["baslik_satiri"], column_index_from_string(a["ilk_sutun"]),
@@ -669,7 +696,8 @@ class MatrisEkrani(EkranIskeleti):
         self.seviye_adlari = [str(self.belge.deger(s, "%s%d" % (get_column_letter(g[0]), self.yapi["baslik_satiri"]))
                                   or "Derişim %d" % (i + 1)).strip() for i, g in enumerate(self.kolonlar)]
         satir = self.tanim["analist"]["satir"]
-        self.analistler, self.veri = [], {}
+        self.analistler, self.veri, self.kisi_tarih = [], {}, {}
+        ts = self.tanim["analist"].get("tarih_satiri")
         for a in range(len(self.kolonlar[0])):
             kisa = str(self.belge.deger(s, "%s%d" % (self._sutun(0, a), satir)) or "").strip()
             dolu = any(self.belge.deger(s, self._hucre(self._sutun(si, a), r)) is not None
@@ -678,6 +706,9 @@ class MatrisEkrani(EkranIskeleti):
                 continue
             ai = len(self.analistler)
             self.analistler.append(kisa)
+            kt = excel_tarihinden(self.belge.deger(s, "%s%d" % (self._sutun(0, a), ts))) if ts else None
+            if kt:
+                self.kisi_tarih[kisa] = kt
             for si in range(self.seviye_sayisi):
                 self.veri[(si, ai)] = [self.belge.deger(s, self._hucre(self._sutun(si, a), r))
                                        for r in range(self.tekrar)]
@@ -721,6 +752,7 @@ class MatrisEkrani(EkranIskeleti):
                             "%s ve girdiği bütün değerler çıkarılsın mı? Kaydedince Excel'deki %s da silinir."
                             % (self.analistler[a], self.SILINECEK), "Çıkar", tehlike=True):
             return
+        self.kisi_tarih.pop(self.analistler[a], None)
         del self.analistler[a]
         yeni = {}
         for (s, b), v in self.veri.items():
@@ -737,6 +769,21 @@ class MatrisEkrani(EkranIskeleti):
         self.analistler[a], self.analistler[b] = self.analistler[b], self.analistler[a]
         for s in [*range(self.seviye_sayisi), *self.EK_VERI]:
             self.veri[(s, a)], self.veri[(s, b)] = self.veri.get((s, b)), self.veri.get((s, a))
+        self._yeniden_diz()
+        self._degisti()
+
+    def _kisi_tarihi_sec(self, a):
+        """Sonradan eklenen analistin çalışması başka gündeyse tarihi sütun başlığının üstüne yazılır."""
+        k = self.analistler[a]
+        d = tarih_iste(self, "Analiz tarihi", "%s bu çalışmayı hangi gün yaptı? Excel'de kısaltmasının üstüne yazılır." % k,
+                       self.kisi_tarih.get(k) or tarih_oku(self.tarih),
+                       "Ortak tarihi kullan" if k in self.kisi_tarih else None)
+        if d is None:
+            return
+        if d == "sifirla":
+            self.kisi_tarih.pop(k, None)
+        else:
+            self.kisi_tarih[k] = d
         self._yeniden_diz()
         self._degisti()
 
@@ -767,7 +814,10 @@ class MatrisEkrani(EkranIskeleti):
             bas = AnalistBasligi(kisa, kisi["ad"] if kisi else None, a == 0, a == n - 1,
                                  lambda _c=False, x=a: self._analist_tasi(x, -1),
                                  lambda _c=False, x=a: self._analist_tasi(x, +1),
-                                 lambda _c=False, x=a: self._analist_cikar(x))
+                                 lambda _c=False, x=a: self._analist_cikar(x),
+                                 tarih=self.kisi_tarih[kisa].strftime("%d.%m.%Y") if kisa in self.kisi_tarih else "",
+                                 tarih_sec=(lambda x=a: self._kisi_tarihi_sec(x))
+                                 if self.tanim.get("analist", {}).get("tarih_satiri") else None)
             bas.setFixedWidth(SATIR_BASI)
             self.izgara.addWidget(bas, a + 1, 0)
             for s in range(self.seviye_sayisi):
@@ -872,6 +922,9 @@ class MatrisEkrani(EkranIskeleti):
             for a in range(len(self.analistler)):
                 sut = self._sutun(s, a)
                 out[(s0, "%s%d" % (sut, satir))] = self.analistler[a]
+                if self.tanim["analist"].get("tarih_satiri"):
+                    kt = self.kisi_tarih.get(self.analistler[a])
+                    out[(s0, "%s%d" % (sut, self.tanim["analist"]["tarih_satiri"]))] = excel_tarihine(kt) if kt and onizleme else kt
                 degerler = self._analist_degerleri(s, a)
                 for r in range(self.tekrar):
                     out[(s0, self._hucre(sut, r))] = degerler[r]
@@ -889,6 +942,9 @@ class MatrisEkrani(EkranIskeleti):
             for a, c in enumerate(cols):
                 sut = get_column_letter(c)
                 out[(sa, "%s%d" % (sut, an["analist_satiri"]))] = self.analistler[a] if a < len(self.analistler) else None
+                if an.get("kisi_tarih_satiri"):
+                    out[(sa, "%s%d" % (sut, an["kisi_tarih_satiri"]))] = \
+                        self.kisi_tarih.get(self.analistler[a]) if a < len(self.analistler) else None
                 degerler = self._analist_degerleri(s, a)
                 for r in range(self.tekrar):
                     out[(sa, "%s%d" % (sut, an["veri_ilk_satir"] + r))] = degerler[r]
@@ -913,6 +969,9 @@ class MatrisEkrani(EkranIskeleti):
     def temizle(self):
         for k in self.veri:
             self.veri[k] = [None] * self.tekrar
+        if self.kisi_tarih:
+            self.kisi_tarih = {}
+            self._yeniden_diz()
         self._degisti()
 
     def girisler(self):

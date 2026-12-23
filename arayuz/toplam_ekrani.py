@@ -106,7 +106,7 @@ class ToplamEkrani(EkranIskeleti):
         return {}
 
     def _eksikler(self):
-        return [e for e in self.onceki_adimlar if e.tanim["dosya"] == "mv" and e.durum()[0] != "uygun"]
+        return [e for e in self.onceki_adimlar if e.tanim["dosya"] == "mv" and e.tanim["id"] != "word" and e.durum()[0] != "uygun"]
 
     def sonuclari_yenile(self):
         self.belge.hesap.sonuc.clear()

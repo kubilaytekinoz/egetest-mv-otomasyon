@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 import datetime as dt
 
 from cekirdek.belge import CalismaBelgesi, metot_kayit_klasoru, kayitlari_yeni_ada_tasi
+from cekirdek.rapor import excel_hali
 from cekirdek.metotlar import ROL_ADLARI, SifreGerekli, ad_kullaniliyor
 from .veri_ekrani import VeriEkrani, EkranIskeleti
 from .form_ekrani import FormEkrani
@@ -27,6 +28,7 @@ from .geri_kazanim_ekrani import GeriKazanimEkrani
 from .ornekleme_ekrani import OrneklemeEkrani
 from .toplam_ekrani import ToplamEkrani
 from .kk_ekrani import KKEkrani
+from .word_ekrani import WordEkrani
 from .ozet_ekrani import OzetEkrani
 from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, derisim_iste, kaydetme_sorusu, secenek_sor, stil_yenile
 from cekirdek.ortak import VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse, derisim_basliklari
@@ -36,7 +38,7 @@ from .ayarlar_ekrani import klasor_ac
 def eski_kayit_sor(ust, metot, ayarlar, rol):
     """Kayıt klasöründe aynı adlı çalışma dosyası duruyorsa program onu açar, yeni yüklenen görünmezdi. Sorulur."""
     kayit = os.path.join(metot_kayit_klasoru(ayarlar, metot.ad), metot.kayit_adi(rol))
-    if metot.asil_dosyayi_koru(rol, kayit) or (rol != "kk" and ayarlar["kayit_sekli"] != "uzerine_yaz"):
+    if metot.asil_dosyayi_koru(rol, kayit) or (rol == "mv" and ayarlar["kayit_sekli"] != "uzerine_yaz"):
         return
     if not os.path.exists(kayit) or secenek_sor(
             ust, "Kayıtlı bir çalışma var", "%s daha önce kaydedilmiş. Kaldığınız yerden mi devam edeceksiniz, yoksa "
@@ -59,7 +61,7 @@ class DosyalarSekmesi(QWidget):
     ACIKLAMA = {
         "mv": "Zorunlu. Veriler bu dosyaya yazılır.",
         "kk": "İsteğe bağlı. Yüklenince TÜ değerleri karta kendiliğinden yazılır.",
-        "word": "İsteğe bağlı.",
+        "word": "İsteğe bağlı. Yüklenince rapordaki tablo, grafik ve sayılar Excel'den yenilenir.",
     }
 
     def __init__(self, metot, ayarlar, parent=None):
@@ -218,8 +220,7 @@ class DosyalarSekmesi(QWidget):
             except Exception as e:  # yanlış dosya vb.
                 uyar(self, "Dosya yüklenemedi", str(e))
                 return
-        if rol != "word":
-            eski_kayit_sor(self, self.metot, self.ayarlar, rol)
+        eski_kayit_sor(self, self.metot, self.ayarlar, rol)
         if rol != "word":
             ortak_yoksa_benimse(self.ayarlar, [self.metot])      # ilk yüklenen M.V. Excel'i ortak dosya olur
         self._satir_guncelle(rol)
@@ -365,13 +366,17 @@ class MetotSayfasi(QWidget):
         veri = []
         for tanim in self.metot.ekranlar:
             rol = tanim["dosya"]
+            gereken = tanim.get("gereken", rol)            # Word raporu hem Excel'i hem Word'ü ister
             try:
+                if not self.metot.sablon_yolu(gereken):
+                    rol = gereken
+                    raise FileNotFoundError
                 if rol not in self.belgeler:
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
                 sinif = {"form": FormEkrani, "matris": MatrisEkrani,
                          "ara_kesinlik": AraKesinlikEkrani, "geri_kazanim": GeriKazanimEkrani,
                          "ornekleme": OrneklemeEkrani, "toplam": ToplamEkrani, "kk": KKEkrani}.get(tanim.get("tur"), VeriEkrani)
-                w = sinif(tanim, self.belgeler[rol])
+                w = WordEkrani(tanim, self.belgeler[rol], self) if tanim.get("tur") == "word" else sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 w.gezin.connect(self.gezin)
                 self.veri_ekranlari.append(w)
@@ -590,6 +595,17 @@ class MetotSayfasi(QWidget):
             else:
                 self.belgeler[rol].kaynak = yol   # artık çalışma dosyası açık
         self._durumlari_yenile()
+
+    def excel_icerikleri(self):
+        """(M.V. Excel'i, kalite kontrol kartı): ekrandaki değerlerle hesaplanmış içerikler (Word raporu için)"""
+        out = {}
+        for rol, b in self.belgeler.items():
+            g = {}
+            for e in self.veri_ekranlari:
+                if e.tanim["dosya"] == rol:
+                    g.update(e.girisler())
+            out[rol] = excel_hali(b, g)
+        return out["mv"], out.get("kk")
 
     def _klasor_ac(self):
         k = getattr(self, "_son_klasor", None)

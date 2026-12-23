@@ -104,6 +104,11 @@ QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QSpinBox:focus {{ border: 2px
 QLineEdit:disabled, QComboBox:disabled, QDateEdit:disabled {{ color: {soluk}; background: {zemin}; border-color: {cizgi}; }}
 QLineEdit#girisKutu, QSpinBox#girisKutu, QLineEdit#degerKutusu {{ background: {giris}; font-weight: 600; font-size: 11pt; }}
 QLineEdit[hatali="true"], QLineEdit#degerKutusu[hatali="true"], QLineEdit#girisKutu[hatali="true"] {{ border-color: {hata}; background: {hata_acik}; }}
+QPlainTextEdit {{
+    border: 1px solid {kutu_cizgi}; border-radius: 6px; padding: 5px 6px; background: #FFFFFF;
+    selection-background-color: {vurgu}; selection-color: #FFFFFF;
+}}
+QPlainTextEdit:focus {{ border: 2px solid {vurgu}; padding: 4px 5px; }}
 QComboBox::drop-down, QDateEdit::drop-down {{ border: none; width: 28px; }}
 QComboBox::down-arrow {{ image: url("{ik}/asagi.svg"); width: 16px; height: 16px; }}
 QDateEdit::down-arrow {{ image: url("{ik}/takvim.svg"); width: 16px; height: 16px; }}

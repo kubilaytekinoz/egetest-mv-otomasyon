@@ -23,7 +23,7 @@ from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.7.0"
+SURUM = "3.8.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -507,12 +507,15 @@ class AnaPencere(QMainWindow):
     def _metoda_tikla(self, kod):
         """Menüde metoda tıklama: kapalıysa açar ve adımlarını altında listeler, açıksa adımları kapatır."""
         s = self._aktif_sayfa()
-        self._adimlar_kapali = bool(s and s.metot.kod == kod and not self._adimlar_kapali)
         if s and s.metot.kod == kod:
+            self._adimlar_kapali = not self._adimlar_kapali
             self._menu_secimi(kod)
             self._adimlari_ciz()
-        else:
-            self._sec(kod)
+            return
+        eski, self._adimlar_kapali = self._adimlar_kapali, False
+        self._sec(kod)
+        if self._aktif_sayfa() is s and s is not None:     # kaydetme sorusunda vazgeçildi: menü olduğu gibi kalsın
+            self._adimlar_kapali = eski
 
     def _sec(self, kod):
         """kod=None -> Ayarlar; '__personel__' -> Personel; değilse o metodun sayfası."""
