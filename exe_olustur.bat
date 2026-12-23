@@ -1,6 +1,7 @@
 @echo off
 REM ------------------------------------------------------------
 REM EXE OLUSTURUR
+REM Normalde gerekmez: SURUM.txt degisip GitHub a gidince exe orada uretilir (Releases).
 REM Sonuc: dist\Egetest MV.exe  (tek dosya, Python kurulu olmayan bilgisayarda da calisir)
 REM ------------------------------------------------------------
 chcp 65001 >nul

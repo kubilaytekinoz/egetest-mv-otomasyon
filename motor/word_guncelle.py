@@ -85,7 +85,7 @@ def _grid_hucreleri(tr):
 
 
 # ANA SINIF: bir Word dosyasını temsil eder.
-#     wd = WordPaket("rapor.docx", ["5858"])
+#     wd = WordPaket("rapor.docx", ["şifre"])
 #     wd.sayi_degistir(...); wd.kaydet("yeni.docx")
 class WordPaket:
     def __init__(self, yol, sifreler=None):

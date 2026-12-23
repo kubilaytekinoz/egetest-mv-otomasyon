@@ -18,10 +18,12 @@ from .ayarlar_ekrani import AyarlarEkrani
 from .personel_ekrani import PersonelEkrani
 from .parcalar import (ikon, durum_ikonu, stil_yenile, uyar, ortak_yukle, derisim_kutulari, derisimleri_oku)
 from cekirdek.ortak import STANDART_TANIM, VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse
+from cekirdek import guncelleme as gn
+from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.5.0"
+SURUM = "3.6.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -111,6 +113,7 @@ class AnaPencere(QMainWindow):
         self.ayarlar = ayarlar
         eski_surumden_tasi(ayarlar, program_klasoru())   # 2.0.0'dan gelenler için, bir kez
         ortak_yoksa_benimse(ayarlar, metotlari_listele())   # AKM için yüklenmiş Excel ortak dosya olur
+        self._bakici, self._yeni_surum, self.yeniden_baslat = None, None, False
         self.sayfalar = {}          # metot kodu -> MetotSayfasi
         self.dugmeler = {}          # metot kodu -> soldaki düğme
         self.kategori_dugmeleri = {}  # kategori adı -> başlık düğmesi
@@ -199,6 +202,13 @@ class AnaPencere(QMainWindow):
         self.ayar_dugme.setCheckable(True)
         self.ayar_dugme.setObjectName("altMenu")
         mg.addWidget(self.ayar_dugme)
+        # yeni sürüm bulununca görünür
+        self.guncelle_dugme = QPushButton("Güncelle", self)
+        self.guncelle_dugme.setIcon(ikon("arti", RENK["vurgu_koyu"]))
+        self.guncelle_dugme.setObjectName("yeniMetot")
+        self.guncelle_dugme.setVisible(False)
+        self.guncelle_dugme.clicked.connect(self.guncelle)
+        mg.addWidget(self.guncelle_dugme)
         sv = QLabel("Sürüm %s" % SURUM)
         sv.setObjectName("surum")
         sv.setContentsMargins(10, 6, 0, 0)
@@ -227,6 +237,8 @@ class AnaPencere(QMainWindow):
 
         self.ayarlar_ekrani = AyarlarEkrani(ayarlar)
         self.ayarlar_ekrani.ayar_degisti.connect(self._ayar_degisti)
+        self.ayarlar_ekrani.guncelleme_iste.connect(self._guncelleme_istendi)
+        self.ayarlar_ekrani.guncelleme_yaz("Sürüm %s" % SURUM)
         self.yigin.addWidget(self.ayarlar_ekrani)
         self.ayar_dugme.clicked.connect(lambda: self._sec(None))
 
@@ -440,6 +452,48 @@ class AnaPencere(QMainWindow):
             for _a, d in self.adim_dugmeleri:
                 d.setVisible(acik)
         self._kategori_yazisi(kat, adet, acik)
+
+    # ------------------------------------------------------------------
+    # Güncelleme
+    # ------------------------------------------------------------------
+    def guncellemeye_bak(self, elle=False):
+        """Arka planda yeni sürüm arar. elle=True: kullanıcı istedi, sonuç her durumda yazılır."""
+        if self._bakici is not None and self._bakici.isRunning():
+            return
+        self._bakici = Bakici(self)
+        self._bakici.bulundu.connect(lambda b: self._surum_bulundu(b, elle))
+        if elle:
+            self.ayarlar_ekrani.guncelleme_yaz("Bakılıyor", mesgul=True)
+            self._bakici.olmadi.connect(self.ayarlar_ekrani.guncelleme_yaz)
+        self._bakici.start()
+
+    def _surum_bulundu(self, bilgi, elle):
+        yeni = gn.yeni_mi(bilgi["surum"], SURUM)
+        self._yeni_surum = bilgi if yeni else None
+        self.guncelle_dugme.setVisible(yeni)
+        if yeni:
+            self.guncelle_dugme.setText("Güncelle (%s)" % bilgi["surum"])
+            self.ayarlar_ekrani.guncelleme_yaz("Sürüm %s kullanıyorsunuz, %s hazır." % (SURUM, bilgi["surum"]), var=True)
+        else:
+            self.ayarlar_ekrani.guncelleme_yaz("Sürüm %s, en güncel sürüm." % SURUM)
+        if yeni and elle:
+            self.guncelle()
+
+    def _guncelleme_istendi(self):
+        self.guncelle() if self._yeni_surum else self.guncellemeye_bak(elle=True)
+
+    def guncelle(self):
+        if not self._yeni_surum:
+            return
+        if not gn.paketli():
+            uyar(self, "Sürüm %s hazır" % self._yeni_surum["surum"],
+                 "Program koddan çalışıyor. VS Code terminalinde git pull yapıp yeniden açın.")
+            return
+        p = GuncellemePenceresi(self._yeni_surum, SURUM,
+                                lambda: all(s.kaydedilmemis_sor() for s in self.sayfalar.values()), self)
+        if p.exec() == QDialog.Accepted:
+            self.yeniden_baslat = True          # uygulama.py kapanınca yeni exe'yi açar
+            self.close()
 
     def _aktif_sayfa(self):
         w = self.yigin.currentWidget()

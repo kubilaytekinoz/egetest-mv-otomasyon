@@ -13,9 +13,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def main():
     from PySide6.QtWidgets import QApplication
-    from PySide6.QtCore import QLocale
+    from PySide6.QtCore import QLocale, QTimer
     from PySide6.QtGui import QFont
 
+    from cekirdek import guncelleme as gn
     from cekirdek.ayarlar import Ayarlar
     from arayuz import pencere as pn
     from arayuz.ana_pencere import AnaPencere, SURUM
@@ -25,6 +26,8 @@ def main():
     pn.hatalari_yakala(SURUM)
     app = QApplication(sys.argv)
     app.setApplicationName("Egetest Metot Validasyon")
+    if "--guncellendi" in sys.argv:
+        pn.eskisi_kapansin()        # güncelleme: eski program tam kapanana kadar bekle
     if pn.zaten_acik():             # ikinci kez açılmaz, açık pencere öne gelir
         return 0
     app.setStyle("Fusion")          # her Windows sürümünde aynı görünsün
@@ -40,8 +43,42 @@ def main():
     ayarlar = Ayarlar()
     pencere = AnaPencere(ayarlar)
     pn.yerlestir(pencere, ayarlar["pencere"])
-    pn.dinle(pencere)
-    return app.exec()
+    sunucu = pn.dinle(pencere)
+    if gn.paketli():
+        QTimer.singleShot(1500, pencere.guncellemeye_bak)
+        QTimer.singleShot(8000, gn.artiklari_sil)       # önceki güncellemeden kalan eski exe
+    if os.environ.get("EGETEST_MV_DENEME"):
+        QTimer.singleShot(3000, lambda: _deneme(pencere, gn))
+    kod = app.exec()
+    if pencere._bakici is not None:
+        pencere._bakici.wait(3000)
+    if pencere.yeniden_baslat:
+        sunucu.close()
+        gn.yeniden_baslat()
+    return kod
+
+
+def _deneme(pencere, gn):
+    """GitHub'da exe üretilince araclar/exe_dene.py kullanır: gerçek exe'yi açıp güncelleme adımlarını denetir."""
+    import json
+    from PySide6.QtGui import QFontDatabase
+    guncellendi = "--guncellendi" in sys.argv
+    sonuc = {"tamam": False}
+    try:
+        sonuc = {"gorunur": pencere.isVisible(), "font": "IBM Plex Sans" in QFontDatabase.families(),
+                 "simge": not pencere.windowIcon().isNull()}
+        if guncellendi:
+            sonuc["artik_silindi"] = gn.artiklari_sil()
+        else:
+            yol = gn.indir(gn.son_surum())
+            gn.yerine_koy(yol)
+            pencere.yeniden_baslat = True
+        sonuc["tamam"] = True
+    except Exception as h:
+        sonuc["hata"] = "%s: %s" % (type(h).__name__, h)
+    with open(os.path.join(os.environ["EGETEST_MV_DENEME"], "2.json" if guncellendi else "1.json"), "w", encoding="utf-8") as f:
+        json.dump(sonuc, f)
+    pencere.close()
 
 
 if __name__ == "__main__":

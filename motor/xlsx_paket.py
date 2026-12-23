@@ -35,7 +35,7 @@ class FormulHucresiHatasi(Exception):
     pass
 
 
-# Şifreli dosyayı açar. Şifre listesini sırayla dener (ör. ['egetest', '5858']).
+# Şifreli dosyayı açar. Şifre listesini sırayla dener.
 def sifre_coz(veri: bytes, sifreler):
     """Şifreli Office dosyasını çözer. (cozulmus_bytes, kullanilan_sifre) döner."""
     if veri[:4] == b"PK\x03\x04":

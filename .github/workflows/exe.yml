@@ -1,0 +1,46 @@
+# SURUM.txt değişip main'e gönderilince: Windows'ta exe üretir, açılıp açılmadığını dener,
+# GitHub'da "Releases" bölümüne koyar. Bilgisayarlardaki program yeni sürümü oradan bulur.
+name: exe
+
+on:
+  push:
+    branches: [main]
+    paths: [SURUM.txt, .github/workflows/exe.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exe
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Paketleri kur
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Exe üret
+        run: python -m PyInstaller --noconfirm --onefile --windowed --icon "varlik\uygulama.ico" --name "EgetestMV" --add-data "alanlar;alanlar" --add-data "veriler;veriler" --add-data "varlik;varlik" uygulama.py
+      - name: Exe açılıyor mu, kendini güncelleyebiliyor mu
+        run: python araclar/exe_dene.py dist/EgetestMV.exe
+      - name: Yayın dosyalarını hazırla
+        run: python araclar/yayin_hazirla.py dist/EgetestMV.exe
+      - name: Yayınla
+        shell: bash
+        run: |
+          S="v$(tr -d '[:space:]' < SURUM.txt)"
+          if gh release view "$S" >/dev/null 2>&1; then
+            echo "$S zaten yayında, dokunulmadı."
+          else
+            gh release create "$S" dist/EgetestMV.exe dist/surum.json --target "$GITHUB_SHA" --title "Egetest MV $S" --notes-file dist/notlar.md --latest
+          fi

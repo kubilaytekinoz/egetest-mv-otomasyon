@@ -99,6 +99,18 @@ def zaten_acik():
     return True
 
 
+def eskisi_kapansin(sure=20):
+    """Güncellemeden sonra açılan program, eskisinin kapanmasını bekler (en çok 'sure' saniye)."""
+    son = time.monotonic() + sure
+    while time.monotonic() < son:
+        s = QLocalSocket()
+        s.connectToServer(_kanal())
+        if not s.waitForConnected(200):
+            return
+        s.abort()
+        time.sleep(.3)
+
+
 def dinle(pencere):
     sunucu = QLocalServer(pencere)
     QLocalServer.removeServer(_kanal())      # çökme sonrası kalmış olabilir

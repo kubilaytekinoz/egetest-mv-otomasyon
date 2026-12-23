@@ -35,6 +35,7 @@ def klasor_ac(yol):
 class AyarlarEkrani(QWidget):
     ayar_degisti = Signal()
     ortak_degisti = Signal()
+    guncelleme_iste = Signal()
 
     def __init__(self, ayarlar, parent=None):
         super().__init__(parent)
@@ -117,7 +118,26 @@ class AyarlarEkrani(QWidget):
         satir.addWidget(d1)
         satir.addWidget(d2)
         kok.addLayout(satir)
+        dis_kok.addSpacing(10)
+        kok = self._kart(dis_kok)
+
+        # ---- 3) Güncelleme ----
+        kok.addWidget(self._baslik("Güncelleme", "Program her açılışta yeni sürüm olup olmadığına kendisi bakar."))
+        satir = QHBoxLayout()
+        self.surum_etiket = QLabel()
+        self.surum_etiket.setWordWrap(True)
+        satir.addWidget(self.surum_etiket, 1)
+        self.surum_dugme = QPushButton("Şimdi bak")
+        self.surum_dugme.setObjectName("ikinciDugme")
+        self.surum_dugme.clicked.connect(self.guncelleme_iste)
+        satir.addWidget(self.surum_dugme)
+        kok.addLayout(satir)
         dis_kok.addStretch(1)
+
+    def guncelleme_yaz(self, metin, var=False, mesgul=False):
+        self.surum_etiket.setText(metin)
+        self.surum_dugme.setText("Güncelle" if var else "Şimdi bak")
+        self.surum_dugme.setEnabled(not mesgul)
 
     def showEvent(self, e):
         super().showEvent(e)
