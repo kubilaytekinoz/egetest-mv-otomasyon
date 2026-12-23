@@ -150,7 +150,8 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - [ ] LOQ doğrulaması: n değerinin nereden geleceği netleşince otomatik yap; D16 için kalite birimi cevabı
 - [x] Analist sayısına göre Excel'e sütun ekleme/çıkarma (TA1, TA-ANOVA). TÜ ve diğerleri sırası gelince
 - [ ] Arayüzün genel elden geçirilmesi (kullanıcı hâlâ beğenmiyor)
-- [ ] Güncelleme düğmesi (exe için GitHub üzerinden yeni sürüm indirme)
+- [x] Güncelleme düğmesi (exe için GitHub üzerinden yeni sürüm indirme)
+- [ ] SONRAKİ GÜNCELLEME: sol menüde MVÖ metotlarına açma / kapama tuşu; tıklayınca adımları altında listelensin ya da kapansın
 
 ## Hazır olan çekirdek (motor klasörü)
 
