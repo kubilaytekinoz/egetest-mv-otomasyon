@@ -17,6 +17,7 @@ Excel (.xlsx) dosyasını XML seviyesinde açıp sadece istenen hücrelere değe
 # openpyxl ile kaydetseydik grafikler ve resimler kaybolurdu; bu yüzden böyle yapıyoruz.
 # ---------------------------------------------------------------------------
 import io
+import os
 import re
 import zipfile
 import datetime as dt
@@ -305,8 +306,16 @@ class XlsxPaket:
         if sifre == "__ayni__":
             sifre = self.sifre
         veri = sifrele(veri, sifre)
-        with open(yol, "wb") as f:
-            f.write(veri)
+        # Önce yanına yazılır, sonra yerine konur: kaydederken bir şey ters giderse eski dosya sağlam kalır
+        gecici = yol + ".tmp"
+        try:
+            with open(gecici, "wb") as f:
+                f.write(veri)
+            os.replace(gecici, yol)
+        except OSError:
+            if os.path.exists(gecici):
+                os.remove(gecici)
+            raise
         return yol
 
     # Dosyanın şu anki (şifresiz) halini bellekte verir; formül hesaplamak için kullanılır.

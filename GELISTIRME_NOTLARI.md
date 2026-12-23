@@ -87,6 +87,16 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
+**Pencere ve dosya güvenliği (3.4.0)**
+- arayuz/pencere.py: ana ekranda açılış, boyut hatırlama, tek pencere (QLocalServer), tekerlek süzgeci, hata yakalama.
+- Beklenmeyen hatalar `AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.
+- Kayıtlar ve ayarlar önce `.tmp` dosyasına yazılıp yerine konur. Çalışma dosyası Excel'de değişirse fark edilir (`belge.disarida_degisti`).
+- Kayıt klasörü metodun adından gelir: ad değişince klasör de yeniden adlandırılır, aynı ad iki metoda verilemez.
+- Yüklenen dosya kayıt klasörünün içindeyse kayıtlar `... - çalışma.xlsx` adıyla tutulur (`metot.kayit_adi`).
+- Açılır pencerelerdeki tablo yüksekliği `sigan_satir` ile ekrana göre belirlenir.
+- Test: `testler/test_akis.py`.
+- Hâlâ sabit: LOQ 10 ölçüm + 5 teyit, TA1 7 tekrar, üç derişim. Değişip değişmediği soruldu.
+
 **Belirsizlik ekranları (3.3.0)**
 - Hacim: D (değer) ve E (sapma) girilir; faktörler salt okunur. `"kalici": true` olduğu için "ölçümleri boşalt" dokunmaz.
 - Örnekleme (`tur: ornekleme`): 6. satırdan ORTALAMA satırına kadar A:E bilgiler, F:I sonuçlar. Nokta sayısı 2-30; sadece A:M kayar,

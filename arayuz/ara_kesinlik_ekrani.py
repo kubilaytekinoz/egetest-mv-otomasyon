@@ -24,6 +24,7 @@ from cekirdek.belge import CalismaBelgesi
 from motor import yapi
 from motor.anova import grubbs_siniri
 from .matris_ekrani import MatrisEkrani, yerel_istatistik, kisi_bul
+from .pencere import sigan_satir
 from .parcalar import ikon, sor, uyar
 from .stil import RENK
 from .veri_ekrani import GirisTablosu, sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine, SATIR_YUKSEKLIGI
@@ -89,6 +90,7 @@ class AnalistPenceresi(QDialog):
         kok.addLayout(bas)
 
         # ---- tablo ----
+        gorunen = sigan_satir(parent, min(n, 14), SATIR_YUKSEKLIGI)      # fazlası kaydırılır; ekrana göre değişir
         t = self.tablo = GirisTablosu()
         t.setColumnCount(sv + 2)
         t.setRowCount(n)
@@ -106,8 +108,8 @@ class AnalistPenceresi(QDialog):
             t.horizontalHeaderItem(c).setTextAlignment((Qt.AlignLeft if c == 0 else Qt.AlignRight) | Qt.AlignVCenter)
             hh.setSectionResizeMode(c, QHeaderView.Fixed)
             t.setColumnWidth(c, 56 if c == 0 else 142 if c == 1 else 118)
-        t.setFixedWidth(56 + 142 + 118 * sv + (16 if n > 12 else 4))
-        t.setFixedHeight(36 + SATIR_YUKSEKLIGI * min(n, 12) + 4)     # 12 günden fazlası kaydırılır
+        t.setFixedWidth(56 + 142 + 118 * sv + (16 if n > gorunen else 4))
+        t.setFixedHeight(36 + SATIR_YUKSEKLIGI * gorunen + 4)
         self._ilk = {}
         for r in range(n):
             no = QTableWidgetItem(str(r + 1))
@@ -128,7 +130,7 @@ class AnalistPenceresi(QDialog):
         oz.setObjectName("pencereOzet")
         oz.setFixedWidth(t.width())
         g = QGridLayout(oz)
-        g.setContentsMargins(12, 10, 18 if n <= 12 else 30, 10)
+        g.setContentsMargins(12, 10, 18 if n <= gorunen else 30, 10)
         g.setSpacing(4)
         g.setColumnMinimumWidth(0, 56 + 142 - 16)
         self.ozet = {}

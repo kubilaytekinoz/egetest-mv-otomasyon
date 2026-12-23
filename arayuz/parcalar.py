@@ -153,6 +153,15 @@ def kaydetme_sorusu(ust, metin):
     return p.secilen
 
 
+def secenek_sor(ust, baslik, metin, secenekler):
+    """secenekler: [(yazı, dönecek değer)], sonuncusu ana düğme. Pencere kapatılırsa None."""
+    p = _Pencere(ust, baslik, metin)
+    son = len(secenekler) - 1
+    p.dugmeler([(y, d, "anaDugme" if i == son else "ikinciDugme") for i, (y, d) in enumerate(secenekler)])
+    p.exec()
+    return p.secilen
+
+
 def uyar(ust, baslik, metin):
     p = _Pencere(ust, baslik, metin)
     p.dugmeler([("Tamam", True, "anaDugme")])

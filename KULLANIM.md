@@ -31,6 +31,13 @@ Soldan metodu seçin, altında açılan adımlardan birine tıklayın, sarı hü
 Yeni bir validasyona başlarken sağ üstteki **⋯** menüsünden **Yeni çalışma için ölçümleri boşalt**'ı seçin.
 Analistler ve cihaz bilgileri kalır; Kaydet'e basana kadar **Geri al** ile dönebilirsiniz.
 
+Dosyayı Excel'de de değiştirip kaydettiyseniz programa dönünce yeni hali kendiliğinden okunur.
+Programda kaydedilmemiş değişiklik varsa kaydederken hangisinin kalacağı sorulur.
+
+## Sorun olursa
+
+Beklenmeyen hatalar `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.
+
 ## Ayarlar nerede saklanır?
 
 `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\`

@@ -5,21 +5,23 @@
 #          daraltılınca adımlar sadece işaret olarak kalır; buradan da gezilebilir
 #   sağda: seçilen metodun sayfası (arayuz/metot_sayfasi.py), Personel ya da Ayarlar
 # ---------------------------------------------------------------------------
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QEvent, QTimer
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
                                QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox,
                                QDialogButtonBox, QScrollArea)
 
 from cekirdek.ayarlar import program_klasoru
-from cekirdek.metotlar import (metotlari_listele, metot_olustur, metot_sil, hazir_tanimlar,
+from cekirdek.personel import tr_sira
+from cekirdek.metotlar import (ad_kullaniliyor, metotlari_listele, metot_olustur, metot_sil, hazir_tanimlar,
                                eski_surumden_tasi, kategorileri_listele)
 from .metot_sayfasi import MetotSayfasi
 from .ayarlar_ekrani import AyarlarEkrani
 from .personel_ekrani import PersonelEkrani
 from .parcalar import ikon, durum_ikonu, stil_yenile
+from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.3.0"
+SURUM = "3.4.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -44,6 +46,10 @@ class YeniMetotPenceresi(QDialog):
         self.ad = QLineEdit()
         self.ad.setPlaceholderText("ör. Florür (KMVÖ12)")
         l.addWidget(self.ad)
+        self.ad_uyari = QLabel("Bu adda bir metot var, başka bir ad yazın.")
+        self.ad_uyari.setObjectName("uyariYazi")
+        self.ad_uyari.setVisible(False)
+        l.addWidget(self.ad_uyari)
         l.addSpacing(10)
         l.addWidget(self._etiket("Kategori"))
         self.kategori = QComboBox()
@@ -71,7 +77,12 @@ class YeniMetotPenceresi(QDialog):
         dugmeler.rejected.connect(self.reject)
         l.addWidget(dugmeler)
         self.tamam.setEnabled(False)
-        self.ad.textChanged.connect(lambda t: self.tamam.setEnabled(bool(t.strip())))
+        self.ad.textChanged.connect(self._ad_degisti)
+
+    def _ad_degisti(self, t):
+        var = bool(t.strip()) and ad_kullaniliyor(t)
+        self.ad_uyari.setVisible(var)
+        self.tamam.setEnabled(bool(t.strip()) and not var)
 
     @staticmethod
     def _etiket(yazi):
@@ -102,7 +113,7 @@ class AnaPencere(QMainWindow):
         self.liste_ogeleri = []     # menüdeki tüm başlık/metot düğmeleri (yeniden kurarken silinir)
 
         self.setWindowTitle("Egetest Metot Validasyon")
-        self.resize(1320, 820)
+        self.resize(1320, 820)          # gerçek boyutu ve yeri açılışta arayuz/pencere.py ayarlar
         self.setMinimumSize(1066, 640)
 
         merkez = QWidget()
@@ -275,6 +286,8 @@ class AnaPencere(QMainWindow):
             k.setIcon(ikon(ad))
             k.setFixedSize(32, 32)
             k.setToolTip(yazi)
+            k.setCheckable(True)
+            k.setChecked(self.yigin.currentWidget() is (self.personel_ekrani if kod else self.ayarlar_ekrani))
             k.clicked.connect(lambda _=False, x=kod: self._sec(x))
             self.dar_liste.addWidget(k)
         self._adimlari_isaretle()
@@ -381,7 +394,7 @@ class AnaPencere(QMainWindow):
             self.liste_ogeleri.append(b)
             self.kategori_dugmeleri[kat] = b
             i += 1
-            for mt in sorted(gruplar[kat], key=lambda m: m.ad.lower()):
+            for mt in sorted(gruplar[kat], key=lambda m: tr_sira(m.ad)):
                 d = QPushButton(self._kisalt(mt.ad))
                 d.setObjectName("metotDugme")
                 d.setToolTip(mt.ad)
@@ -395,8 +408,10 @@ class AnaPencere(QMainWindow):
             self._kategori_yazisi(kat, len(gruplar[kat]), kat not in kapali)
         if secilecek and secilecek in self.dugmeler:
             self._sec(secilecek)
+        elif self.ayarlar["son_metot"] in self.dugmeler:      # program en son çalışılan metodun Özet'iyle açılır
+            self._sec(self.ayarlar["son_metot"])
         elif metotlar:
-            self._sec(sorted(gruplar[sira[0]], key=lambda m: m.ad.lower())[0].kod)
+            self._sec(sorted(gruplar[sira[0]], key=lambda m: tr_sira(m.ad))[0].kod)
         else:
             self.yigin.setCurrentWidget(self.bos)
             self._adimlari_ciz()
@@ -455,6 +470,9 @@ class AnaPencere(QMainWindow):
             self.yigin.addWidget(s)
         d = self.dugmeler[kod]
         self.yigin.setCurrentWidget(self.sayfalar[kod])
+        self.sayfalar[kod].disaridan_yenile()
+        if self.ayarlar["son_metot"] != kod:
+            self.ayarlar["son_metot"] = kod
         if d.property("kategori") in (self.ayarlar["kapali_kategoriler"] or []):
             self._kategori_ac_kapa(d.property("kategori"))
         self._menu_secimi(kod)
@@ -500,9 +518,21 @@ class AnaPencere(QMainWindow):
         for s in self.sayfalar.values():
             s.ekranlari_kur()
 
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        # Excel'den programa dönüldü: dosya orada değiştiyse yeni hali okunsun
+        if e.type() == QEvent.ActivationChange and self.isActiveWindow():
+            s = self._aktif_sayfa()
+            if s:
+                QTimer.singleShot(0, s.disaridan_yenile)
+
     def closeEvent(self, e):
         for s in self.sayfalar.values():
             if not s.kaydedilmemis_sor():
                 e.ignore()
                 return
+        try:
+            self.ayarlar["pencere"] = boyut_bilgisi(self)
+        except OSError:
+            pass                    # boyut saklanamadıysa kapanmaya engel değil
         e.accept()

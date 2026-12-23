@@ -11,10 +11,13 @@ import os
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-                               QStackedWidget, QFileDialog, QToolButton, QMenu)
+                               QStackedWidget, QFileDialog, QToolButton, QMenu, QApplication, QLineEdit,
+                               QAbstractSpinBox)
 
-from cekirdek.belge import CalismaBelgesi
-from cekirdek.metotlar import ROL_ADLARI, SifreGerekli
+import datetime as dt
+
+from cekirdek.belge import CalismaBelgesi, metot_kayit_klasoru, kayitlari_yeni_ada_tasi
+from cekirdek.metotlar import ROL_ADLARI, SifreGerekli, ad_kullaniliyor
 from .veri_ekrani import VeriEkrani, EkranIskeleti
 from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
@@ -23,7 +26,7 @@ from .geri_kazanim_ekrani import GeriKazanimEkrani
 from .ornekleme_ekrani import OrneklemeEkrani
 from .toplam_ekrani import ToplamEkrani
 from .ozet_ekrani import OzetEkrani
-from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, kaydetme_sorusu, stil_yenile
+from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, kaydetme_sorusu, secenek_sor, stil_yenile
 from .ayarlar_ekrani import klasor_ac
 
 
@@ -37,9 +40,11 @@ class DosyalarSekmesi(QWidget):
         "word": "İsteğe bağlı.",
     }
 
-    def __init__(self, metot, parent=None):
+    def __init__(self, metot, ayarlar, parent=None):
         super().__init__(parent)
         self.metot = metot
+        self.ayarlar = ayarlar
+        self.once_sor = lambda: True      # metot sayfası verir: kaydedilmemiş iş varsa önce o sorulsun
         kok = QVBoxLayout(self)
         kok.setContentsMargins(32, 20, 32, 28)
         kok.setSpacing(6)
@@ -125,10 +130,13 @@ class DosyalarSekmesi(QWidget):
         dosya.style().polish(dosya)
 
     def _yukle(self, rol):
+        if not self.once_sor():
+            return
         filtre = "Word (*.docx)" if rol == "word" else "Excel (*.xlsx *.xlsm)"
-        yol, _ = QFileDialog.getOpenFileName(self, "%s – %s seçin" % (self.metot.ad, ROL_ADLARI[rol]), "", filtre)
+        yol, _ = QFileDialog.getOpenFileName(self, "%s – %s seçin" % (self.metot.ad, ROL_ADLARI[rol]), self._ilk_klasor(rol), filtre)
         if not yol:
             return
+        yol = os.path.normpath(yol)
         sifre = None
         while True:
             try:
@@ -144,10 +152,40 @@ class DosyalarSekmesi(QWidget):
             except Exception as e:  # yanlış dosya vb.
                 uyar(self, "Dosya yüklenemedi", str(e))
                 return
+        if rol != "word":
+            self._eski_kayit_sor(rol, yol)
         self._satir_guncelle(rol)
         self.degisti.emit()
 
+    def _ilk_klasor(self, rol):
+        """Dosya seçme penceresi en son dosya alınan klasörde açılsın."""
+        for r in (rol, "mv", "kk", "word"):
+            k = os.path.dirname((self.metot.sablon_bilgi(r) or {}).get("orijinal", ""))
+            if k and os.path.isdir(k):
+                return k
+        return ""
+
+    def _eski_kayit_sor(self, rol, yol):
+        """Kayıt klasöründe aynı adlı çalışma dosyası duruyorsa program onu açar, yeni yüklenen görünmezdi. Sorulur."""
+        kayit = os.path.join(metot_kayit_klasoru(self.ayarlar, self.metot.ad), self.metot.kayit_adi(rol))
+        if self.metot.asil_dosyayi_koru(rol, kayit) or self.ayarlar["kayit_sekli"] != "uzerine_yaz":
+            return
+        if not os.path.exists(kayit) or secenek_sor(
+                self, "Kayıtlı bir çalışma var", "%s daha önce kaydedilmiş. Kaldığınız yerden mi devam edeceksiniz, yoksa "
+                "şimdi yüklediğiniz dosyayla baştan mı başlayacaksınız? Baştan başlarsanız eski kayıt silinmez, "
+                "adına tarih eklenir." % os.path.basename(kayit),
+                [("Baştan başla", "yeni"), ("Kaldığım yerden devam et", "devam")]) != "yeni":
+            return
+        ad, uzanti = os.path.splitext(kayit)
+        try:
+            os.rename(kayit, "%s (%s öncesi)%s" % (ad, dt.datetime.now().strftime("%Y-%m-%d %H.%M.%S"), uzanti))
+        except OSError:
+            uyar(self, "Eski kayıt kullanılıyor", "%s Excel'de açık olduğu için baştan başlanamadı. Excel'i kapatıp "
+                 "dosyayı yeniden yükleyin." % os.path.basename(kayit))
+
     def _kaldir(self, rol):
+        if not self.once_sor():
+            return
         if not sor(self, "Dosyayı kaldır", "%s, %s metodundan kaldırılsın mı? Kayıt klasörünüzdeki dosyalar silinmez."
                    % (ROL_ADLARI[rol], self.metot.ad), "Kaldır", tehlike=True):
             return
@@ -215,7 +253,6 @@ class MetotSayfasi(QWidget):
         self.kaydet_dugme = QPushButton("Kaydet")
         self.kaydet_dugme.setObjectName("anaDugme")
         self.kaydet_dugme.setToolTip("Excel'e kaydet (Ctrl+S)")
-        self.kaydet_dugme.setShortcut("Ctrl+S")
         self.kaydet_dugme.clicked.connect(self.kaydet)
         ul.addWidget(self.kaydet_dugme)
         islem = QToolButton()
@@ -239,13 +276,15 @@ class MetotSayfasi(QWidget):
         self.yigin = QStackedWidget()
         kok.addWidget(self.yigin, 1)
 
+        QShortcut(QKeySequence("Ctrl+S"), self, self._kisayol_kaydet)
         QShortcut(QKeySequence("Ctrl+PgDown"), self, lambda: self.gezin(1))
         QShortcut(QKeySequence("Ctrl+PgUp"), self, lambda: self.gezin(-1))
         # durumlar yazarken her tuşta değil, kısa bir aradan sonra yenilensin
         self._durum_zamani = QTimer(self, singleShot=True, interval=120)
         self._durum_zamani.timeout.connect(self._durumlari_yenile)
 
-        self.dosyalar = DosyalarSekmesi(metot)
+        self.dosyalar = DosyalarSekmesi(metot, ayarlar)
+        self.dosyalar.once_sor = self.kaydedilmemis_sor
         self.dosyalar.degisti.connect(self.ekranlari_kur)
         self.ekranlari_kur(ilk=True)
 
@@ -372,6 +411,7 @@ class MetotSayfasi(QWidget):
         return w
 
     def _goster(self, w):
+        self.girisi_tamamla()
         self.yigin.setCurrentWidget(w)
         if isinstance(w, EkranIskeleti):
             w.sonuclari_yenile()   # başka adımda değişen değerler bu ekranın sonuçlarına da yansısın
@@ -409,7 +449,45 @@ class MetotSayfasi(QWidget):
         self.kaydet_dugme.setEnabled(self.degisiklik_var)
         self.kaydet_dugme.setVisible(bool(self.veri_ekranlari))
 
+    def girisi_tamamla(self):
+        """Yazılmakta olan hücre / kutu varsa yazılanı kabul eder (Enter'a basılmamış olsa da)."""
+        w = QApplication.focusWidget()
+        if isinstance(w, (QLineEdit, QAbstractSpinBox)) and self.isAncestorOf(w):
+            w.clearFocus()
+
+    def _kisayol_kaydet(self):
+        self.girisi_tamamla()
+        if self.degisiklik_var:
+            self.kaydet()
+
+    def disaridan_yenile(self):
+        """Çalışma dosyası Excel'de değiştirilip kaydedildiyse ve burada kaydedilmemiş iş yoksa yeniden okur."""
+        if not self.isVisible() or not self.veri_ekranlari or QApplication.activeModalWidget() is not None:
+            return
+        if not any(b.disarida_degisti() for b in self.belgeler.values()):
+            return
+        self.girisi_tamamla()
+        if self.degisiklik_var:
+            return                       # kaydederken sorulacak
+        try:
+            self.geri_al()
+        except PermissionError:
+            return                       # Excel o anda yazıyor; bir sonraki geçişte okunur
+        except Exception:
+            self.ekranlari_kur()         # dosyanın yapısı değişmiş: ekranlar baştan kurulsun, sorun varsa yazsın
+            return
+        self._durum_yaz("Dosya Excel'de değişmiş, yeni hali okundu")
+
     def kaydet(self):
+        self.girisi_tamamla()
+        if any(b.disarida_degisti() for b in self.belgeler.values()):
+            c = secenek_sor(self, "Dosya başka yerde değişmiş", "Siz burada çalışırken Excel dosyası da değiştirilip "
+                            "kaydedilmiş. Üzerine yazarsanız Excel'de yapılan o değişiklikler kaybolur.",
+                            [("Vazgeç", None), ("Excel'dekini aç, buradakileri at", "oku"), ("Üzerine yaz", "yaz")])
+            if c == "oku":
+                self.geri_al()
+            if c != "yaz":
+                return
         for e in self.veri_ekranlari:
             if e.hatali:
                 self._goster(e)
@@ -433,7 +511,7 @@ class MetotSayfasi(QWidget):
         except Exception as e:
             self._durum_yaz(str(e), "hata")
             return
-        kk_mesaj = None
+        kk_mesaj, kk_hata = None, False
         for e in self.veri_ekranlari:
             if hasattr(e, "kk_aktar"):
                 try:
@@ -441,15 +519,16 @@ class MetotSayfasi(QWidget):
                     if kk_yol:
                         kaydedilen.append(kk_yol)
                 except Exception as h:      # M.V. Excel'i kaydedildi; sadece KK kartı yazılamadı
-                    kk_mesaj = "KK kartı yazılamadı: %s" % h
-        self.degisiklik_var = False
+                    kk_mesaj, kk_hata = "KK kartı yazılamadı: %s" % h, True
+        self.degisiklik_var = kk_hata       # kart yazılamadıysa Kaydet açık kalsın, kapatınca yeniden denenebilsin
         self._son_klasor = os.path.dirname(kaydedilen[0]) if kaydedilen else None
         # rastgele seçilen satırları (LOQ teyit) hatırla; açılışta aynı satırlar gösterilsin
         secimler = {e.tanim.get("id"): e.secilenler for e in self.veri_ekranlari if e.secim and e.secilenler}
         if secimler:
             self.metot.veri.setdefault("secimler", {}).update(secimler)
             self.metot.kaydet()
-        self._durum_yaz("Kaydedildi" + (". " + kk_mesaj if kk_mesaj else ""), "tamam")
+        self._durum_yaz(("Excel kaydedildi. " if kk_hata else "Kaydedildi. ") + kk_mesaj if kk_mesaj else "Kaydedildi",
+                        "hata" if kk_hata else "tamam")
         self.durum.setToolTip("\n".join(kaydedilen))
         self.klasor_dugme.setVisible(True)
         for rol, yol in zip(girisler, kaydedilen):
@@ -462,7 +541,8 @@ class MetotSayfasi(QWidget):
 
     def _klasor_ac(self):
         k = getattr(self, "_son_klasor", None)
-        klasor_ac(k or self.ayarlar["kayit_klasoru"])
+        metodun = metot_kayit_klasoru(self.ayarlar, self.metot.ad)
+        klasor_ac(next((x for x in (k, metodun) if x and os.path.isdir(x)), self.ayarlar["kayit_klasoru"]))
 
     def _belgeyi_yenile(self, rol, ekrani_yukle=True):
         self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
@@ -484,6 +564,8 @@ class MetotSayfasi(QWidget):
 
     def kaydedilmemis_sor(self):
         """Kaydedilmemiş değişiklik varsa sorar. Devam edilebilirse True döner."""
+        if self.isVisible():
+            self.girisi_tamamla()
         if not self.degisiklik_var:
             return True
         c = kaydetme_sorusu(self, "%s için kaydedilmemiş değişiklikler var." % self.metot.ad)
@@ -508,8 +590,18 @@ class MetotSayfasi(QWidget):
 
     def _yeniden_adlandir(self):
         ad = metin_iste(self, "Yeniden adlandır", "", self.metot.ad, onay="Kaydet")
-        if ad and ad.strip():
+        ad = (ad or "").strip()
+        if ad and ad != self.metot.ad:
+            if ad_kullaniliyor(ad, haric=self.metot.kod):
+                uyar(self, "Bu ad kullanılıyor", "%s adında bir metot var. Başka bir ad yazın." % ad)
+                return
+            try:
+                kayitlari_yeni_ada_tasi(self.ayarlar, self.metot.ad, ad)
+            except ValueError as h:
+                uyar(self, "Ad değiştirilemedi", str(h))
+                return
             self.metot.yeniden_adlandir(ad)
+            self._son_klasor = None
             self._baslik_yaz()
             self.adi_degisti.emit()
 

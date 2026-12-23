@@ -13,6 +13,7 @@
 # ---------------------------------------------------------------------------
 import json
 import os
+import shutil
 import sys
 
 
@@ -41,10 +42,36 @@ def sablon_klasoru():
 
 def varsayilan_kayit_klasoru():
     """Kaydedilen dosyaların varsayılan yeri: Belgeler\\Egetest Metot Validasyon"""
-    belgeler = os.path.join(os.path.expanduser("~"), "Documents")
-    if not os.path.isdir(belgeler):
-        belgeler = os.path.expanduser("~")
-    return os.path.join(belgeler, "Egetest Metot Validasyon")
+    ad = "Egetest Metot Validasyon"
+    ev = os.path.expanduser("~")
+    eski = os.path.join(ev, "Documents", ad)
+    if os.path.isdir(eski):                 # daha önce buraya kaydedildiyse burada devam et
+        return eski
+    for belgeler in (_belgeler_klasoru(), os.path.join(ev, "Documents"), ev):
+        if belgeler and os.path.isdir(belgeler):
+            return os.path.join(belgeler, ad)
+    return os.path.join(ev, ad)
+
+
+def _belgeler_klasoru():
+    """Windows'taki gerçek Belgeler klasörü (OneDrive'a taşınmışsa orası)."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            return os.path.expandvars(winreg.QueryValueEx(k, "Personal")[0])
+    except (ImportError, OSError):
+        return None
+
+
+def json_yaz(yol, veri):
+    """Önce geçici dosyaya yazar, sonra yerine koyar: yazarken elektrik giderse eski dosya bozulmaz."""
+    gecici = yol + ".tmp"
+    with open(gecici, "w", encoding="utf-8") as f:
+        json.dump(veri, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(gecici, yol)
 
 
 # Ayar dosyasında olmayan bir ayar istenirse bu değerler kullanılır
@@ -57,6 +84,10 @@ VARSAYILAN = {
     "kapali_kategoriler": [],
     # Sol menü daraltılmış mı
     "menu_dar": False,
+    # Son pencere boyutu: {"g": genişlik, "y": yükseklik, "tam": tam ekran mı}; her zaman ana ekranda açılır
+    "pencere": None,
+    # En son açılan metodun kodu; program onunla açılır
+    "son_metot": None,
     # Personel listesi: [{"ad": "Merve Akarı", "kisa": "MA"}, ...]  (cekirdek/personel.py)
     "personel": [],
     # Eski sürümden (2.0.0) kalan tek-metot şablon bilgisi; açılışta "AKM" metoduna taşınır.
@@ -75,7 +106,11 @@ class Ayarlar:
                 with open(self.yol, encoding="utf-8") as f:
                     self.veri.update(json.load(f))
             except (OSError, ValueError):
-                pass  # bozuk ayar dosyası -> varsayılanlarla devam
+                # bozuk ayar dosyası -> varsayılanlarla devam; bozuk olan silinmesin, yanında dursun
+                try:
+                    shutil.copy2(self.yol, self.yol + ".bozuk")
+                except OSError:
+                    pass
         if not self.veri.get("kayit_klasoru"):
             self.veri["kayit_klasoru"] = varsayilan_kayit_klasoru()
 
@@ -87,5 +122,4 @@ class Ayarlar:
         self.kaydet()
 
     def kaydet(self):
-        with open(self.yol, "w", encoding="utf-8") as f:
-            json.dump(self.veri, f, ensure_ascii=False, indent=2)
+        json_yaz(self.yol, self.veri)

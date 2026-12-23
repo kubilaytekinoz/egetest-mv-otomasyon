@@ -10,6 +10,7 @@
 # ---------------------------------------------------------------------------
 import datetime as dt
 import random
+import re
 
 from PySide6.QtCore import Qt, Signal, QTimer, QDate, QEvent, QRectF
 from PySide6.QtGui import QColor, QBrush, QFont, QPainter, QPen, QKeySequence, QGuiApplication
@@ -55,7 +56,11 @@ def sayi_oku(metin):
         return None
     if m.count(",") == 1 and "." in m:   # 1.234,5 gibi binlik ayırıcılı yazım
         m = m.replace(".", "")
-    return float(m.replace(",", "."))
+    m = m.replace(",", ".")
+    # float() 'nan', 'inf', '1_0' gibi yazıları da sayı sayar; Excel'e bunlar gitmesin
+    if not re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d{1,3})?", m):
+        raise ValueError(metin)
+    return float(m)
 
 
 def aralik_hucreleri(aralik):
@@ -154,6 +159,7 @@ class GirisDelegesi(QStyledItemDelegate):
         e = super().createEditor(ust, opt, idx)
         if isinstance(e, QLineEdit):
             e.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            e.textEdited.connect(lambda _t: self.parent().yaziliyor.emit())
         return e
 
     def updateEditorGeometry(self, e, opt, idx):
@@ -181,6 +187,7 @@ class GirisDelegesi(QStyledItemDelegate):
 
 class GirisTablosu(QTableWidget):
     """Excel gibi davranan tablo: Enter alttaki hücreye geçer, Ctrl+V alt alta yapıştırır, Delete siler."""
+    yaziliyor = Signal()      # hücreye yazılmaya başlandı (Enter beklenmeden Kaydet düğmesi açılsın)
 
     def __init__(self):
         super().__init__()
@@ -579,6 +586,7 @@ class VeriEkrani(EkranIskeleti):
         tablo_hazirla(self.tablo, tanim["sutunlar"], tanim["son_satir"] - tanim["ilk_satir"] + 1)
         self.tablo.setEditTriggers(QAbstractItemView.AllEditTriggers)
         self.tablo.itemChanged.connect(self._hucre_degisti)
+        self.tablo.yaziliyor.connect(self.degisti)
         ekle(self.tablo)
         ipucu = QLabel("Sarı hücrelere yazın. Enter alt satıra geçer; Excel'den kopyaladığınız sütunu Ctrl+V ile yapıştırabilirsiniz.")
         ipucu.setObjectName("ipucu")
@@ -900,7 +908,13 @@ class VeriEkrani(EkranIskeleti):
 
     def rastgele_sec(self):
         """Ana tablodan rastgele, birbirinden farklı satırlar seçer (ör. 10 içinden 5)."""
-        self.secilenler = sorted(random.sample(range(self.tablo.rowCount()), self._secim_satir_sayisi()))
+        n = self._secim_satir_sayisi()
+        dolu = [i for i, v in enumerate(self._ana_degerler()) if v is not None]     # boş satır seçilmesin
+        if len(dolu) < n:
+            self.secim_uyari.setText("Seçim için en az %d ölçüm girilmeli, şu an %d tane var." % (n, len(dolu)))
+            self.secim_uyari.setVisible(True)
+            return
+        self.secilenler = sorted(random.sample(dolu, n))
         self.sonuclari_yenile()
         self.degisti.emit()
 

@@ -24,6 +24,7 @@ from motor import yapi
 from motor.anova import f_kritik
 from .ara_kesinlik_ekrani import AraKesinlikEkrani
 from .matris_ekrani import yerel_istatistik, kisi_bul
+from .pencere import sigan_satir
 from .parcalar import ikon, sor, uyar, stil_yenile
 from .stil import RENK
 from .veri_ekrani import (GirisTablosu, sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine, tarih_yaz,
@@ -68,6 +69,7 @@ class OkumaPenceresi(QDialog):
         bas.addLayout(bl, 1)
         kok.addLayout(bas)
 
+        gorunen = sigan_satir(parent, min(n, 14), SATIR_YUKSEKLIGI)      # fazlası kaydırılır; ekrana göre değişir
         t = self.tablo = GirisTablosu()
         t.setColumnCount(3)
         t.setRowCount(n)
@@ -85,8 +87,8 @@ class OkumaPenceresi(QDialog):
             hh.setSectionResizeMode(c, QHeaderView.Fixed)
             t.setColumnWidth(c, g)
             t.horizontalHeaderItem(c).setTextAlignment((Qt.AlignLeft if c == 0 else Qt.AlignRight) | Qt.AlignVCenter)
-        t.setFixedWidth(494 + (16 if n > 12 else 4))
-        t.setFixedHeight(36 + SATIR_YUKSEKLIGI * min(n, 12) + 4)
+        t.setFixedWidth(494 + (16 if n > gorunen else 4))
+        t.setFixedHeight(36 + SATIR_YUKSEKLIGI * gorunen + 4)
         self._ilk = []
         for r, v in enumerate(ekran._liste(0, a)):
             yazi = sayi_yazisi(v, 3) if v is not None else ""

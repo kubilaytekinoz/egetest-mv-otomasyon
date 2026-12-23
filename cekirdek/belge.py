@@ -10,13 +10,17 @@
 #   3) Kaydet'e basınca hücrelere yazılır      -> .kaydet(...)
 # ---------------------------------------------------------------------------
 import datetime as dt
+import hashlib
+import io
 import os
 import re
+import shutil
 import warnings
+import zipfile
 
 warnings.filterwarnings("ignore")
 
-from motor.xlsx_paket import XlsxPaket, HataDeger  # noqa: E402
+from motor.xlsx_paket import XlsxPaket, HataDeger, sifre_coz  # noqa: E402
 from motor.excel_hesap import Hesaplayici, onbellekleri_guncelle  # noqa: E402
 
 from .metotlar import ROL_ADLARI  # noqa: E402
@@ -24,7 +28,74 @@ from .metotlar import ROL_ADLARI  # noqa: E402
 
 def guvenli_klasor_adi(ad):
     """Windows'ta klasör adında kullanılamayan karakterleri atar: 'AKM / KMVÖ70' -> 'AKM KMVÖ70'"""
-    return re.sub(r'[<>:"/\\|?*]+', " ", ad).strip() or "metot"
+    return re.sub(r'[<>:"/\\|?*]+', " ", ad).strip().rstrip(". ") or "metot"
+
+
+def metot_kayit_klasoru(ayarlar, ad):
+    return os.path.join(ayarlar["kayit_klasoru"], guvenli_klasor_adi(ad))
+
+
+def kayitlari_yeni_ada_tasi(ayarlar, eski_ad, yeni_ad):
+    """Metodun adı değişince kayıt klasörünün adı da değişir; yoksa program eski kayıtları bulamaz."""
+    eski, yeni = metot_kayit_klasoru(ayarlar, eski_ad), metot_kayit_klasoru(ayarlar, yeni_ad)
+    if eski == yeni or not os.path.isdir(eski):
+        return
+    if os.path.exists(yeni) and os.path.normcase(eski) != os.path.normcase(yeni):
+        raise ValueError("Kayıt klasöründe %s adında bir klasör zaten var. Başka bir ad yazın." % os.path.basename(yeni))
+    try:
+        os.rename(eski, yeni)
+    except OSError:
+        raise ValueError("Kayıt klasörü yeniden adlandırılamadı. İçindeki dosyalar Excel'de ya da klasör "
+                         "başka bir pencerede açık olabilir; kapatıp yeniden deneyin.")
+
+
+def tasinacak_klasorler(ayarlar, adlar, yeni_kok):
+    """Kayıt klasörü değişince yeni yere taşınabilecek metot klasörleri: [(eski, yeni)]"""
+    out = []
+    for ad in adlar:
+        eski, yeni = metot_kayit_klasoru(ayarlar, ad), os.path.join(yeni_kok, guvenli_klasor_adi(ad))
+        if os.path.isdir(eski) and os.path.abspath(yeni).startswith(os.path.abspath(eski) + os.sep):
+            raise ValueError("Bu klasör, taşınacak kayıtların içinde. Başka bir klasör seçin.")
+        if os.path.isdir(eski) and not os.path.exists(yeni) and os.path.abspath(eski) != os.path.abspath(yeni):
+            out.append((eski, yeni))
+    return out
+
+
+def klasorleri_tasi(ciftler):
+    """Hepsini kopyalar, hepsi tamamsa eskileri siler. Yarıda kalırsa kopyalar geri alınır, eskiler yerinde kalır."""
+    yapilan = []
+    try:
+        for eski, yeni in ciftler:
+            yapilan.append(yeni)
+            shutil.copytree(eski, yeni)
+    except (OSError, shutil.Error):
+        for y in yapilan:
+            shutil.rmtree(y, ignore_errors=True)
+        raise ValueError("Kayıtlar taşınamadı. Dosyalar Excel'de açık olabilir ya da klasöre yazma izni yok.")
+    for eski, _ in ciftler:
+        shutil.rmtree(eski, ignore_errors=True)
+
+
+def _iz(yol):
+    """Dosyanın değişip değişmediğini anlamak için: (değişme zamanı, boyut); yoksa None"""
+    try:
+        s = os.stat(yol)
+        return s.st_mtime_ns, s.st_size
+    except OSError:
+        return None
+
+
+def _icerik_ozeti(yol, sifre):
+    """Sayfaların içeriğinin özeti. OneDrive gibi programlar dosyanın tarihini / özelliklerini değiştirebiliyor;
+    hücreler aynıysa dosya değişmiş sayılmasın."""
+    with open(yol, "rb") as f:
+        ham, _ = sifre_coz(f.read(), [sifre] if sifre else [])
+    o = hashlib.sha1()
+    with zipfile.ZipFile(io.BytesIO(ham)) as z:
+        for ad in sorted(z.namelist()):
+            if ad.startswith("xl/worksheets/") or ad in ("xl/sharedStrings.xml", "xl/workbook.xml"):
+                o.update(ad.encode() + z.read(ad))
+    return o.digest()
 
 
 class CalismaBelgesi:
@@ -39,6 +110,7 @@ class CalismaBelgesi:
         self.ayarlar = ayarlar
         self.rol = rol
         self.kaynak = self._kaynak_yol()
+        self._izi_al()
         sifre = metot.sifre(rol)
         self.paket = XlsxPaket(self.kaynak, [sifre] if sifre else None)
         # Canlı hesap için formül hesaplayıcısı bir kez kurulur; sonra sadece girilen hücreler değişir
@@ -54,10 +126,36 @@ class CalismaBelgesi:
 
     def kayit_klasoru(self):
         """Kayıt klasörü\\<metot adı>  (her metodun kayıtları kendi klasöründe)"""
-        return os.path.join(self.ayarlar["kayit_klasoru"], guvenli_klasor_adi(self.metot.ad))
+        return metot_kayit_klasoru(self.ayarlar, self.metot.ad)
 
     def calisma_dosyasi_yolu(self):
-        return os.path.join(self.kayit_klasoru(), self.metot.gorunen_ad(self.rol))
+        return os.path.join(self.kayit_klasoru(), self.metot.kayit_adi(self.rol))
+
+    def disarida_degisti(self):
+        """Çalışma dosyası program açıkken başka yerde (Excel'de) değiştirilip kaydedildi mi?"""
+        if self.ayarlar["kayit_sekli"] != "uzerine_yaz":
+            return False
+        yol = self.calisma_dosyasi_yolu()
+        simdi = _iz(yol)
+        if simdi is None or simdi == self._acilis_izi:
+            return False
+        try:
+            if self._ozet is not None and _icerik_ozeti(yol, self.metot.sifre(self.rol)) == self._ozet:
+                self._acilis_izi = simdi
+                return False
+        except Exception:
+            pass                          # okunamıyorsa (şifresi değişmiş vb.) değişmiş say
+        return True
+
+    def _izi_al(self):
+        """Çalışma dosyasının şu anki halini not eder; Excel'de değiştirilirse anlaşılsın."""
+        yol = self.calisma_dosyasi_yolu()
+        self._acilis_izi, self._ozet = _iz(yol), None
+        if self._acilis_izi and self.ayarlar["kayit_sekli"] == "uzerine_yaz":
+            try:
+                self._ozet = _icerik_ozeti(yol, self.metot.sifre(self.rol))
+            except Exception:
+                pass
 
     # --- okuma -------------------------------------------------------------
     def deger(self, sayfa, hucre):
@@ -89,11 +187,14 @@ class CalismaBelgesi:
         onbellekleri_guncelle(self.paket)
 
         klasor = self.kayit_klasoru()
-        os.makedirs(klasor, exist_ok=True)
+        try:
+            os.makedirs(klasor, exist_ok=True)
+        except OSError:
+            raise OSError("Kayıt klasörüne ulaşılamıyor: %s. Ayarlar'dan başka bir klasör seçin." % klasor)
         if self.ayarlar["kayit_sekli"] == "uzerine_yaz":
             hedef = self.calisma_dosyasi_yolu()
         else:
-            ad, uzanti = os.path.splitext(self.metot.gorunen_ad(self.rol))
+            ad, uzanti = os.path.splitext(self.metot.kayit_adi(self.rol))
             hedef = os.path.join(klasor, "%s_%s%s" % (ad, dt.datetime.now().strftime("%Y-%m-%d_%H%M%S"), uzanti))
         try:
             self.paket.kaydet(hedef)
@@ -101,4 +202,8 @@ class CalismaBelgesi:
             # Dosya Excel'de açıksa Windows yazmaya izin vermez
             raise PermissionError("%s açık olduğu için kaydedilemedi. Excel'de kapatıp yeniden deneyin."
                                   % os.path.basename(hedef))
+        except OSError as h:
+            raise OSError("%s kaydedilemedi (%s). Disk dolu ya da kayıt klasörüne ulaşılamıyor olabilir."
+                          % (os.path.basename(hedef), h.strerror or h))
+        self._izi_al()
         return hedef

@@ -75,7 +75,7 @@ class FormEkrani(EkranIskeleti):
                 w.setRange(a.get("en_az", 0), a.get("en_cok", 999))
                 w.setFixedWidth(110)
                 w.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                w.setButtonSymbols(QAbstractSpinBox.NoButtons)   # yazılır ya da ok tuşları / tekerlekle değişir
+                w.setButtonSymbols(QAbstractSpinBox.NoButtons)   # yazılır ya da ok tuşlarıyla değişir
                 w.valueChanged.connect(self._degisti)
             else:   # tablo / salt: sadece değer gösterilir
                 w = QLabel("–")

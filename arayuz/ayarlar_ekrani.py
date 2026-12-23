@@ -14,6 +14,11 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
                                QRadioButton, QButtonGroup, QScrollArea, QFrame)
 
 
+from cekirdek.belge import tasinacak_klasorler, klasorleri_tasi
+from cekirdek.metotlar import metotlari_listele
+from .parcalar import secenek_sor, uyar
+
+
 def klasor_ac(yol):
     """Windows Gezgini'nde klasörü açar."""
     os.makedirs(yol, exist_ok=True)
@@ -128,7 +133,23 @@ class AyarlarEkrani(QWidget):
 
     def _klasor_sec(self):
         k = QFileDialog.getExistingDirectory(self, "Kayıt klasörünü seçin", self.ayarlar["kayit_klasoru"])
-        if k:
+        k = os.path.normpath(k) if k else ""
+        if k and k != os.path.normpath(self.ayarlar["kayit_klasoru"]):
+            # eski kayıtlar da yeni yere gelsin; yoksa program orada dosya bulamaz ve şablondan başlar
+            try:
+                cift = tasinacak_klasorler(self.ayarlar, [m.ad for m in metotlari_listele()], k)
+                if cift:
+                    c = secenek_sor(self, "Kayıtlar taşınsın mı?", "Eski klasörde %d metodun kayıtları var. Taşırsanız "
+                                    "kaldığınız yerden devam edersiniz. Taşımazsanız program yüklediğiniz ilk Excel'den "
+                                    "başlar, eski kayıtlar yerinde durur." % len(cift),
+                                    [("Vazgeç", None), ("Taşımadan değiştir", "birak"), ("Taşı", "tasi")])
+                    if c is None:
+                        return
+                    if c == "tasi":
+                        klasorleri_tasi(cift)
+            except ValueError as h:
+                uyar(self, "Klasör değiştirilemedi", str(h))
+                return
             self.ayarlar["kayit_klasoru"] = k
             self.klasor_etiket.setText(k)
             self.ayar_degisti.emit()

@@ -18,7 +18,7 @@ import unicodedata
 
 from motor.xlsx_paket import XlsxPaket, sifre_coz
 
-from .ayarlar import veri_klasoru, program_klasoru
+from .ayarlar import veri_klasoru, program_klasoru, json_yaz
 
 ROL_ADLARI = {"mv": "Metot validasyon Excel'i", "kk": "Kalite kontrol kartı", "word": "Word raporu"}
 
@@ -84,8 +84,7 @@ class Metot:
         return self.veri.get("ekranlar") or []
 
     def kaydet(self):
-        with open(self.json_yolu, "w", encoding="utf-8") as f:
-            json.dump(self.veri, f, ensure_ascii=False, indent=2)
+        json_yaz(self.json_yolu, self.veri)
 
     def yeniden_adlandir(self, yeni_ad):
         self.veri["ad"] = yeni_ad.strip()
@@ -107,12 +106,28 @@ class Metot:
         s = self.sablon_bilgi(rol)
         return s["dosya"].split("__", 1)[-1] if s else None
 
+    def kayit_adi(self, rol):
+        """Kaydedilen dosyanın adı. Çoğunlukla yüklenen dosyanın adıyla aynıdır (bkz. asil_dosyayi_koru)."""
+        s = self.sablon_bilgi(rol)
+        return (s.get("kayit_adi") or self.gorunen_ad(rol)) if s else None
+
+    def asil_dosyayi_koru(self, rol, kayit_yolu):
+        """Yüklenen dosya kayıt klasörünün içindeyse üzerine yazılmasın: kayıtlar '... - çalışma.xlsx' adıyla tutulur."""
+        s = self.sablon_bilgi(rol)
+        ayni = os.path.normcase(os.path.abspath(s["orijinal"])) == os.path.normcase(os.path.abspath(kayit_yolu))
+        if ayni:
+            ad, uzanti = os.path.splitext(self.gorunen_ad(rol))
+            s["kayit_adi"] = "%s - çalışma%s" % (ad, uzanti)
+            self.kaydet()
+        return ayni
+
     def sifre(self, rol):
         return (self.veri.get("sifreler") or {}).get(rol)
 
     def sablon_yukle(self, rol, kaynak_yol, sifre=None):
         """Seçilen dosyayı bu metodun klasörüne kopyalar. Bir kez yapılır."""
-        ham = open(kaynak_yol, "rb").read()
+        with open(kaynak_yol, "rb") as f:
+            ham = f.read()
         try:
             _, kullanilan = sifre_coz(ham, [s for s in (sifre, self.sifre(rol)) if s])
         except ValueError:
@@ -127,11 +142,15 @@ class Metot:
                 raise ValueError("Bu dosyada şu sayfalar yok: %s. %s metodunun dosyası olduğundan emin olun."
                                  % (", ".join(sorted(eksik)), self.ad))
 
+        # önce yeni dosya yazılır, eskisi ancak ondan sonra silinir (kopyalama yarıda kalırsa şablonsuz kalınmasın)
         eski = self.sablon_bilgi(rol)
-        if eski and os.path.exists(os.path.join(self.klasor, eski["dosya"])):
-            os.remove(os.path.join(self.klasor, eski["dosya"]))
         ad = "%s__%s" % (rol, os.path.basename(kaynak_yol))
-        shutil.copy2(kaynak_yol, os.path.join(self.klasor, ad))
+        gecici = os.path.join(self.klasor, "yukleniyor.tmp")
+        with open(gecici, "wb") as f:
+            f.write(ham)
+        os.replace(gecici, os.path.join(self.klasor, ad))
+        if eski and eski["dosya"] != ad and os.path.exists(os.path.join(self.klasor, eski["dosya"])):
+            os.remove(os.path.join(self.klasor, eski["dosya"]))
         self.veri.setdefault("sablonlar", {})[rol] = {
             "dosya": ad, "orijinal": kaynak_yol,
             "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
@@ -172,6 +191,14 @@ def kategorileri_listele():
     return sorted(k - {"Diğer"}, key=lambda x: x.lower()) + (["Diğer"] if "Diğer" in k else [])
 
 
+def ad_kullaniliyor(ad, haric=None):
+    """Aynı adlı iki metot aynı kayıt klasörüne yazar ve birbirinin dosyasını ezerdi; buna izin verilmez."""
+    from .belge import guvenli_klasor_adi
+    from .personel import tr_buyuk
+    k = tr_buyuk(guvenli_klasor_adi(ad))
+    return any(tr_buyuk(guvenli_klasor_adi(m.ad)) == k for m in metotlari_listele() if m.kod != haric)
+
+
 def metot_olustur(ad, ekranlar=None, kategori="", tanim=None):
     """tanim: programdaki hazır tanım dosyasının adı (ör. 'KMVO70_AKM.json'); yoksa None."""
     kod = _kod_uret(ad)
@@ -179,8 +206,7 @@ def metot_olustur(ad, ekranlar=None, kategori="", tanim=None):
     os.makedirs(klasor)
     veri = {"ad": ad.strip(), "kategori": (kategori or "").strip(), "olusturma": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "sablonlar": {}, "sifreler": {}, "tanim": tanim, "ekranlar": [] if tanim else (ekranlar or [])}
-    with open(os.path.join(klasor, "metot.json"), "w", encoding="utf-8") as f:
-        json.dump(veri, f, ensure_ascii=False, indent=2)
+    json_yaz(os.path.join(klasor, "metot.json"), veri)
     return Metot(kod)
 
 
