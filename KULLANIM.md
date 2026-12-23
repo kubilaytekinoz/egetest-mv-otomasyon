@@ -5,10 +5,11 @@
 1. Terminalde bir kez: `pip install -r requirements.txt`
 2. **F5**'e basın (ya da terminalde `python uygulama.py`).
 
-## Exe oluşturma
+## Exe ve güncelleme
 
-`exe_olustur.bat` dosyasına çift tıklayın. Birkaç dakika sürer.
-Sonuç: `dist\Egetest MV.exe`. Tek bir dosyadır; Python kurulu olmayan bilgisayarda da çalışır.
+Exe'yi https://github.com/kubilaytekinoz/egetest-mv-otomasyon/releases/latest sayfasından **bir kez** indirin
+(`EgetestMV.exe`), Masaüstü ya da Belgeler gibi bir klasöre koyun. Python gerekmez.
+Yeni sürüm çıkınca solda **Güncelle** düğmesi görünür; basınca program kendini yeniler. Kayıtlar ve ayarlar etkilenmez.
 
 ## İlk kullanım
 

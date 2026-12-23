@@ -23,7 +23,7 @@ from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.6.0"
+SURUM = "3.6.1"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -204,7 +204,7 @@ class AnaPencere(QMainWindow):
         mg.addWidget(self.ayar_dugme)
         # yeni sürüm bulununca görünür
         self.guncelle_dugme = QPushButton("Güncelle", self)
-        self.guncelle_dugme.setIcon(ikon("arti", RENK["vurgu_koyu"]))
+        self.guncelle_dugme.setIcon(ikon("indir", RENK["vurgu_koyu"]))
         self.guncelle_dugme.setObjectName("yeniMetot")
         self.guncelle_dugme.setVisible(False)
         self.guncelle_dugme.clicked.connect(self.guncelle)

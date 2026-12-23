@@ -22,6 +22,7 @@ _CIZIM = {
     "sag": '<path d="M6.2 3.8 10.4 8l-4.2 4.2"/>',
     "asagi": '<path d="M3.8 6.2 8 10.4l4.2-4.2"/>',
     "arti": '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+    "indir": '<path d="M8 2.6v7.4M4.8 7L8 10.2 11.2 7M3 13.2h10"/>',
     "nokta3": '<g fill="{r}" stroke="none"><circle cx="3.4" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/>'
               '<circle cx="12.6" cy="8" r="1.35"/></g>',
     "kisi": '<circle cx="8" cy="5.4" r="2.6"/><path d="M2.9 13.4c.6-2.7 2.6-4 5.1-4s4.5 1.3 5.1 4"/>',

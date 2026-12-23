@@ -87,6 +87,13 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
+**Kendini güncelleme (3.6.0)**
+- Yayınlama: YENILIKLER.md'ye bölüm ekle, SURUM.txt ve `arayuz/ana_pencere.py` SURUM'u artır, main'e gönder. `.github/workflows/exe.yml`
+  Windows'ta exe üretir, `araclar/exe_dene.py` ile açıp kendini güncellemesini dener, geçerse Releases'e koyar.
+- Program açılınca `surum.json`'a bakar (`cekirdek/guncelleme.py`); indirir, sha256 doğrular, exe'yi değiştirir, yeniden açar.
+- Depo herkese açık olduğu için anahtar gerekmez. Depo gizli yapılırsa güncelleme çalışmaz.
+- Koda şifre, personel ya da tesis adı YAZILMAZ (açıklama satırlarına da). Test: `testler/test_guncelleme.py`.
+
 **Ortak M.V. Excel'i (3.5.0)**
 - MVÖ Excel'i bütün metotlarda aynı: bir kez yüklenir (`cekirdek/ortak.py`, AppData\\Roaming\\EgetestMV\\ortak). Yeni metot onun temiz kopyasıyla başlar.
 - Temizlenen: ölçümler, tarihler, LOQ personeli, numune/spike, cihaz değerleri, örnekleme, tartımlar, ANOVA çıktıları. Formül ve sınırlara dokunulmaz.
