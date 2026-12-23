@@ -116,11 +116,16 @@ class CalismaBelgesi:
         # Canlı hesap için formül hesaplayıcısı bir kez kurulur; sonra sadece girilen hücreler değişir
         self.hesap = Hesaplayici(self.paket.zip_bytes())
 
+    @property
+    def _tek_dosya(self):
+        """Kalite kontrol kartı yaşayan bir dosyadır (gözlemler üst üste birikir); ayar ne olursa olsun tek dosya tutulur."""
+        return self.rol == "kk" or self.ayarlar["kayit_sekli"] == "uzerine_yaz"
+
     def _kaynak_yol(self):
         sablon = self.metot.sablon_yolu(self.rol)
         if not sablon:
             raise FileNotFoundError("%s yüklenmemiş." % ROL_ADLARI[self.rol])
-        if self.ayarlar["kayit_sekli"] == "uzerine_yaz" and os.path.exists(self.calisma_dosyasi_yolu()):
+        if self._tek_dosya and os.path.exists(self.calisma_dosyasi_yolu()):
             return self.calisma_dosyasi_yolu()
         return sablon
 
@@ -133,7 +138,7 @@ class CalismaBelgesi:
 
     def disarida_degisti(self):
         """Çalışma dosyası program açıkken başka yerde (Excel'de) değiştirilip kaydedildi mi?"""
-        if self.ayarlar["kayit_sekli"] != "uzerine_yaz":
+        if not self._tek_dosya:
             return False
         yol = self.calisma_dosyasi_yolu()
         simdi = _iz(yol)
@@ -151,7 +156,7 @@ class CalismaBelgesi:
         """Çalışma dosyasının şu anki halini not eder; Excel'de değiştirilirse anlaşılsın."""
         yol = self.calisma_dosyasi_yolu()
         self._acilis_izi, self._ozet = _iz(yol), None
-        if self._acilis_izi and self.ayarlar["kayit_sekli"] == "uzerine_yaz":
+        if self._acilis_izi and self._tek_dosya:
             try:
                 self._ozet = _icerik_ozeti(yol, self.metot.sifre(self.rol))
             except Exception:
@@ -191,7 +196,7 @@ class CalismaBelgesi:
             os.makedirs(klasor, exist_ok=True)
         except OSError:
             raise OSError("Kayıt klasörüne ulaşılamıyor: %s. Ayarlar'dan başka bir klasör seçin." % klasor)
-        if self.ayarlar["kayit_sekli"] == "uzerine_yaz":
+        if self._tek_dosya:
             hedef = self.calisma_dosyasi_yolu()
         else:
             ad, uzanti = os.path.splitext(self.metot.kayit_adi(self.rol))

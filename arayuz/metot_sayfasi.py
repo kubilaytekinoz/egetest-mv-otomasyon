@@ -26,6 +26,7 @@ from .ara_kesinlik_ekrani import AraKesinlikEkrani
 from .geri_kazanim_ekrani import GeriKazanimEkrani
 from .ornekleme_ekrani import OrneklemeEkrani
 from .toplam_ekrani import ToplamEkrani
+from .kk_ekrani import KKEkrani
 from .ozet_ekrani import OzetEkrani
 from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, derisim_iste, kaydetme_sorusu, secenek_sor, stil_yenile
 from cekirdek.ortak import VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse, derisim_basliklari
@@ -35,7 +36,7 @@ from .ayarlar_ekrani import klasor_ac
 def eski_kayit_sor(ust, metot, ayarlar, rol):
     """Kayıt klasöründe aynı adlı çalışma dosyası duruyorsa program onu açar, yeni yüklenen görünmezdi. Sorulur."""
     kayit = os.path.join(metot_kayit_klasoru(ayarlar, metot.ad), metot.kayit_adi(rol))
-    if metot.asil_dosyayi_koru(rol, kayit) or ayarlar["kayit_sekli"] != "uzerine_yaz":
+    if metot.asil_dosyayi_koru(rol, kayit) or (rol != "kk" and ayarlar["kayit_sekli"] != "uzerine_yaz"):
         return
     if not os.path.exists(kayit) or secenek_sor(
             ust, "Kayıtlı bir çalışma var", "%s daha önce kaydedilmiş. Kaldığınız yerden mi devam edeceksiniz, yoksa "
@@ -57,7 +58,7 @@ class DosyalarSekmesi(QWidget):
 
     ACIKLAMA = {
         "mv": "Zorunlu. Veriler bu dosyaya yazılır.",
-        "kk": "İsteğe bağlı.",
+        "kk": "İsteğe bağlı. Yüklenince TÜ değerleri karta kendiliğinden yazılır.",
         "word": "İsteğe bağlı.",
     }
 
@@ -128,12 +129,18 @@ class DosyalarSekmesi(QWidget):
             self.ortak_dugme = QPushButton("Ortak Excel ile başla", w)
             self.ortak_dugme.setObjectName("anaDugme")
             self.ortak_dugme.clicked.connect(self._ortaktan_basla)
+        if rol == "kk":
+            self.ortak_kart_dugme = QPushButton("Ortak kart ile başla", w)
+            self.ortak_kart_dugme.setObjectName("ikinciDugme")
+            self.ortak_kart_dugme.clicked.connect(self._ortak_kartla_basla)
         yukle = QPushButton()
         yukle.setObjectName("ikinciDugme")
         yukle.clicked.connect(lambda _=False, r=rol: self._yukle(r))
         l.addWidget(kaldir)
         if rol == "mv":
             l.addWidget(self.ortak_dugme)
+        if rol == "kk":
+            l.addWidget(self.ortak_kart_dugme)
         l.addWidget(yukle)
         self.satirlar[rol] = (dosya, yukle, kaldir)
         self._satir_guncelle(rol)
@@ -143,6 +150,8 @@ class DosyalarSekmesi(QWidget):
         dosya, yukle, kaldir = self.satirlar[rol]
         if rol == "mv":
             self.ortak_dugme.setVisible(not self.metot.sablon_yolu(rol) and ortak_yolu(self.ayarlar) is not None)
+        if rol == "kk":
+            self.ortak_kart_dugme.setVisible(not self.metot.sablon_yolu(rol) and ortak_yolu(self.ayarlar, "kk") is not None)
         if self.metot.sablon_yolu(rol):
             b = self.metot.sablon_bilgi(rol)
             dosya.setText(("%s, ortak Excel'den %s tarihinde oluşturuldu" if b.get("ortak") else "%s, %s tarihinde yüklendi")
@@ -157,6 +166,18 @@ class DosyalarSekmesi(QWidget):
             kaldir.setVisible(False)
         dosya.style().unpolish(dosya)
         dosya.style().polish(dosya)
+
+    def _ortak_kartla_basla(self):
+        if not self.once_sor():
+            return
+        try:
+            self.metot.ortak_kartla_basla(self.ayarlar)
+        except Exception as h:
+            uyar(self, "Başlanamadı", str(h))
+            return
+        eski_kayit_sor(self, self.metot, self.ayarlar, "kk")
+        self._satir_guncelle("kk")
+        self.degisti.emit()
 
     def _ortaktan_basla(self):
         if not self.once_sor():
@@ -199,7 +220,7 @@ class DosyalarSekmesi(QWidget):
                 return
         if rol != "word":
             eski_kayit_sor(self, self.metot, self.ayarlar, rol)
-        if rol == "mv":
+        if rol != "word":
             ortak_yoksa_benimse(self.ayarlar, [self.metot])      # ilk yüklenen M.V. Excel'i ortak dosya olur
         self._satir_guncelle(rol)
         self.degisti.emit()
@@ -349,7 +370,7 @@ class MetotSayfasi(QWidget):
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
                 sinif = {"form": FormEkrani, "matris": MatrisEkrani,
                          "ara_kesinlik": AraKesinlikEkrani, "geri_kazanim": GeriKazanimEkrani,
-                         "ornekleme": OrneklemeEkrani, "toplam": ToplamEkrani}.get(tanim.get("tur"), VeriEkrani)
+                         "ornekleme": OrneklemeEkrani, "toplam": ToplamEkrani, "kk": KKEkrani}.get(tanim.get("tur"), VeriEkrani)
                 w = sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 w.gezin.connect(self.gezin)
@@ -534,24 +555,23 @@ class MetotSayfasi(QWidget):
         girisler = {}
         for e in self.veri_ekranlari:
             girisler.setdefault(e.tanim["dosya"], {}).update(e.girisler())
-        kaydedilen = []
+        kaydedilen, kart = {}, girisler.pop("kk", None)
         try:
             for rol, g in girisler.items():
-                kaydedilen.append(self.belgeler[rol].kaydet(g))
+                kaydedilen[rol] = self.belgeler[rol].kaydet(g)
         except Exception as e:
             self._durum_yaz(str(e), "hata")
             return
+        # Kalite kontrol kartı en son yazılır; değişmediyse dosyasına dokunulmaz
         kk_mesaj, kk_hata = None, False
-        for e in self.veri_ekranlari:
-            if hasattr(e, "kk_aktar"):
-                try:
-                    kk_yol, kk_mesaj = e.kk_aktar(self.metot, self.ayarlar)
-                    if kk_yol:
-                        kaydedilen.append(kk_yol)
-                except Exception as h:      # M.V. Excel'i kaydedildi; sadece KK kartı yazılamadı
-                    kk_mesaj, kk_hata = "KK kartı yazılamadı: %s" % h, True
+        if kart:
+            try:
+                kaydedilen["kk"] = self.belgeler["kk"].kaydet(kart)
+                kk_mesaj = "Kalite kontrol kartı da güncellendi"
+            except Exception as h:              # M.V. Excel'i kaydedildi; sadece kart yazılamadı
+                kk_mesaj, kk_hata = "Kart yazılamadı: %s" % h, True
         self.degisiklik_var = kk_hata       # kart yazılamadıysa Kaydet açık kalsın, kapatınca yeniden denenebilsin
-        self._son_klasor = os.path.dirname(kaydedilen[0]) if kaydedilen else None
+        self._son_klasor = os.path.dirname(next(iter(kaydedilen.values()))) if kaydedilen else None
         # rastgele seçilen satırları (LOQ teyit) hatırla; açılışta aynı satırlar gösterilsin
         secimler = {e.tanim.get("id"): e.secilenler for e in self.veri_ekranlari if e.secim and e.secilenler}
         if secimler:
@@ -559,10 +579,12 @@ class MetotSayfasi(QWidget):
             self.metot.kaydet()
         self._durum_yaz(("Excel kaydedildi. " if kk_hata else "Kaydedildi. ") + kk_mesaj if kk_mesaj else "Kaydedildi",
                         "hata" if kk_hata else "tamam")
-        self.durum.setToolTip("\n".join(kaydedilen))
+        self.durum.setToolTip("\n".join(kaydedilen.values()))
         self.klasor_dugme.setVisible(True)
-        for rol, yol in zip(girisler, kaydedilen):
-            if self.ayarlar["kayit_sekli"] == "yeni_kopya":
+        for rol, yol in kaydedilen.items():
+            if rol == "kk":
+                self._belgeyi_yenile(rol)         # kart hep tek dosya; ekran kaydedilen halini okusun
+            elif self.ayarlar["kayit_sekli"] == "yeni_kopya":
                 # bir sonraki kayıt yine temiz şablondan başlasın; ekrandaki değerler aynen kalır
                 self._belgeyi_yenile(rol, ekrani_yukle=False)
             else:
@@ -630,15 +652,13 @@ class MetotSayfasi(QWidget):
             except ValueError as h:
                 uyar(self, "Ad değiştirilemedi", str(h))
                 return
-            cift = self.metot.yeniden_adlandir(ad)
-            if cift:                        # dosya adında metot adı geçiyor; kayıt da yeni adı alsın
-                k = metot_kayit_klasoru(self.ayarlar, ad)
+            k = metot_kayit_klasoru(self.ayarlar, ad)
+            for rol, eski, yeni in self.metot.yeniden_adlandir(ad):     # dosya adında metot adı geçiyor; kayıt da yeni adı alsın
                 try:
-                    if os.path.exists(os.path.join(k, cift[0])):
-                        os.rename(os.path.join(k, cift[0]), os.path.join(k, cift[1]))
+                    if os.path.exists(os.path.join(k, eski)):
+                        os.rename(os.path.join(k, eski), os.path.join(k, yeni))
                 except OSError:
-                    s = self.metot.sablon_bilgi("mv")          # dosya açık: kayıt eski adıyla sürsün
-                    s["kayit_adi"] = cift[0]
+                    self.metot.sablon_bilgi(rol)["kayit_adi"] = eski    # dosya açık: kayıt eski adıyla sürsün
                     self.metot.kaydet()
             self._son_klasor = None
             self._baslik_yaz()

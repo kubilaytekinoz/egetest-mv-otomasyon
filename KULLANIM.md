@@ -35,6 +35,12 @@ Analistler ve cihaz bilgileri kalır; Kaydet'e basana kadar **Geri al** ile dön
 Dosyayı Excel'de de değiştirip kaydettiyseniz programa dönünce yeni hali kendiliğinden okunur.
 Programda kaydedilmemiş değişiklik varsa kaydederken hangisinin kalacağı sorulur.
 
+## Kalite kontrol kartı
+
+Kart metodun son adımıdır. TÜ tamamlanınca ilk değerler (personel ve tarihiyle) kendiliğinden gelir, limitler onlardan hesaplanır.
+Validasyondan sonraki kontrol ölçümlerini **Gözlem ekle** ile girin; limit içinde mi, uyarı bölgesinde mi, kontrol dışı mı hemen görünür.
+Kart yoksa metodun **Dosyalar** adımından **Ortak kart ile başla**'ya basın.
+
 ## Sorun olursa
 
 Beklenmeyen hatalar `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.

@@ -90,6 +90,7 @@ VARSAYILAN = {
     "son_metot": None,
     # Bütün metotların ortak M.V. Excel'i: {"dosya", "orijinal", "sifre", "yuklenme"}  (bkz. cekirdek/ortak.py)
     "ortak_mv": None,
+    "ortak_kk": None,          # ortak kalite kontrol kartı
     # Personel listesi: [{"ad": "Merve Akarı", "kisa": "MA"}, ...]  (cekirdek/personel.py)
     "personel": [],
     # Eski sürümden (2.0.0) kalan tek-metot şablon bilgisi; açılışta "AKM" metoduna taşınır.

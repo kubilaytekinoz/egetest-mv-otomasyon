@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 
 
 from cekirdek.belge import tasinacak_klasorler, klasorleri_tasi
-from cekirdek.metotlar import metotlari_listele
+from cekirdek.metotlar import metotlari_listele, ROL_ADLARI
 from cekirdek.ortak import ortak_yolu
 from .parcalar import secenek_sor, uyar, ortak_yukle
 
@@ -62,18 +62,30 @@ class AyarlarEkrani(QWidget):
         kok = self._kart(dis_kok)
 
         # ---- 0) Ortak Excel ----
-        kok.addWidget(self._baslik("Ortak metot validasyon Excel'i",
-                                   "Bir kez yüklenir. Yeni metotlar bu dosyanın ölçümleri boş bir kopyasıyla başlar. "
+        kok.addWidget(self._baslik("Ortak Excel'ler",
+                                   "Bir kez yüklenir. Yeni metotlar bunların ölçümleri boş kopyalarıyla başlar. "
                                    "Değiştirirseniz başlanmış metotlar etkilenmez."))
-        satir = QHBoxLayout()
-        self.ortak_etiket = QLabel()
-        self.ortak_etiket.setWordWrap(True)
-        satir.addWidget(self.ortak_etiket, 1)
-        self.ortak_dugme = QPushButton()
-        self.ortak_dugme.setObjectName("ikinciDugme")
-        self.ortak_dugme.clicked.connect(self._ortak_yukle)
-        satir.addWidget(self.ortak_dugme)
-        kok.addLayout(satir)
+        self.ortaklar = {}
+        for rol in ("mv", "kk"):
+            satir = QHBoxLayout()
+            sol = QVBoxLayout()
+            sol.setSpacing(1)
+            ad = QLabel(ROL_ADLARI[rol])
+            ad.setObjectName("dosyaAd")
+            et = QLabel()
+            et.setObjectName("aciklama")
+            et.setWordWrap(True)
+            sol.addWidget(ad)
+            sol.addWidget(et)
+            satir.addLayout(sol, 1)
+            dg = QPushButton()
+            dg.setObjectName("ikinciDugme")
+            dg.clicked.connect(lambda _=False, r=rol: self._ortak_yukle(r))
+            satir.addWidget(dg)
+            kok.addLayout(satir)
+            if rol == "mv":
+                kok.addSpacing(8)
+            self.ortaklar[rol] = (et, dg)
         self.ortak_yaz()
         dis_kok.addSpacing(10)
         kok = self._kart(dis_kok)
@@ -144,13 +156,14 @@ class AyarlarEkrani(QWidget):
         self.ortak_yaz()
 
     def ortak_yaz(self):
-        var = ortak_yolu(self.ayarlar) is not None
-        b = self.ayarlar["ortak_mv"] or {}
-        self.ortak_etiket.setText("%s, %s tarihinde yüklendi" % (b["dosya"], b["yuklenme"]) if var else "Henüz yüklenmedi.")
-        self.ortak_dugme.setText("Değiştir" if var else "Yükle")
+        for rol, (et, dg) in self.ortaklar.items():
+            var = ortak_yolu(self.ayarlar, rol) is not None
+            b = self.ayarlar["ortak_" + rol] or {}
+            et.setText("%s, %s tarihinde yüklendi" % (b["dosya"], b["yuklenme"]) if var else "Henüz yüklenmedi.")
+            dg.setText("Değiştir" if var else "Yükle")
 
-    def _ortak_yukle(self):
-        if ortak_yukle(self, self.ayarlar):
+    def _ortak_yukle(self, rol):
+        if ortak_yukle(self, self.ayarlar, rol):
             self.ortak_yaz()
             self.ortak_degisti.emit()
 

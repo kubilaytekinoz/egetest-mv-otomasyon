@@ -39,13 +39,18 @@ def eksik_sayfalar(paket):
 # ---------------------------------------------------------------------------
 # Ortak dosyanın saklanması
 # ---------------------------------------------------------------------------
-def ortak_yolu(ayarlar):
-    b = ayarlar["ortak_mv"]
-    yol = os.path.join(veri_klasoru(), "ortak", b["dosya"]) if b else None
+def _klasor(rol):
+    return os.path.join(veri_klasoru(), "ortak", *([] if rol == "mv" else [rol]))
+
+
+def ortak_yolu(ayarlar, rol="mv"):
+    """rol: 'mv' (metot validasyon Excel'i) ya da 'kk' (kalite kontrol kartı)"""
+    b = ayarlar["ortak_" + rol]
+    yol = os.path.join(_klasor(rol), b["dosya"]) if b else None
     return yol if yol and os.path.exists(yol) else None
 
 
-def ortak_kaydet(ayarlar, kaynak_yol, sifre=None, orijinal=None):
+def ortak_kaydet(ayarlar, kaynak_yol, sifre=None, orijinal=None, rol="mv"):
     """Seçilen Excel'i ortak dosya yapar. Şifreliyse ve şifre tutmuyorsa SifreGerekli."""
     from .metotlar import SifreGerekli
     with open(kaynak_yol, "rb") as f:
@@ -54,10 +59,12 @@ def ortak_kaydet(ayarlar, kaynak_yol, sifre=None, orijinal=None):
         _, kullanilan = sifre_coz(ham, [sifre] if sifre else [])
     except ValueError:
         raise SifreGerekli()
-    eksik = eksik_sayfalar(XlsxPaket(kaynak_yol, [kullanilan] if kullanilan else None))
+    p = XlsxPaket(kaynak_yol, [kullanilan] if kullanilan else None)
+    eksik = eksik_sayfalar(p) if rol == "mv" else [x for x in [_kart_tanimi()["sayfa"]] if not p.sayfa_var(x)]
     if eksik:
-        raise ValueError("Bu dosyada şu sayfalar yok: %s. Metot validasyon Excel'i olduğundan emin olun." % ", ".join(eksik))
-    klasor = os.path.join(veri_klasoru(), "ortak")
+        raise ValueError("Bu dosyada şu sayfalar yok: %s. %s olduğundan emin olun." % (
+            ", ".join(eksik), "Metot validasyon Excel'i" if rol == "mv" else "Kalite kontrol kartı"))
+    klasor = _klasor(rol)
     os.makedirs(klasor, exist_ok=True)
     orijinal = orijinal or kaynak_yol
     ad = re.split(r"[\\/]", orijinal)[-1]
@@ -65,8 +72,8 @@ def ortak_kaydet(ayarlar, kaynak_yol, sifre=None, orijinal=None):
     with open(gecici, "wb") as f:
         f.write(ham)
     os.replace(gecici, os.path.join(klasor, ad))
-    eski = (ayarlar["ortak_mv"] or {}).get("dosya")
-    ayarlar["ortak_mv"] = {"dosya": ad, "orijinal": orijinal, "sifre": kullanilan,
+    eski = (ayarlar["ortak_" + rol] or {}).get("dosya")
+    ayarlar["ortak_" + rol] = {"dosya": ad, "orijinal": orijinal, "sifre": kullanilan,
                            "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
     if eski and eski != ad and os.path.exists(os.path.join(klasor, eski)):
         os.remove(os.path.join(klasor, eski))
@@ -74,16 +81,38 @@ def ortak_kaydet(ayarlar, kaynak_yol, sifre=None, orijinal=None):
 
 def ortak_yoksa_benimse(ayarlar, metotlar):
     """Daha önce bir metoda yüklenmiş M.V. Excel'i varsa o ortak dosya olur; kullanıcıya yeniden yükletilmez."""
-    if ortak_yolu(ayarlar):
-        return
-    for m in metotlar:
-        yol = m.sablon_yolu("mv")
-        if yol and m.veri.get("tanim") == STANDART_TANIM:
-            try:
-                ortak_kaydet(ayarlar, yol, m.sifre("mv"), m.sablon_bilgi("mv").get("orijinal"))
-                return
-            except Exception:
-                continue              # bu dosya uygun değil; sıradakine bak
+    for rol in ("mv", "kk"):
+        if ortak_yolu(ayarlar, rol):
+            continue
+        for m in metotlar:
+            yol = m.sablon_yolu(rol)
+            if yol and m.veri.get("tanim") == STANDART_TANIM:
+                try:
+                    ortak_kaydet(ayarlar, yol, m.sifre(rol), m.sablon_bilgi(rol).get("orijinal"), rol)
+                    break
+                except Exception:
+                    continue              # bu dosya uygun değil; sıradakine bak
+
+
+def _kart_tanimi():
+    return next(e for e in standart_ekranlar() if e["id"] == "kk")
+
+
+def temiz_kart(kaynak, sifre, hedef, metot_adi, derisim):
+    """Ortak kalite kontrol kartından yeni metodun boş kartını üretir. Formüller ve limit hesabı aynı kalır."""
+    t = _kart_tanimi()
+    p = XlsxPaket(kaynak, [sifre] if sifre else None)
+    for r in range(t["ilk_satir"], t["son_satir"] + 1):
+        for c in "BLM":
+            p.yaz(t["sayfa"], "%s%d" % (c, r), None)
+        p.yaz(t["sayfa"], "C%d" % r, derisim)
+        if r - t["ilk_satir"] >= 21:           # ilk satırlardaki kısaltma açıklamaları (AUL: alt uyarı limiti ...) kalsın
+            p.yaz(t["sayfa"], "N%d" % r, None)
+    p.yaz(t["sayfa"], t["basliklar"]["deney"], metot_adi)
+    for k in ("metod", "madde"):
+        p.yaz(t["sayfa"], t["basliklar"][k], None)
+    _onbellegi_yenile(p)
+    p.kaydet(hedef)
 
 
 # ---------------------------------------------------------------------------
@@ -206,10 +235,14 @@ def temiz_kopya(kaynak, sifre, hedef, metot_adi, kategori, derisimler):
     derisimleri_yaz(p, derisimler)
 
     # Formül hücrelerinde eski metodun sonuçları görünmesin
+    _onbellegi_yenile(p)
+    p.kaydet(hedef)
+
+
+def _onbellegi_yenile(p):
     h = Hesaplayici(p.zip_bytes())
     for sayfa, ref in h.formuller:
         try:
             p.onbellek_yaz(sayfa, ref, h.deger(sayfa, ref))
         except Exception:
             pass                      # Excel açınca zaten yeniden hesaplar
-    p.kaydet(hedef)

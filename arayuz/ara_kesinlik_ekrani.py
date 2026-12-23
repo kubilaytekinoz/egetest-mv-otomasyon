@@ -20,7 +20,6 @@ from PySide6.QtGui import QColor, QBrush, QFont, QGuiApplication
 from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QVBoxLayout, QPushButton,
                                QDialog, QSpinBox, QAbstractSpinBox, QTableWidgetItem, QHeaderView, QAbstractItemView)
 
-from cekirdek.belge import CalismaBelgesi
 from motor import yapi
 from motor.anova import grubbs_siniri
 from .matris_ekrani import ANALIST_EN_AZ, MatrisEkrani, yerel_istatistik, kisi_bul
@@ -610,46 +609,3 @@ class AraKesinlikEkrani(MatrisEkrani):
         if len(self.analistler) < ANALIST_EN_AZ:
             return "eksik", "En az %d analist olmalı" % ANALIST_EN_AZ
         return "uygun", "UYGUN, %d analist, %d gün" % (len(self.analistler), self.tekrar)
-
-    # ------------------------------------------------------------------
-    # Kalite kontrol kartı: gözlemler = 50 mg/L ölçümleri
-    # ------------------------------------------------------------------
-    def kk_aktar(self, metot, ayarlar):
-        """KK kartı yüklüyse 50 mg/L ölçümlerini gözlem sütununa yazar. (kaydedilen yol, mesaj) döner.
-        Xort ve s formüllerinin aralığı (B9:B29) ölçüm sayısına göre uzar / kısalır, Excel'de satır
-        eklenince olacağı gibi. Kartta bu ölçümlerin altına sonradan gözlem eklenmişse karta dokunmaz."""
-        k = self.tanim.get("kk")
-        if not k or not metot.sablon_yolu("kk") or not self.analistler:
-            return None, None
-        yeni = [v for a in range(len(self.analistler)) for v in self._liste(k["seviye"], a)]
-        if any(v is None for v in yeni):
-            return None, "%s ölçümleri eksik olduğu için KK kartı güncellenmedi" % self.seviye_adlari[k["seviye"]]
-        b = CalismaBelgesi(metot, ayarlar, "kk")
-        syf, sut, ilk = k["sayfa"], k["sutun"], k["ilk_satir"]
-        desen = re.compile(r"(\$?%s\$?%d:\$?%s\$?)(\d+)" % (sut, ilk, sut))
-        m = desen.search(b.hesap.formuller.get((syf, k["aralik_hucreleri"][0]), ""))
-        if not m:
-            return None, "KK kartı beklenen şablonda değil, güncellenmedi"
-        eski_son, yeni_son = int(m.group(2)), ilk + len(yeni) - 1
-        eski = [b.deger(syf, "%s%d" % (sut, r)) for r in range(ilk, eski_son + 1)]
-        if len(eski) == len(yeni) and all(x is not None and abs(x - y) < 1e-9 for x, y in zip(eski, yeni)):
-            return None, None                # kart zaten güncel
-        if yeni_son != eski_son:
-            if any(b.deger(syf, "%s%d" % (sut, r)) is not None for r in range(eski_son + 1, eski_son + 400)):
-                return None, "KK kartına sonradan gözlem eklenmiş, güncellenmedi"
-
-            def aralik(paket):
-                yol = paket.sayfalar[syf]
-                for c in paket._xml(yol).iter(yapi.N + "c"):
-                    f = c.find(yapi.N + "f")
-                    if c.get("r") in k["aralik_hucreleri"] and f is not None:
-                        f.text = desen.sub(lambda x: x.group(1) + str(yeni_son), f.text)
-                paket.degisen.add(yol)
-            b.yapi_degistir(aralik)
-        gercek = b.deger(syf, "%s%d" % (k["gercek_sutun"], ilk))
-        g = {}
-        for i, r in enumerate(range(ilk, max(eski_son, yeni_son) + 1)):
-            g[(syf, "%s%d" % (sut, r))] = yeni[i] if i < len(yeni) else None
-            if i < len(yeni):
-                g[(syf, "%s%d" % (k["gercek_sutun"], r))] = gercek
-        return b.kaydet(g), "KK kartı da güncellendi"

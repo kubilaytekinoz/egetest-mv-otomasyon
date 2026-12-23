@@ -23,7 +23,7 @@ from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.6.1"
+SURUM = "3.7.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -113,6 +113,7 @@ class AnaPencere(QMainWindow):
         self.ayarlar = ayarlar
         eski_surumden_tasi(ayarlar, program_klasoru())   # 2.0.0'dan gelenler için, bir kez
         ortak_yoksa_benimse(ayarlar, metotlari_listele())   # AKM için yüklenmiş Excel ortak dosya olur
+        self._adimlar_kapali = False      # açık metodun adımları menüde gizli mi
         self._bakici, self._yeni_surum, self.yeniden_baslat = None, None, False
         self.sayfalar = {}          # metot kodu -> MetotSayfasi
         self.dugmeler = {}          # metot kodu -> soldaki düğme
@@ -274,7 +275,9 @@ class AnaPencere(QMainWindow):
         self.adim_dugmeleri, self.dar_dugmeleri = [], []
         s = self._aktif_sayfa()
         for kod, d in self.dugmeler.items():
-            stil_yenile(d, acik=bool(s and s.metot.kod == kod))
+            acik = bool(s and s.metot.kod == kod)
+            stil_yenile(d, acik=acik)
+            d.setIcon(ikon("asagi" if acik and not self._adimlar_kapali else "sag", RENK["vurgu_koyu" if acik else "soluk"], 12))
         if s and s.metot.kod in self.dugmeler:
             ana = self.dugmeler[s.metot.kod]
             yer = self.liste.indexOf(ana) + 1
@@ -285,7 +288,7 @@ class AnaPencere(QMainWindow):
                 d.setToolTip(a["ad"])
                 d.clicked.connect(lambda _=False, w=a["w"]: s._goster(w))
                 self.liste.insertWidget(yer + i, d)
-                d.setVisible(not ana.isHidden())      # yerine konduktan SONRA; önce olursa ayrı pencere gibi parlar
+                d.setVisible(not ana.isHidden() and not self._adimlar_kapali)      # yerine konduktan SONRA; önce olursa ayrı pencere gibi parlar
                 self.adim_dugmeleri.append((a, d))
                 k = QPushButton()
                 k.setObjectName("adimDar")
@@ -415,7 +418,9 @@ class AnaPencere(QMainWindow):
                 d.setObjectName("metotDugme")
                 d.setToolTip(mt.ad)
                 d.setProperty("kategori", kat)
-                d.clicked.connect(lambda _=False, k=mt.kod: self._sec(k))
+                d.clicked.connect(lambda _=False, k=mt.kod: self._metoda_tikla(k))
+                d.setIconSize(QSize(12, 12))
+                d.setIcon(ikon("sag", RENK["soluk"], 12))
                 self.liste.insertWidget(i, d)
                 d.setVisible(kat not in kapali)
                 self.liste_ogeleri.append(d)
@@ -450,7 +455,7 @@ class AnaPencere(QMainWindow):
         s = self._aktif_sayfa()
         if s and s.metot.kategori == kat:
             for _a, d in self.adim_dugmeleri:
-                d.setVisible(acik)
+                d.setVisible(acik and not self._adimlar_kapali)
         self._kategori_yazisi(kat, adet, acik)
 
     # ------------------------------------------------------------------
@@ -498,6 +503,16 @@ class AnaPencere(QMainWindow):
     def _aktif_sayfa(self):
         w = self.yigin.currentWidget()
         return w if isinstance(w, MetotSayfasi) else None
+
+    def _metoda_tikla(self, kod):
+        """Menüde metoda tıklama: kapalıysa açar ve adımlarını altında listeler, açıksa adımları kapatır."""
+        s = self._aktif_sayfa()
+        self._adimlar_kapali = bool(s and s.metot.kod == kod and not self._adimlar_kapali)
+        if s and s.metot.kod == kod:
+            self._menu_secimi(kod)
+            self._adimlari_ciz()
+        else:
+            self._sec(kod)
 
     def _sec(self, kod):
         """kod=None -> Ayarlar; '__personel__' -> Personel; değilse o metodun sayfası."""
@@ -559,11 +574,15 @@ class AnaPencere(QMainWindow):
         mt = metot_olustur(p.ad.text(), None, p.kategori.currentText(), STANDART_TANIM)
         try:
             mt.ortaktan_basla(self.ayarlar, derisimleri_oku(p.derisimler))
+            if ortak_yolu(self.ayarlar, "kk"):
+                mt.ortak_kartla_basla(self.ayarlar)
         except Exception as h:
             metot_sil(mt)
             uyar(self, "Metot oluşturulamadı", str(h))
             return
-        eski_kayit_sor(self, mt, self.ayarlar, "mv")      # aynı adla daha önce kaydedilmiş dosya varsa
+        for rol in ("mv", "kk"):                          # aynı adla daha önce kaydedilmiş dosya varsa
+            if mt.sablon_yolu(rol):
+                eski_kayit_sor(self, mt, self.ayarlar, rol)
         self.listeyi_kur(secilecek=mt.kod)
 
     def _kisalt(self, ad):

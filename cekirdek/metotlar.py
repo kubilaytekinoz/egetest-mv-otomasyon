@@ -102,26 +102,42 @@ class Metot:
         json_yaz(self.json_yolu, self.veri)
 
     def yeniden_adlandir(self, yeni_ad):
-        """Adı değiştirir. Ortak Excel'den gelen dosyanın adında metot adı geçtiği için o da değişir;
-        kayıt klasöründeki dosyanın (eski ad, yeni ad) çifti döner, gerekmiyorsa None."""
-        cift = None
-        s = self.sablon_bilgi("mv")
+        """Adı değiştirir. Ortak Excel'den gelen dosyaların adında metot adı geçtiği için onlar da değişir;
+        kayıt klasöründeki dosyalar için [(rol, eski ad, yeni ad)] döner."""
+        ciftler = []
         self.veri["ad"] = yeni_ad.strip()
-        if s and s.get("ortak"):
-            eski, yeni = s["dosya"], "mv__" + self._ortak_dosya_adi()
+        for rol in ("mv", "kk"):
+            s = self.sablon_bilgi(rol)
+            if not s or not s.get("ortak"):
+                continue
+            eski, yeni = s["dosya"], "%s__%s" % (rol, self._ortak_dosya_adi(rol))
             if eski != yeni:
-                cift = (self.kayit_adi("mv"), self._ortak_dosya_adi())
+                ciftler.append((rol, self.kayit_adi(rol), self._ortak_dosya_adi(rol)))
                 if os.path.exists(os.path.join(self.klasor, eski)):
                     os.replace(os.path.join(self.klasor, eski), os.path.join(self.klasor, yeni))
                 s["dosya"] = yeni
         self.kaydet()
-        return cift
+        return ciftler
 
-    # --- ortak Excel -------------------------------------------------------
-    def _ortak_dosya_adi(self):
+    # --- ortak Excel'ler ---------------------------------------------------
+    def _ortak_dosya_adi(self, rol="mv"):
         # Her metodun dosyası ayrı adla: Excel aynı adlı iki dosyayı birlikte açamaz
         from .belge import guvenli_klasor_adi
-        return "%s - metot validasyon.xlsx" % guvenli_klasor_adi(self.ad)
+        return "%s - %s.xlsx" % (guvenli_klasor_adi(self.ad), {"mv": "metot validasyon", "kk": "kalite kontrol kartı"}[rol])
+
+    def ortak_kartla_basla(self, ayarlar):
+        """Ortak kalite kontrol kartının boş kopyasını bu metodun kartı yapar."""
+        kaynak, b = ortak.ortak_yolu(ayarlar, "kk"), ayarlar["ortak_kk"]
+        if not kaynak:
+            raise ValueError("Ortak kalite kontrol kartı yüklenmemiş. Ayarlar'dan bir kez yükleyin.")
+        ad = "kk__" + self._ortak_dosya_adi("kk")
+        d = self.veri.get("derisimler") or ortak.VARSAYILAN_DERISIM
+        ortak.temiz_kart(kaynak, b.get("sifre"), os.path.join(self.klasor, ad), self.ad, d[1])
+        self.veri.setdefault("sablonlar", {})["kk"] = {
+            "dosya": ad, "orijinal": b["orijinal"], "ortak": True, "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
+        if b.get("sifre"):
+            self.veri.setdefault("sifreler", {})["kk"] = b["sifre"]
+        self.kaydet()
 
     def ortaktan_basla(self, ayarlar, derisimler=None):
         """Ortak M.V. Excel'inin ölçümleri boşaltılmış kopyasını bu metodun şablonu yapar."""

@@ -474,18 +474,6 @@
         "analist_satiri": 4,
         "veri_ilk_satir": 5
       },
-      "kk": {
-        "_aciklama": "KK kartındaki gözlemler TÜ'nün 50 mg/L ölçümleridir. Xort ve s bu gözlemlerden hesaplanır (D9, E9).",
-        "sayfa": "veriler",
-        "ilk_satir": 9,
-        "sutun": "B",
-        "gercek_sutun": "C",
-        "aralik_hucreleri": [
-          "D9",
-          "E9"
-        ],
-        "seviye": 1
-      },
       "sonuclar": [
         {
           "tur": "baslik",
@@ -817,6 +805,73 @@
         {
           "tur": "not",
           "ad": "k = 2, %95 güven aralığında."
+        }
+      ]
+    },
+    {
+      "id": "kk",
+      "tur": "kk",
+      "baslik": "Kalite kontrol kartı",
+      "dosya": "kk",
+      "sayfa": "veriler",
+      "aciklama": "İlk değerler TÜ'nün orta derişiminden kendiliğinden gelir. Sonraki kontrol ölçümlerini buraya eklersiniz.",
+      "_aciklama": "B gözlem, C gerçek değer, L personel, M tarih, N açıklama. D9 ve E9 ilk değerlerin ortalaması ve standart sapması; limitler oradan. 9-89: 81 satır.",
+      "ilk_satir": 9,
+      "son_satir": 89,
+      "seviye": 1,
+      "aralik_hucreleri": [
+        "D9",
+        "E9"
+      ],
+      "basliklar": {
+        "deney": "D3",
+        "metod": "D4",
+        "madde": "F5"
+      },
+      "sonuclar": [
+        {
+          "ad": "Xort",
+          "sayfa": "veriler",
+          "hucre": "D9",
+          "ondalik": 2,
+          "vurgu": true,
+          "ek_ondalik": 0
+        },
+        {
+          "ad": "s",
+          "sayfa": "veriler",
+          "hucre": "E9",
+          "ondalik": 3,
+          "ek_ondalik": 1
+        },
+        {
+          "tur": "ozel",
+          "id": "uyari",
+          "ad": "Uyarı limitleri (AUL – ÜUL)"
+        },
+        {
+          "tur": "ozel",
+          "id": "kontrol",
+          "ad": "Kontrol limitleri (AKL – ÜKL)"
+        },
+        {
+          "ad": "Ort. hata",
+          "sayfa": "veriler",
+          "hucre": "J9",
+          "ondalik": 3,
+          "ek_ondalik": 1
+        },
+        {
+          "ad": "R",
+          "sayfa": "veriler",
+          "hucre": "K9",
+          "ondalik": 1,
+          "yuzde": true,
+          "carpan": 1
+        },
+        {
+          "tur": "not",
+          "ad": "Hepsi sadece validasyondan gelen ilk değerlerden hesaplanır."
         }
       ]
     }

@@ -19,6 +19,7 @@ from .stil import RENK
 
 _CIZIM = {
     "sol": '<path d="M9.8 3.8 5.6 8l4.2 4.2"/>',
+    "carpi": '<path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/>',
     "sag": '<path d="M6.2 3.8 10.4 8l-4.2 4.2"/>',
     "asagi": '<path d="M3.8 6.2 8 10.4l4.2-4.2"/>',
     "arti": '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
@@ -242,21 +243,21 @@ def listeden_iste(ust, baslik, metin, liste, secili=""):
     return k.currentText() if p.secilen else None
 
 
-def ortak_yukle(ust, ayarlar):
-    """Ortak M.V. Excel'ini seçtirip saklar; başarılıysa True."""
+def ortak_yukle(ust, ayarlar, rol="mv"):
+    """Ortak M.V. Excel'ini (ya da rol='kk' ise kalite kontrol kartını) seçtirip saklar; başarılıysa True."""
     import os
     from PySide6.QtWidgets import QFileDialog
     from cekirdek.metotlar import SifreGerekli
     from cekirdek.ortak import ortak_kaydet
-    k = os.path.dirname((ayarlar["ortak_mv"] or {}).get("orijinal", ""))
-    yol, _ = QFileDialog.getOpenFileName(ust, "Ortak metot validasyon Excel'ini seçin", k if os.path.isdir(k) else "",
+    k = os.path.dirname((ayarlar["ortak_" + rol] or {}).get("orijinal", ""))
+    yol, _ = QFileDialog.getOpenFileName(ust, "Ortak metot validasyon Excel'ini seçin" if rol == "mv" else "Ortak kalite kontrol kartını seçin", k if os.path.isdir(k) else "",
                                          "Excel (*.xlsx *.xlsm)")
     if not yol:
         return False
     sifre = None
     while True:
         try:
-            ortak_kaydet(ayarlar, os.path.normpath(yol), sifre)
+            ortak_kaydet(ayarlar, os.path.normpath(yol), sifre, rol=rol)
             return True
         except SifreGerekli:
             sifre = metin_iste(ust, "Şifreli dosya", "%s%s şifreli. Şifreyi bir kez girin; bu bilgisayarda saklanır."

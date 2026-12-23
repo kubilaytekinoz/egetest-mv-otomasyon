@@ -56,7 +56,7 @@ s = w.sayfalar[m.kod]
 loq, dog, ta, tu, gk = s.veri_ekranlari[:5]
 orj = Hesaplayici(XlsxPaket(SABLON).zip_bytes())
 kontrol("ilk açılan sayfa Özet", s.yigin.currentWidget() is s.ozet)
-kontrol("menüde on satır", len(w.adim_dugmeleri) == 10)
+kontrol("menüde on bir satır", len(w.adim_dugmeleri) == 11)
 
 # adım gezme
 s.gezin(1); kontrol("sonraki adım LOQ tayini", s.yigin.currentWidget() is loq)
@@ -348,7 +348,7 @@ kontrol("canlı toplam = kaydedilen toplam", abs(canli - Hesaplayici(XlsxPaket(y
 # yeni çalışma: ölçümleri boşalt, geri al, sonra boş kaydet
 metot_sayfasi.sor = lambda *a, **k: True
 s._olcumleri_bosalt(); bekle()
-kontrol("boşaltınca ölçüm adımları boş, cihazlar duruyor", [e.durum()[0] for e in s.veri_ekranlari] == ["bos", "bos", "bos", "bos", "bos", "uygun", "bos", "bos"],
+kontrol("boşaltınca ölçüm adımları boş, cihazlar duruyor", [e.durum()[0] for e in s.veri_ekranlari[:8]] == ["bos", "bos", "bos", "bos", "bos", "uygun", "bos", "bos"],
         [e.durum()[0] for e in s.veri_ekranlari])
 e = s.veri_ekranlari
 s._goster(e[2]); bekle()

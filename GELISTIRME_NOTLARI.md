@@ -87,6 +87,16 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
+**Kalite kontrol kartı (3.7.0)** (`arayuz/kk_ekrani.py`, tanım: alanlar JSON'da "kk")
+- Kartın ilk n değeri = TÜ'nün orta derişimi (analist x gün; şablonda 3 x 7 = 21, ilk hali büyük ihtimalle 2 x 7 = 14). Limitler sadece bunlardan (D9, E9 aralığı).
+- Yazılanlar: B gözlem, C gerçek değer, L personel, M tarih, N açıklama (sadece sonraki gözlemler), D3 / D4 / F5 başlıklar. En çok 81 satır.
+- Sonraki gözlem varken TÜ değişirse limitler kendiliğinden değişmez, "TÜ değerlerini al" düğmesi çıkar.
+- Kart her ayarda tek dosyadır. Değişmediyse dosyaya dokunulmaz. Kart yazılamazsa M.V. Excel'i yine kaydedilir.
+- Excel'deki grafiğin dikey ekseni 48-52'ye sabit: değerler sığmıyorsa eksen ayarlanır (formül değil, sadece görünüm).
+- **Kalite birimine sorulacak, dokunulmadı:** R (%) formülü C9/D9 (gerçek / ortalama), ters olabilir; yazdırma alanı A1:N28 olduğu için
+  21. değer (29. satır) ve sonrası kağıda çıkmıyor; limitler için en az değer sayısı; validasyondan sonra kim, ne sıklıkla gözlem giriyor.
+- Test: `testler/test_kk.py`.
+
 **Kendini güncelleme (3.6.0)**
 - Yayınlama: YENILIKLER.md'ye bölüm ekle, SURUM.txt ve `arayuz/ana_pencere.py` SURUM'u artır, main'e gönder. `.github/workflows/exe.yml`
   Windows'ta exe üretir, `araclar/exe_dene.py` ile açıp kendini güncellemesini dener, geçerse Releases'e koyar.
@@ -151,7 +161,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - [x] Analist sayısına göre Excel'e sütun ekleme/çıkarma (TA1, TA-ANOVA). TÜ ve diğerleri sırası gelince
 - [ ] Arayüzün genel elden geçirilmesi (kullanıcı hâlâ beğenmiyor)
 - [x] Güncelleme düğmesi (exe için GitHub üzerinden yeni sürüm indirme)
-- [ ] SONRAKİ GÜNCELLEME: sol menüde MVÖ metotlarına açma / kapama tuşu; tıklayınca adımları altında listelensin ya da kapansın
+- [x] Sol menüde MVÖ metotlarına açma / kapama tuşu; tıklayınca adımları altında listelensin ya da kapansın
 
 ## Hazır olan çekirdek (motor klasörü)
 
