@@ -118,7 +118,9 @@ değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri`
 - En az 2 analist (`ANALIST_EN_AZ`). Test: `testler/test_duzen.py`.
 
 **Havuz suyu bakır (3.10.0)** (`alanlar/MVO39_BAKIR.json`)
-- Bütün Excel adımları (3.12.0) ve kalite kontrol kartı (3.14.0, `birlesik_personel`; test: `testler/test_bakir_kart.py`) hazır. Sırada Word.
+- Bütün Excel adımları (3.12.0) ve kalite kontrol kartı (3.14.0, `birlesik_personel`; test: `testler/test_bakir_kart.py`) hazır.
+- Word (3.15.0): `motor/word_bakir.py`, tanımda `"rapor": "bakir"`; test: `testler/test_bakir_word.py`. Yerler başlıktan ve resim sırasından, sonraki
+  hazırlamalarda bizim koyduğumuz "EMV" adından bulunur. Mor giriş zemini rapora geçmez.
 - TÜ: `arayuz/ara_kesinlik_blok.py`. JSON'daki `duzeltmeler` sadece kullanıcının onayladığı formül düzeltmeleridir (`duzen.duzelt`); belge açılırken
   bellekte yapılır, Kaydet'te çalışma dosyasına geçer. Asıl Excel'e yazılmaz.
 - Şablondaki D50:F50'nin gösterilen değerleri 28 ölçümden (n-1 = 27) kalmaydı, 0,203 de oradan. Doğrusu 0,1501; TU RSDPOOL %5,82 yerine %5,00.

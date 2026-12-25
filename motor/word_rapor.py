@@ -170,6 +170,13 @@ class Veri:
         return out
 
 
+def varsayilan_isaret(g):
+    """Excel'de işaretli (kalın, italik, altı çizili) analistler ve örnekleme"""
+    s = g.wb["TÜ"]
+    return ({str(s.cell(i, 1).value).strip() for i in range(4, 80) if s.cell(i, 1).value and g.isaretli("TÜ", "A%d" % i)},
+            g.isaretli("atıksu-örneklemeden gelen", "A6"))
+
+
 # ---------------------------------------------------------------------------
 # Word'deki yerler
 # ---------------------------------------------------------------------------
@@ -258,7 +265,10 @@ def _yere_koy(yer, tablo):
         yer.getparent().replace(yer, tablo)
         return
     p = _paragraf(yer)
-    if p.getprevious() is not None and p.getprevious().tag == w + "tbl":
+    once = p.getprevious()
+    while once is not None and once.tag not in (w + "p", w + "tbl"):      # aradaki yer imi tabloları ayırmaz
+        once = once.getprevious()
+    if once is not None and once.tag == w + "tbl":
         p.addprevious(wt.el("p", [wt.el("pPr", [wt.el("spacing", before=0, after=0, line=200, lineRule="exact")])]))
     p.addprevious(tablo)
     for r in list(p.iter(w + "r")):
@@ -506,6 +516,37 @@ def _grafik_ici_excel(wd, parca, veri):
     dis.set(R + "id", kimlik)
 
 
+def grafigi_koy(wd, e, kaynak, ic_excel):
+    """kaynak: Excel'den alınan grafik (XML). e bir grafikse yenilenir, resimse yerine grafik gelir."""
+    for x in kaynak.findall(C + "externalData") + kaynak.findall(C + "printSettings") + list(kaynak.iter(C + "extLst")):
+        x.getparent().remove(x)              # Excel'deki sayfaya ait ek bilgiler Word'de işe yaramaz
+    if _grafik_mi(e):
+        parca = _grafik_parcasi(wd, e)
+        dis = wd.x(parca).find(C + "externalData")
+        if dis is not None:
+            kaynak.append(copy.deepcopy(dis))
+        wd.agac[parca] = kaynak
+    else:
+        i = 1
+        while "word/charts/chart%d.xml" % i in wd.parcalar:
+            i += 1
+        parca = "word/charts/chart%d.xml" % i
+        wd.parcalar[parca] = b""
+        wd.agac[parca] = kaynak
+        wd.tur_yaz(parca, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml")
+        kimlik = wd.rel_ekle("chart", "charts/chart%d.xml" % i)
+        gd = e.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}graphicData")
+        for x in list(gd):
+            gd.remove(x)
+        gd.set("uri", CNS)
+        ch = etree.SubElement(gd, C + "chart", nsmap={"c": CNS, "r": RNS})
+        ch.set(R + "id", kimlik)
+        kilit = e.find(WP + "cNvGraphicFramePr")
+        for x in list(kilit) if kilit is not None else []:
+            kilit.remove(x)
+    _grafik_ici_excel(wd, parca, ic_excel)
+
+
 def belirsizlik_grafigi(wd, v, e, sayfa):
     """Excel'deki çubuk grafiği, Word'ün kendi grafiği olarak yerine koyar."""
     kaynak = None
@@ -546,34 +587,7 @@ def belirsizlik_grafigi(wd, v, e, sayfa):
         if f is not None:
             f.text = "Veri!" + alan
     grafik_onbellek_guncelle(kaynak, lambda _s, a: [bas] if a == "B1" else adlar if a[0] == "A" else degerler)
-    for x in kaynak.findall(C + "externalData") + kaynak.findall(C + "printSettings") + list(kaynak.iter(C + "extLst")):
-        x.getparent().remove(x)              # Excel'deki sayfaya ait ek bilgiler Word'de işe yaramaz
-
-    if _grafik_mi(e):
-        parca = _grafik_parcasi(wd, e)
-        dis = wd.x(parca).find(C + "externalData")
-        if dis is not None:
-            kaynak.append(copy.deepcopy(dis))
-        wd.agac[parca] = kaynak
-    else:
-        i = 1
-        while "word/charts/chart%d.xml" % i in wd.parcalar:
-            i += 1
-        parca = "word/charts/chart%d.xml" % i
-        wd.parcalar[parca] = b""
-        wd.agac[parca] = kaynak
-        wd.tur_yaz(parca, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml")
-        kimlik = wd.rel_ekle("chart", "charts/chart%d.xml" % i)
-        gd = e.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}graphicData")
-        for x in list(gd):
-            gd.remove(x)
-        gd.set("uri", CNS)
-        ch = etree.SubElement(gd, C + "chart", nsmap={"c": CNS, "r": RNS})
-        ch.set(R + "id", kimlik)
-        kilit = e.find(WP + "cNvGraphicFramePr")
-        for x in list(kilit) if kilit is not None else []:
-            kilit.remove(x)
-    _grafik_ici_excel(wd, parca, yaz.getvalue())
+    grafigi_koy(wd, e, kaynak, yaz.getvalue())
 
 
 def kk_grafigi(wd, v, e):
@@ -648,9 +662,9 @@ def metni_yaz(wd, v, isaret):
     return degisen, uyari
 
 
-def katilanlari_yaz(wd, kisiler, isaretli):
+def katilanlari_yaz(wd, kisiler, isaretli):   # "Ad SOYAD (Operatör 1)" ya da "AD SOYAD (OPERATÖR 1)"
     """kisiler: [(kısaltma, ad soyad ya da None)], Excel'deki sırayla. Word'de yazılı ad korunur."""
-    rx = re.compile(r"^\s*(.+?)\s*\(Operatör\s*\d+\)\s*$")
+    rx = re.compile(r"^\s*(.+?)\s*\(Operatör\s*\d+\)\s*$", re.I)
     var = [(p, rx.match(metin(p)).group(1)) for p in wd.govde.iter(w + "p") if rx.match(metin(p))]
     if not var:
         return ["Çalışmaya katılanlar bölümünde '(Operatör 1)' satırları bulunamadı."]
@@ -671,7 +685,8 @@ def katilanlari_yaz(wd, kisiler, isaretli):
     ilk = var[0][0]
     for i, (k, ad) in enumerate(satirlar, 1):
         p = copy.deepcopy(sablon)
-        paragraf_metni_yaz(p, "%s (Operatör %d)" % (ad, i))
+        yeni = "%s (Operatör %d)" % (ad, i)
+        paragraf_metni_yaz(p, yeni.translate(_BUYUK).upper() if "OPERATÖR" in metin(sablon) else yeni)
         for r in p.iter(w + "r"):
             if metin(r):
                 isaretle(r, k in isaretli, _acik(r.find(w + "rPr"), "b") and not _isaretli_run(r))

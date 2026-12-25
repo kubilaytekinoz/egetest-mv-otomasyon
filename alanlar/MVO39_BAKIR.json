@@ -1,8 +1,7 @@
 {
-  "_aciklama": "Havuz suyu bakır (MVÖ39-01) düzeni. Word raporu henüz yok.",
+  "_aciklama": "Havuz suyu bakır (MVÖ39-01) düzeni.",
   "metot": "MVÖ39-01 - Havuz Suyunda Bakır",
   "kategori": "Su",
-  "not": "Bu metotta Word raporu adımı henüz yok; güncellemeyle gelecek.",
   "derisim_sayfalari": [
     "TA1",
     "TÜ",
@@ -1206,6 +1205,61 @@
       ],
       "birlesik_personel": true,
       "ondalik": 3
+    },
+    {
+      "id": "word",
+      "tur": "word",
+      "baslik": "Word raporu",
+      "dosya": "mv",
+      "gereken": "word",
+      "sayfa": "BELİRSİZLİK",
+      "aciklama": "Excel'deki tablolar, grafikler ve sayılar rapora kendiliğinden yazılır. Word'de elle yaptığınız düzeltmeler korunur.",
+      "_aciklama": "Ölçüm girilmez. Hangi tablo nereye gidecek: motor/word_bakir.py.",
+      "sonuclar": [
+        {
+          "ad": "LOQ",
+          "sayfa": "LOQ",
+          "hucre": "D18",
+          "ondalik": 5,
+          "birim": "ppm"
+        },
+        {
+          "ad": "Tekrarlanabilirlik RSDPOOL",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D6",
+          "ondalik": 3
+        },
+        {
+          "ad": "Tekrarüretilebilirlik RSDPOOL",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D7",
+          "ondalik": 3
+        },
+        {
+          "ad": "Geri kazanım belirsizliği",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D11",
+          "ondalik": 4
+        },
+        {
+          "ad": "Genişletilmiş (örnekleme dahil)",
+          "sayfa": "BELİRSİZLİK",
+          "hucre": "D15",
+          "yuzde": true,
+          "ondalik": 1
+        },
+        {
+          "ad": "Genişletilmiş (örnekleme hariç)",
+          "sayfa": "BELİRSİZLİK-ÖRN YOK",
+          "hucre": "D14",
+          "yuzde": true,
+          "ondalik": 1
+        },
+        {
+          "tur": "not",
+          "ad": "Rapora bu değerler gider."
+        }
+      ]
     }
   ],
   "duzeltmeler": [
@@ -1273,5 +1327,6 @@
       "desen": "^=\\(C(\\d+)-\\$C\\$14\\)/\\$C\\$15$",
       "yeni": "=(D\\1-$C$14)/$C$15"
     }
-  ]
+  ],
+  "rapor": "bakir"
 }

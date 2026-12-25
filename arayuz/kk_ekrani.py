@@ -449,7 +449,26 @@ class KKEkrani(EkranIskeleti):
         h.update({k: None for k in self._dosyada if k not in h})
         self.belge.onizle(self.onizleme_girisleri())
         self._grafik_ekseni()
+        self._gorunumu_duzelt()
         return h
+
+    def _gorunumu_duzelt(self):
+        """Şablonda yazdırma alanı 20. değerde bitiyor ve grafikte 21. nokta elle kırmızı çarpı yapılmış; ikisi de hesabı etkilemez."""
+        p = self.belge.paket
+        son = self.ilk + len(self.referans) + len(self.sonraki) - 1
+        for dn in p._xml("xl/workbook.xml").iter(yapi.N + "definedName"):
+            m = re.match(r"^('?%s'?!\$A\$1:\$[A-Z]+\$)(\d+)$" % re.escape(self.sayfa), dn.text or "") if dn.get("name") == "_xlnm.Print_Area" else None
+            if m and int(m.group(2)) < son:
+                dn.text = m.group(1) + str(son)
+                p.degisen.add("xl/workbook.xml")
+        C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+        for yol in [a for a in p.parcalar if re.match(r"xl/charts/chart\d+\.xml$", a)]:
+            kok = etree.fromstring(p.parcalar[yol])
+            nokta = list(kok.iter(C + "dPt"))
+            for x in nokta:
+                x.getparent().remove(x)
+            if nokta:
+                p.parca_yaz(yol, etree.tostring(kok, xml_declaration=True, encoding="UTF-8", standalone=True))
 
     def onizleme_girisleri(self):
         self._araligi_ayarla()

@@ -177,10 +177,7 @@ class WordEkrani(EkranIskeleti):
             return set(r.get("isaretli", [])), r.get("ornekleme", False)
         try:
             from motor.word_tablo import ExcelGorunum
-            g = ExcelGorunum(self.belge.paket.zip_bytes())
-            s = g.wb["TÜ"]
-            isa = {str(s.cell(i, 1).value).strip() for i in range(4, 80) if s.cell(i, 1).value and g.isaretli("TÜ", "A%d" % i)}
-            return isa, g.isaretli("atıksu-örneklemeden gelen", "A6")
+            return rapor.modul(self.metot).varsayilan_isaret(ExcelGorunum(self.belge.paket.zip_bytes()))
         except Exception:
             return set(), False
 
@@ -295,7 +292,7 @@ class WordEkrani(EkranIskeleti):
             x.hide()
             x.deleteLater()
         s, satir = self._son_ozet, []
-        n = len([t for t in s["tablolar"] if t != "kk_grafik"])
+        n = len([t for t in s["tablolar"] if not t.endswith("grafik")])
         satir.append(("tamam", "%d tablo ve grafikler Excel'deki değerlerle yazıldı." % n))
         if rev:
             satir.append(("tamam", "Rev. %s eklendi, sayfa üstündeki revizyon no ve tarih değişti." % rev["no"]))

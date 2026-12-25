@@ -11,7 +11,7 @@ import datetime as dt
 import os
 import shutil
 
-from motor import word_rapor
+from motor import word_bakir, word_rapor
 from motor.excel_hesap import onbellekleri_guncelle
 from motor.word_guncelle import WordPaket
 from motor.xlsx_paket import XlsxPaket
@@ -20,6 +20,15 @@ from .belge import metot_kayit_klasoru, _iz
 from .personel import ad_bul
 
 ONCEKI = "word_onceki.docx"
+MODULLER = {"bakir": word_bakir}            # düzen tanımındaki "rapor" değeri; yoksa AKM'ninki
+
+
+def modul(metot):
+    """Bu metodun raporunu yazan bölüm"""
+    from . import duzen
+    t = metot.veri.get("tanim")
+    ad = duzen.tanim_oku(t).get("rapor") if t in duzen.tanim_dosyalari() else None
+    return MODULLER.get(ad, word_rapor)
 
 
 def rapor_yolu(metot, ayarlar):
@@ -45,13 +54,14 @@ def excel_hali(belge, girisler):
 
 def hazirla(metot, ayarlar, mv, kk, isaretli, ornekleme, revizyon, eski_isaretler):
     """mv, kk: Excel içerikleri (bytes; kk None olabilir). Raporu yenileyip kaydeder; yapılanların özetini döner."""
-    v = word_rapor.Veri(mv, kk)
+    mod = modul(metot)
+    v = mod.Veri(mv, kk)
     eksik = v.eksikler()
     if eksik:
         raise ValueError("Excel'de henüz hesaplanmamış sonuçlar var: %s. Önce bu adımları doldurun." % ", ".join(eksik))
     wd = rapor_ac(metot, ayarlar)
     kisiler = [(k, ad_bul(ayarlar, k)) for k in v.analistler()]
-    sonuc = word_rapor.rapor_yenile(wd, v, kisiler, isaretli, ornekleme, revizyon, eski_isaretler)
+    sonuc = mod.rapor_yenile(wd, v, kisiler, isaretli, ornekleme, revizyon, eski_isaretler)
     if not sonuc["tablolar"]:
         raise ValueError("Word'de tabloların yerleri bulunamadı. Dosyalar'dan doğru Word raporunu yüklediğinizden emin olun.")
     yol = rapor_yolu(metot, ayarlar)

@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.15.0
+- Havuz suyu bakıra Word raporu geldi: tablolar gerçek Word tablosu, grafikler Word grafiği; metindeki LOQ, RSDPOOL ve operatör sayıları Excel'den yazılıyor.
+- Yeni revizyon, işaretler, çalışmaya katılanlar ve içindekiler AKM'deki gibi otomatik.
+- Kalite kontrol kartında yazdırma alanı son değere kadar uzuyor; grafikteki 21. noktanın elle konmuş farklı işareti kalktı.
+
 ## 3.14.0
 - Havuz suyu bakıra kalite kontrol kartı geldi: ilk değerler TÜ'nün 1 mg/L ölçümlerinden kendiliğinden yazılıyor, sonraki gözlemler buradan ekleniyor.
 - Karttaki birleşik personel hücreleri kişi ve gün sayısına göre ayarlanıyor.
