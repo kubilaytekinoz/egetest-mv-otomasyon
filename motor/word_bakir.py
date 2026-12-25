@@ -462,6 +462,7 @@ def metni_yaz(wd, v, isaret):
     if eksik:
         uyari.append("Geri kazanım anlatımında geçmeyen numuneler var: %s. Bu paragrafı Word'de elle düzeltin." % ", ".join(eksik))
     olan = [re.match(r"[\d.,]+", d).group(0) for d in v.derisimler if re.match(r"[\d.,]+", d)]
+    degisen += wr.derisim_metni(wd, [p for b, p in ps if b == "ta"], olan, isaret)
     for kod, ad in (("ta", "Tekrarlanabilirlik"), ("tu", "Ara kesinlik")):
         for b, p in ps:
             m = re.search(r"(\d+(?:,\d+)?),\s+(\d+(?:,\d+)?)\s+ve\s+(\d+(?:,\d+)?)\s*(?:ppm|mg/l)", metin(p), re.I) if b == kod else None

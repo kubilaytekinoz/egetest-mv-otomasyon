@@ -652,8 +652,9 @@ def metni_yaz(wd, v, isaret):
         elif yeni and bul[1].group(1) != yeni:
             aralik_yaz(bul[0], bul[1].start(1), bul[1].end(1), yeni, isaret)
             degisen.append((ad, bul[1].group(1), yeni))
-    # derişimler metinde elle yazılmış; Excel'dekinden farklıysa söylenir, değiştirilmez
+    # derişimler metinde elle yazılmış; Excel'dekiyle değiştirilir, değiştirilemeyen kalırsa söylenir
     olan = [re.match(r"[\d.,]+", d).group(0) for d in v.derisimler if re.match(r"[\d.,]+", d)]
+    degisen += derisim_metni(wd, [p for b, p in ps if b == "ta"], olan, isaret)
     for b, p in ps:
         m = re.search(r"(\d+(?:,\d+)?),\s+(\d+(?:,\d+)?),?\s+(?:ve\s+)?(\d+(?:,\d+)?)\s*(?:ppm|mg/l)", metin(p), re.I)
         if m and len(olan) == 3 and list(m.groups()) != olan:
@@ -666,6 +667,33 @@ def metni_yaz(wd, v, isaret):
 # CRM (referans malzeme): "... CRM olarak MERCK marka (Lot numarası: HC...) kullanılmıştır" raporda birkaç yerde geçer
 # ---------------------------------------------------------------------------
 _CRM = re.compile(r"CRM\s+olarak\s+(\S.*?)\s+marka\s*\(\s*Lot\s*(?:numarası|no)\s*:\s*([^)]*?)\s*\)", re.I)
+
+
+_UCLU = re.compile(r"(\d+(?:,\d+)?),\s+(\d+(?:,\d+)?),?\s+(?:ve\s+)?(\d+(?:,\d+)?)\s*(?:ppm|mg/l)", re.I)
+
+
+def derisim_metni(wd, ta_paragraflari, olan, isaret):
+    """Anlatımdaki '0,3, 1 ve 2,5 mg/l', çalışma aralığı '0,3-2,5 mg/l' ve kontrol kartındaki '1 ppm' Excel'deki derişimlerle yazılır.
+    Eski derişimler tekrarlanabilirlik cümlesinden okunur; başka üçlülere dokunulmaz. Döner: [(ne, eski, yeni)]"""
+    eski = next((list(m.groups()) for p in ta_paragraflari for m in [_UCLU.search(metin(p))] if m), None)
+    if eski is None or len(olan) != 3 or eski == olan:
+        return []
+    for p in wd.govde.findall(w + "p"):
+        t, yer = metin(p), []
+        for m in _UCLU.finditer(t):
+            if list(m.groups()) == eski:
+                yer += [(m.span(i + 1), olan[i]) for i in range(3)]
+        m = re.search(r"(?<![\d,])%s\s*-\s*%s\s*(?:ppm|mg/l)" % ("(%s)" % re.escape(eski[0]), "(%s)" % re.escape(eski[2])), t, re.I)
+        if m and "çalışma aralığı" in t:
+            yer += [(m.span(1), olan[0]), (m.span(2), olan[2])]
+        m = re.search(r"elde edilen\s+(%s)\s*(?:ppm|mg/l)" % re.escape(eski[1]), t, re.I)
+        if m and "kontrol kart" in t.lower():
+            yer.append((m.span(1), olan[1]))
+        for (a, b), yeni in sorted(yer, reverse=True):
+            if t[a:b] != yeni:
+                aralik_yaz(p, a, b, yeni, isaret)
+    yaz = lambda d: "%s, %s ve %s" % tuple(d)      # noqa: E731
+    return [("Metindeki derişimler", yaz(eski), yaz(olan))]
 
 
 def crm_yerleri(wd):

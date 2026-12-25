@@ -94,6 +94,24 @@ e._don(); bekle()
 kontrol("önceki hale döndü", wr.revizyonlar(ac(yol))[-1][0] == "06")
 kontrol("asıl Word değişmedi", open(WORD, "rb").read() == ham)
 
+# ---- cihaz adları ve derişimler ----
+hc = E["hacim"]; hc.tablo.item(0, 0).setText("Kalibrasyon (2 mL pipet)"); bekle(3)
+kontrol("cihaz adı değişince Kaydet açılıyor", s.degisiklik_var); s.kaydet(); bekle()
+ms.derisim_iste = lambda *a, **k: [.4, 1.2, 3]
+E["tu"].derisim_istendi.emit(); bekle(); E = {x.tanim["id"]: x for x in s.veri_ekranlari}; e = E["word"]
+kontrol("derişimler TA1 ve TÜ'de değişti, TÜ açık kaldı, ad duruyor", E["ta1"].seviye_adlari == E["tu"].seviye_adlari == ["0,4 mg/l", "1,2 mg/l", "3 mg/l"] and E["tu"].isVisible()
+        and E["hacim"].tablo.item(0, 0).text() == "Kalibrasyon (2 mL pipet)" and E["hacim"].tablo.item(1, 0).text().startswith("Kalibrasyon (50"), E["ta1"].seviye_adlari)
+kontrol("karttaki gerçek değer de değişti", E["kk"].gercek.text() == "1,2" and s.degisiklik_var, E["kk"].gercek.text()); s.kaydet(); bekle()
+from motor.xlsx_paket import XlsxPaket
+from motor.excel_hesap import Hesaplayici
+hk = Hesaplayici(XlsxPaket(s.belgeler["kk"].calisma_dosyasi_yolu(), [KS] if KS else None).zip_bytes())
+kontrol("kart kaydedildi", hk.deger("veriler", "C9") == 1.2 == hk.deger("veriler", "C36"), hk.deger("veriler", "C9"))
+s.grab().save(os.path.join(G, "tu.png")); s._goster(E["hacim"]); bekle(); s.grab().save(os.path.join(G, "hacim.png"))
+s._goster(e); e.hazirla(); bekle(); wd = ac(yol); t = metin(wd.govde)
+kontrol("rapor: cümlelerde ve tabloda yeni derişimler", t.count("0,4, 1,2 ve 3 ") >= 2 and "0,3, 1 ve 2,5" not in t and "0,4-3 mg/l" in t and "elde edilen 1,2 ppm" in t and tablo(wd, "tu")[0][2] == "0,4 mg/l", (t.count("0,4, 1,2 ve 3 "), e._son_ozet["degisen"]))
+kontrol("rapor: cihaz adı", any("2 mL pipet" in c for sat in tablo(wd, "hacim") for c in sat))
+kontrol("derişim uyarısı kalmadı", not any("derişimler" in u for u in e._son_ozet["uyarilar"]), e._son_ozet["uyarilar"])
+
 # ---- CRM, revizyon açıklaması, çıkarılan kişi, mavi boya ----
 from lxml import etree
 wd = ac(yol); yer = wr.crm_yerleri(wd)

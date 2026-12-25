@@ -237,7 +237,7 @@ class GirisTablosu(QTableWidget):
 # Bir sütun için farklı sabit genişlik istenirse JSON'da "genislik" verilir.
 SABIT_GENISLIK = {"No": 52, "tarih": 140, "secim_tarih": 140, "personel": 116, "secim_personel": 116,
                   "kaynak": 116}
-ESNEYEN = ("giris", "secim", "hesap", "salt")
+ESNEYEN = ("giris", "secim", "hesap", "salt", "yazi")
 
 
 def tablo_hazirla(tablo, sutunlar, satir_sayisi):
@@ -307,7 +307,9 @@ def hucre_ogesi(metin, tur, sola=False):
     it = QTableWidgetItem(metin)
     kalin = QFont()
     kalin.setWeight(QFont.DemiBold)
-    if tur == "giris":
+    if tur == "yazi":
+        it.setData(Qt.UserRole, "yazi")
+    if tur in ("giris", "yazi"):
         it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable)
         it.setFont(kalin)
     else:
@@ -328,6 +330,7 @@ class EkranIskeleti(QWidget):
     sonra içerik sütunu en dar haline kadar küçülür; daha da dar pencerede içerik yana kaydırılır.
     Alt sınıflar içeriği self._kok'a ekler, sonra self._iskeleti_bitir() çağırır."""
     degisti = Signal()   # kullanıcı bir değeri değiştirdiğinde metot sayfasına haber verir
+    derisim_istendi = Signal()   # TA1 / TÜ başlığındaki "Derişimleri değiştir"
     gezin = Signal(int)  # sayfa sonundaki düğmeler: -1 önceki adım, +1 sonraki adım
 
     def __init__(self, tanim, belge, parent=None):
@@ -577,6 +580,7 @@ class VeriEkrani(EkranIskeleti):
         self.secim = tanim.get("secim")          # LOQ teyit gibi rastgele seçim bölümü (yoksa None)
         self.bilgiler = tanim.get("bilgiler", [])
         self.giris_sutunlari = [i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "giris"]
+        self.yazi_sutunlari = [i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "yazi"]      # elle yazılan adlar (ör. '1 mL pipet')
         self.personel_sutunu = next((i for i, s in enumerate(tanim["sutunlar"]) if s["tur"] == "personel"), None)
         self.hatali = set()       # sayıya çevrilemeyen hücreler (satır, sütun) ya da ("bilgi", id)
         self.secilenler = None    # seçim bölümünde ana tablonun hangi satırları seçildi (0'dan başlar)
@@ -783,6 +787,9 @@ class VeriEkrani(EkranIskeleti):
                     continue
                 if s["baslik"] == "No":
                     metin = sayi_yazisi(v, 0)
+                elif s["tur"] == "yazi":
+                    metin = str(v if v is not None else "").strip()
+                    self._ilk[(r, c)] = (metin, v)
                 elif s["tur"] == "hesap":
                     metin = sayi_yazisi(carp(v, s), s.get("ondalik", 1), sade=False)   # % geri kazanım tek ondalık: 52,0
                 else:
@@ -1258,6 +1265,10 @@ class VeriEkrani(EkranIskeleti):
                 k = self.tanim["sutunlar"][c].get("kopya")        # aynı değerin formülsüz durduğu ikinci yer (KAL. BEL. C19:C26)
                 if k:
                     out[(sayfa, self._hucre(r, k))] = out[(sayfa, self._hucre(r, self.tanim["sutunlar"][c]))]
+            for c in self.yazi_sutunlari:
+                yazi = self.tablo.item(r, c).text().strip()
+                ilk = self._ilk[(r, c)]
+                out[(sayfa, self._hucre(r, self.tanim["sutunlar"][c]))] = ilk[1] if yazi == ilk[0] else yazi or None
             if self.personel_sutunu is not None:
                 s = self.tanim["sutunlar"][self.personel_sutunu]
                 out[(sayfa, self._hucre(r, s))] = per[r] or None
@@ -1300,6 +1311,9 @@ class VeriEkrani(EkranIskeleti):
 
     # ------------------------------------------------------------------
     def _hucre_degisti(self, it):
+        if not self._yukleniyor and it.column() in self.yazi_sutunlari:
+            self.degisti.emit()
+            return
         if self._yukleniyor or it.column() not in self.giris_sutunlari:
             return
         anahtar = (it.row(), it.column())

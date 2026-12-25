@@ -323,6 +323,7 @@ class MetotSayfasi(QWidget):
                 w = WordEkrani(tanim, self.belgeler[rol], self) if tanim.get("tur") == "word" else sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
                 w.gezin.connect(self.gezin)
+                w.derisim_istendi.connect(self._derisim_degistir)
                 self.veri_ekranlari.append(w)
             except FileNotFoundError:
                 w = self._bilgi_ekrani("%s yüklenmedi" % self._rol_adi(rol),
@@ -643,8 +644,9 @@ class MetotSayfasi(QWidget):
         if None in simdi or len(simdi) != 3:
             uyar(self, "Derişimleri değiştir", "Excel'deki derişim başlıkları '10 mg/L' gibi yazılmamış; Excel'den değiştirin.")
             return
-        d = derisim_iste(self, "Derişimleri değiştir", "TA1, TÜ ve ANOVA sayfalarındaki başlıklar değişir. "
-                         "Ölçümler ve formüller aynı kalır.", simdi, "Değiştir")
+        d = derisim_iste(self, "Derişimleri değiştir", "TA1, TÜ ve ANOVA sayfalarındaki başlıklar değişir; rapordaki cümleler de Word raporu "
+                         "hazırlanınca değişir. Ölçümler ve formüller aynı kalır: Excel'deki %RSD uygunluk sınırı da kendiliğinden değişmez.",
+                         simdi, "Değiştir")
         if not d or d == simdi:
             return
         try:
@@ -652,7 +654,14 @@ class MetotSayfasi(QWidget):
         except OSError:
             uyar(self, "Derişimler değiştirilemedi", "Dosya Excel'de açık. Excel'i kapatıp yeniden deneyin.")
             return
+        ac = getattr(self.sender(), "tanim", {}).get("id")          # TA1 / TÜ'den basıldıysa yine o adım açılsın
         self.ekranlari_kur()
+        kk = next((e for e in self.veri_ekranlari if e.tanim.get("tur") == "kk"), None)
+        if kk is not None and kk.derisim_degisti(simdi[1], d[1]):        # karttaki gerçek değer orta derişimdir; Kaydet'te yazılır
+            self._degisti()
+        w = next((e for e in self.veri_ekranlari if e.tanim.get("id") == ac), None)
+        if w is not None:
+            self._goster(w)
 
     def _kategori_degistir(self):
         from cekirdek.metotlar import kategorileri_listele

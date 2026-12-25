@@ -528,6 +528,16 @@ class KKEkrani(EkranIskeleti):
         self.gercek.setText(self._gercek[0])
         stil_yenile(self.gercek, hatali=False)
 
+    def derisim_degisti(self, eski, yeni):
+        """Orta derişim değişti: gerçek değer eskisiyle aynıysa yenisi yazılır. Karta sonradan kontrol ölçümü eklendiyse dokunulmaz,
+        o ölçümler eski derişimdedir. Döner: değişti mi"""
+        v = self._gercek[1]
+        if self.sonraki or self._gercek_elle or not isinstance(v, (int, float)) or abs(v - eski) > 1e-9 or v == yeni:
+            return False
+        self._gercek_yaz(yeni)
+        self.sonuclari_yenile()
+        return True
+
     def _gercek_yazildi(self, t):
         self._gercek_elle = True
         try:

@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.21.0
+- Hacim ve cihaz belirsizliğinde cihaz adları değiştirilebiliyor (ör. "Kalibrasyon (1 mL pipet)").
+- TA1 ve TÜ'ye "Derişimleri değiştir" düğmesi geldi; önceden sadece üç nokta menüsündeydi.
+- Derişim değişince Word raporundaki cümleler, çalışma aralığı ve kalite kontrol kartındaki gerçek değer de değişiyor.
+
 ## 3.20.0
 - Word raporu: CRM markası ve lot numarası programdan giriliyor, raporda geçtiği her yere yazılıyor.
 - Revizyon nedeni hazır geliyor: son revizyondan bu yana kimin eklenip çıktığını program buluyor. Var olan revizyonun açıklaması da programdan düzeltilebiliyor.

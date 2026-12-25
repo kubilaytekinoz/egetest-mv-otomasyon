@@ -500,6 +500,14 @@ class MatrisEkrani(EkranIskeleti):
         tablo_yap.setCursor(Qt.PointingHandCursor)
         tablo_yap.setToolTip(self.YAPISTIR_IPUCU)
         tablo_yap.clicked.connect(lambda: self.yapistir(QGuiApplication.clipboard().text()))
+        if tanim.get("yapi", {}).get("seviye_sayisi", 1) > 1:
+            der = QPushButton("Derişimleri değiştir")
+            der.setIcon(ikon("ayar", RENK["vurgu"]))
+            der.setObjectName("metinDugme")
+            der.setCursor(Qt.PointingHandCursor)
+            der.setToolTip("TA1, TÜ ve ANOVA sayfalarındaki derişim başlıklarını birlikte değiştirir")
+            der.clicked.connect(self.derisim_istendi)
+            bas.addWidget(der)
         if tanim.get("cihaz"):
             from .cihaz_penceresi import cihaz_dugmesi
             bas.addWidget(cihaz_dugmesi(self, tanim["cihaz"]))

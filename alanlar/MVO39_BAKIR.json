@@ -682,7 +682,7 @@
         },
         {
           "tur": "not",
-          "ad": "Kaydedince TÜ-ANOVA ve HAM VERİLER sayfalarına, kart yüklüyse 1 mg/L değerleri karta da yazılır."
+          "ad": "Kaydedince TÜ-ANOVA ve HAM VERİLER sayfalarına, kart yüklüyse orta derişimin değerleri karta da yazılır."
         }
       ],
       "tablo_kopyalari": [
@@ -774,7 +774,7 @@
       "dosya": "mv",
       "sayfa": "hacim belirsizliği",
       "kalici": true,
-      "aciklama": "Pipet, balon joje ve spektrofotometrenin değer ve sapmaları kalibrasyon sertifikalarından girilir. Cihaz ya da sertifika değişmedikçe aynı kalır.",
+      "aciklama": "Pipet, balon joje ve spektrofotometrenin değer ve sapmaları kalibrasyon sertifikalarından girilir. Cihaz değişirse adını da değiştirebilirsiniz. Cihaz ya da sertifika değişmedikçe aynı kalır.",
       "tablo_baslik": "Cihazlar",
       "ilk_satir": 4,
       "son_satir": 6,
@@ -782,7 +782,7 @@
         {
           "baslik": "Belirsizlik bileşeni",
           "sutun": "A",
-          "tur": "salt",
+          "tur": "yazi",
           "sola": true
         },
         {
