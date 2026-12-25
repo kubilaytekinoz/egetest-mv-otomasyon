@@ -53,7 +53,7 @@ t = lambda g: dt.date(2026, 1, g)
 havuz = [{"x": i, "kisa": k, "tarih": t(g)} for i, (k, g) in enumerate([("A", 1)] * 4 + [("B", 2)] * 3 + [("C", 3)] * 3 + [("D", 4)] * 5)]
 ok = True
 for s in range(40):
-    x = cihaz.loq_dagit(havuz, 10, [[0, 1, 2, 3], [5, 6]], random.Random(s))
+    x = cihaz.loq_dagit(havuz, 10, [[0, 1, 2, 3], [5, 6]], [5], rastgele=random.Random(s))
     say = {k: sum(q["kisa"] == k for q in x) for k in "ABCD"}
     ok &= min(say.values()) >= 1 and sum(say.values()) == 10 and len({q["x"] for q in x}) == 10 and len({q["tarih"] for q in x[:4]}) == 1 and x[5]["tarih"] == x[6]["tarih"] and max(say.values()) == 4
 kontrol("LOQ dağıtımı: herkesten en az 1, bağlı satırlar aynı gün", ok, say)
@@ -68,7 +68,7 @@ loq, ta, tu = E["loq"], E["ta1"], E["tu"]
 f0 = dict(s.belgeler["mv"].hesap.formuller)
 
 
-def al(ekran, tur, yollar, kisi, hangi=None, resim=None):
+def al(ekran, tur, yollar, kisi, resim=None):
     s._goster(ekran); bekle(2)
     ds = [cihaz.oku(y) for y in yollar]
     ds.sort(key=lambda d: (d["gun"] or 0, d["tarih"]))
@@ -76,8 +76,6 @@ def al(ekran, tur, yollar, kisi, hangi=None, resim=None):
     ilk = p.tamam.isEnabled()
     p.kisi.setCurrentIndex(p.kisi.findData(kisi)); p.hazirla()
     ara = p.tamam.isEnabled()
-    if hangi is not None:
-        p.hangi.setCurrentIndex(p.hangi.findData(hangi)); p.hazirla()
     p.show(); bekle(3)
     if resim:
         p.grab().save(os.path.join(G, resim))
@@ -109,12 +107,58 @@ n0 = {k: list(v) for k, v in ta.veri.items()}
 al(ta, "ta", [TA], "YB", resim="p_ta.png")
 kontrol("TA1: yeni kişi eklendi, değerler yerinde, eskiler aynı", ta.analistler[-1] == "YB" and ta.veri[(0, 3)][1] == round(.3 * 1.004, 3) and ta.veri[(2, 3)][6] == round(2.5 * 1.024, 3)
         and all(ta.veri[k] == v for k, v in n0.items()) and ta.tarih.text() == "11.06.2024 - 10.07.2026", ta.tarih.text())
-p, _, ara = al(tu, "tu", TU, "YB", 0, resim="p_tu.png")
-kontrol("TÜ: okuma seçilmeden yerleştirilmiyor", not ara)
+eski_tu = {k: list(v) for k, v in tu.veri.items()}
+p, _, ara = al(tu, "tu", TU, "YB", resim="p_tu.png")
 a = tu.analistler.index("YB")
-kontrol("TÜ: günler sırasında, 1. okuma", tu.veri[(1, a)][:3] == [1.01, 1.02, None] and tu.veri[("tarih", a)][:3] == [dt.date(2026, 7, 13), dt.date(2026, 7, 14), None], tu.veri[(1, a)])
-al(tu, "tu", TU[1:], "YB", "ort")
-kontrol("TÜ: ortalama, sadece o gün değişti", tu.veri[(1, a)][:2] == [1.02, 1.02] and tu.veri[(2, a)][1] == 2.55 and m.veri["cihaz_okuma"] == "ort", tu.veri[(1, a)][:2])
+g1, g2 = dt.date(2026, 7, 13), dt.date(2026, 7, 14)
+kontrol("TÜ: iki dosyadaki dört okumanın hepsi, tarih sırasıyla", tu.veri[(1, a)] == [1.01, 1.03, 1.02, 1.04, None, None, None] and tu.veri[("tarih", a)][:5] == [g1, g1, g2, g2, None]
+        and all(tu.veri[k] == v for k, v in eski_tu.items()), tu.veri[(1, a)])
+p, _, _ = al(tu, "tu", TU[:1], "YB")
+kontrol("TÜ: aynı dosya ikinci kez yazılmıyor", not p.tamam.isEnabled() and tu.veri[(1, a)][4] is None)
+TU3 = [csv("BakirXTU%d_7_%d_2026_1_32_31_PM.csv" % (g, 12 + g), [("X_TÜ%d %sppm %d" % (g, d, i + 1), "1", "%.3f" % (float(d) * (1 + g * .01 + i * .002))) for d in ("0.3", "1 ", "2.5") for i in range(2)]) for g in (3, 4)]
+s._goster(tu); p = cp.TuPenceresi(tu, [cihaz.oku(y) for y in TU3]); p.kisi.setCurrentIndex(p.kisi.findData("YB")); p.hazirla(); p.show(); bekle(3)
+kontrol("TÜ: sığmayınca soruyor", not p.tamam.isEnabled() and p.sigma.isVisible())
+p.sigma.setCurrentIndex(p.sigma.findData("ilk")); p.hazirla(); kontrol("TÜ: ilk 7 seçilebiliyor", len(p.satirlar) == 7 and p.tamam.isEnabled())
+p.sigma.setCurrentIndex(p.sigma.findData("artir")); p.hazirla(); bekle(2); p.grab().save(os.path.join(G, "p_tu8.png")); p.close(); p.yerlestir(); bekle()
+kontrol("TÜ: 8 satıra çıktı, 8 okumanın hepsi var", tu.tekrar == 8 and None not in tu.veri[(2, a)] and tu.veri[(0, 0)] == eski_tu[(0, 0)] + [None])
+s._goster(tu); bekle(3); s.grab().save(os.path.join(G, "tu.png"))
+
+# ---- LOQ kişileri: çıkar, geri ekle ----
+hepsi = lambda: sorted((k["x"], str(k["tarih"]), k["kisa"]) for k in loq.olcum_kayitlari() + loq.yedek if k["x"] is not None)
+h0 = hepsi(); kontrol("hiçbir ölçüm kaybolmadı", len(h0) == 15, len(h0))
+
+
+def kisiler(isaretler, resim=None):
+    s._goster(loq); p = cp.LoqPenceresi(loq)
+    ilk = p.tamam.isEnabled()
+    for k, v in isaretler.items():
+        p.kutular[k][0].setChecked(v)
+    p.show(); bekle(3)
+    if resim:
+        p.grab().save(os.path.join(G, resim))
+    ok = p.tamam.isEnabled(); p.close()
+    if ok:
+        p.yerlestir(); bekle()
+    return p, ilk, ok
+
+
+cikan = [k for k in dict.fromkeys(x["kisa"] for x in eski)]
+p, ilk, ok = kisiler({"YB": False}, "p_kisi.png")
+kontrol("kişi çıkarıldı, yerine eldekiler geldi", not ilk and ok and "YB" not in {k["kisa"] for k in loq.olcum_kayitlari()} and hepsi() == h0
+        and len(loq.secilenler) == 5 and all(k["x"] is not None for k in loq.olcum_kayitlari()))
+p, _, ok = kisiler({cikan[0]: False}, "p_kisi2.png")
+son = loq.olcum_kayitlari()
+kontrol("dört ölçümlü kişi de çıkıyor, boş satır kalıyor", ok and cikan[0] not in {k["kisa"] for k in son} and sum(k["x"] is not None for k in son) == 6 and son[5]["x"] is not None and son[6]["x"] is not None
+        and hepsi() == h0, [k["kisa"] for k in son])
+s.grab().save(os.path.join(G, "loq2.png"))
+s.kaydet(); bekle(); h = Hesaplayici(XlsxPaket(s.belgeler["mv"].calisma_dosyasi_yolu()).zip_bytes())
+bosluk = [r for r, k in enumerate(son) if k["x"] is None and ("LOQ", "F%d" % (5 + r)) not in f0]
+kontrol("boş satırda kişi ve tarih kalmıyor, ortalama doğru", all(h.deger("LOQ", c + str(5 + r)) is None for r in bosluk for c in "DFG")
+        and abs(h.deger("LOQ", "D16") - sum(k["x"] for k in son if k["x"] is not None) / 6) < 1e-9)
+s.geri_al(); bekle(); E = {x.tanim["id"]: x for x in s.veri_ekranlari}; loq, ta, tu = E["loq"], E["ta1"], E["tu"]
+kontrol("kaydedip açınca çıkarılanlar duruyor", hepsi() == h0 and len(loq.yedek) == 9, len(loq.yedek))
+kisiler({cikan[0]: True, "YB": True})
+kontrol("çıkarılan kişiler geri geldi", {k["kisa"] for k in loq.olcum_kayitlari()} == {"YB", *cikan} and hepsi() == h0)
 s.kaydet(); bekle()
 h = Hesaplayici(XlsxPaket(s.belgeler["mv"].calisma_dosyasi_yolu()).zip_bytes())
 kontrol("Excel'e yazıldı, LOQ formülleri aynı", {k: v for k, v in h.formuller.items() if k[0] == "LOQ"} == {k: v for k, v in f0.items() if k[0] == "LOQ"} and h.deger("TA1", "F6") == .3

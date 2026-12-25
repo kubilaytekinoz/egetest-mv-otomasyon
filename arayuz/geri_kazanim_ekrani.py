@@ -40,6 +40,8 @@ def yuzde(x, ondalik=1):
 
 class OkumaPenceresi(QDialog):
     """Bir analistin okunan değerleri; yanında geri kazanım anında hesaplanır."""
+    SUTUNLAR = (("Okuma", 110), ("Spiked okunan (mg/L)", 232), ("Geri kazanım", 166))
+    OKUNAN, GK = 1, 2          # sütun sırası; bakırda araya spiked teorik ve numune girer
 
     def __init__(self, ekran, a, parent=None):
         super().__init__(parent)
@@ -72,9 +74,9 @@ class OkumaPenceresi(QDialog):
 
         gorunen = sigan_satir(parent, min(n, 14), SATIR_YUKSEKLIGI)      # fazlası kaydırılır; ekrana göre değişir
         t = self.tablo = GirisTablosu()
-        t.setColumnCount(3)
+        t.setColumnCount(len(self.SUTUNLAR))
         t.setRowCount(n)
-        t.setHorizontalHeaderLabels(["Okuma", "Spiked okunan (mg/L)", "Geri kazanım"])
+        t.setHorizontalHeaderLabels([ad for ad, _g in self.SUTUNLAR])
         t.verticalHeader().setVisible(False)
         t.verticalHeader().setDefaultSectionSize(SATIR_YUKSEKLIGI)
         t.setShowGrid(False)
@@ -84,23 +86,23 @@ class OkumaPenceresi(QDialog):
         hh = t.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setFixedHeight(36)
-        for c, g in enumerate((110, 232, 166)):
+        for c, (_ad, g) in enumerate(self.SUTUNLAR):
             hh.setSectionResizeMode(c, QHeaderView.Fixed)
             t.setColumnWidth(c, g)
             t.horizontalHeaderItem(c).setTextAlignment((Qt.AlignLeft if c == 0 else Qt.AlignRight) | Qt.AlignVCenter)
-        t.setFixedWidth(508 + (16 if n > gorunen else 4))
+        t.setFixedWidth(sum(g for _ad, g in self.SUTUNLAR) + (16 if n > gorunen else 4))
         t.setFixedHeight(36 + SATIR_YUKSEKLIGI * gorunen + 4)
         self._ilk = []
         for r, v in enumerate(ekran._liste(0, a)):
             yazi = sayi_yazisi(v, 3) if v is not None else ""
             self._ilk.append((yazi, v))
-            for c, y in enumerate((str(r + 1), yazi, "")):
+            for c, y in enumerate([str(r + 1), *self._ek_hucreler(r), yazi, ""]):
                 it = QTableWidgetItem(y)
                 it.setTextAlignment((Qt.AlignLeft if c == 0 else Qt.AlignRight) | Qt.AlignVCenter)
-                if c != 1:
+                if c in (0, self.GK):
                     it.setFlags(Qt.ItemIsEnabled)
                 t.setItem(r, c, it)
-        t.itemChanged.connect(lambda i: self._yenile() if i.column() == 1 else None)
+        t.itemChanged.connect(self._hucre_degisti)
         kok.addWidget(t, 0, Qt.AlignHCenter)
         self.not_ = QLabel()
         self.not_.setObjectName("ipucu")
@@ -132,7 +134,7 @@ class OkumaPenceresi(QDialog):
             d.setAutoDefault(False)
         kok.addLayout(alt)
         self._yenile()
-        t.setCurrentCell(0, 1)
+        t.setCurrentCell(0, self.OKUNAN)
         t.setFocus()
 
     # bakır gibi, analiste özel bilgi (tarih, numune) isteyen düzenler doldurur (geri_kazanim_kisi.py)
@@ -142,17 +144,24 @@ class OkumaPenceresi(QDialog):
     def _ek_kaydet(self):
         return True
 
-    def _gk(self, v):
-        return self.ekran.gk_oku(self.a, v)
+    def _ek_hucreler(self, _r):
+        return []
+
+    def _hucre_degisti(self, it):
+        if it.column() not in (0, self.GK):
+            self._yenile()
+
+    def _gk(self, v, r):
+        return self.ekran.gk_oku(self.a, v, r)
 
     def _yapistir(self):
-        self.tablo.setCurrentCell(0, 1)
+        self.tablo.setCurrentCell(0, self.OKUNAN)
         self.tablo.yapistir(QGuiApplication.clipboard().text())
 
     def _oku(self):
         out, hatali = [], []
         for r, (yazi, v) in enumerate(self._ilk):
-            y = self.tablo.item(r, 1).text()
+            y = self.tablo.item(r, self.OKUNAN).text()
             try:
                 out.append(v if y == yazi else sayi_oku(y))     # dokunulmayan hücre tam değeriyle kalır
             except ValueError:
@@ -166,16 +175,16 @@ class OkumaPenceresi(QDialog):
         self.tablo.blockSignals(True)
         disarida = 0
         for r, v in enumerate(deger):
-            self.tablo.item(r, 1).setData(Qt.BackgroundRole, QBrush(QColor(RENK["hata_acik"])) if r in hatali else None)
-            gk = self._gk(v)
-            it = self.tablo.item(r, 2)
+            self.tablo.item(r, self.OKUNAN).setData(Qt.BackgroundRole, QBrush(QColor(RENK["hata_acik"])) if r in hatali else None)
+            gk = self._gk(v, r)
+            it = self.tablo.item(r, self.GK)
             it.setText(yuzde(gk) if gk is not None else "–")
             kotu = gk is not None and alt is not None and not alt <= gk * 100 <= ust
             disarida += kotu
             it.setForeground(QBrush(QColor(RENK["hata"] if kotu else RENK["murekkep"])))
         self.tablo.blockSignals(False)
         self.tablo.viewport().update()
-        gk = [x for x in map(self._gk, deger) if x is not None]
+        gk = [x for x in (self._gk(v, r) for r, v in enumerate(deger)) if x is not None]
         if hatali:
             m = "Kırmızı hücre sayı değil. Örnek: 25,3"
         elif disarida:
@@ -312,13 +321,13 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
         x = next((x for x in satirlar if s >= x["ppm"]), satirlar[-1])
         return x["alt"], x["ust"], x["ppm"]
 
-    def gk_oku(self, _a, v):
+    def gk_oku(self, _a, v, _r=0):
         """Bir okumanın geri kazanımı (0,98 gibi); hesaplanamıyorsa None"""
         t = self.teorik()
         return v / t if v is not None and t else None
 
     def _gk(self, a):
-        return [x for x in (self.gk_oku(a, v) for v in self._liste(0, a)) if x is not None]
+        return [x for x in (self.gk_oku(a, v, r) for r, v in enumerate(self._liste(0, a))) if x is not None]
 
     def pencere_notu(self):
         t = self.teorik()

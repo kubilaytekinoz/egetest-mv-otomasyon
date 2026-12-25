@@ -22,6 +22,8 @@ ANALIST = 2        # B sütunu
 
 class AraKesinlikBlokEkrani(AraKesinlikEkrani):
     BICIM_SUTUNLARI = "BCDEF"
+    SATIR_ADI = "Ölçüm"
+    KART_IPUCU = "Karta tıklayınca analistin bütün ölçümleri açılır. Noktalar ölçümlerin ortalama çevresindeki dağılımıdır."
 
     # ------------------------------------------------------------------
     # Excel'deki yerleşim

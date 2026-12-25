@@ -76,7 +76,7 @@ class AnalistPenceresi(QDialog):
         bl.setSpacing(0)
         b1 = QLabel(kisi["ad"] if kisi else kisa)
         b1.setObjectName("bolumBaslik")
-        b2 = QLabel("%d gün, her derişimde günde bir ölçüm" % n)
+        b2 = QLabel("%d gün, her derişimde günde bir ölçüm" % n if ekran.SATIR_ADI == "Gün" else "Her derişimde %d ölçüm; tarihler aynı olabilir" % n)
         b2.setObjectName("ipucu")
         bl.addWidget(b1)
         bl.addWidget(b2)
@@ -93,7 +93,7 @@ class AnalistPenceresi(QDialog):
         t = self.tablo = GirisTablosu()
         t.setColumnCount(sv + 2)
         t.setRowCount(n)
-        t.setHorizontalHeaderLabels(["Gün", "Tarih"] + ekran.seviye_adlari)
+        t.setHorizontalHeaderLabels([ekran.SATIR_ADI, "Tarih"] + ekran.seviye_adlari)
         t.verticalHeader().setVisible(False)
         t.verticalHeader().setDefaultSectionSize(SATIR_YUKSEKLIGI)
         t.setShowGrid(False)
@@ -103,17 +103,18 @@ class AnalistPenceresi(QDialog):
         hh = t.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setFixedHeight(36)
+        no = 56 if ekran.SATIR_ADI == "Gün" else 72
         for c in range(sv + 2):
             t.horizontalHeaderItem(c).setTextAlignment((Qt.AlignLeft if c == 0 else Qt.AlignRight) | Qt.AlignVCenter)
             hh.setSectionResizeMode(c, QHeaderView.Fixed)
-            t.setColumnWidth(c, 56 if c == 0 else 142 if c == 1 else 118)
-        t.setFixedWidth(56 + 142 + 118 * sv + (16 if n > gorunen else 4))
+            t.setColumnWidth(c, no if c == 0 else 142 if c == 1 else 118)
+        t.setFixedWidth(no + 142 + 118 * sv + (16 if n > gorunen else 4))
         t.setFixedHeight(36 + SATIR_YUKSEKLIGI * gorunen + 4)
         self._ilk = {}
         for r in range(n):
-            no = QTableWidgetItem(str(r + 1))
-            no.setFlags(Qt.ItemIsEnabled)
-            t.setItem(r, 0, no)
+            sira = QTableWidgetItem(str(r + 1))
+            sira.setFlags(Qt.ItemIsEnabled)
+            t.setItem(r, 0, sira)
             for c in range(1, sv + 2):
                 v = ekran._liste(T if c == 1 else c - 2, a)[r]
                 yazi = tarih_yazisi(v) if c == 1 else sayi_yazisi(v, 3) if v is not None else ""
@@ -131,7 +132,7 @@ class AnalistPenceresi(QDialog):
         g = QGridLayout(oz)
         g.setContentsMargins(12, 10, 18 if n <= gorunen else 30, 10)
         g.setSpacing(4)
-        g.setColumnMinimumWidth(0, 56 + 142 - 16)
+        g.setColumnMinimumWidth(0, t.columnWidth(0) + 142 - 16)
         self.ozet = {}
         for i, ad in enumerate(("ORT", "%RSD")):
             e = QLabel(ad)
@@ -257,6 +258,7 @@ class AnalistPenceresi(QDialog):
 class AraKesinlikEkrani(MatrisEkrani):
     YAPISTIR_IPUCU = ("TÜ sayfasındaki gibi kopyalanmış bütün satırları yapıştırır: "
                       "analistler alt alta; tarih ve derişimler yan yana.")
+    SATIR_ADI = "Gün"          # bakırda "Ölçüm": bir günde iki okuma olabiliyor
     KART_IPUCU = ("Karta tıklayınca analistin bütün günleri açılır. "
                   "Noktalar günlerin ortalama çevresindeki dağılımıdır.")
     SILINECEK = "satırları"
@@ -269,7 +271,7 @@ class AraKesinlikEkrani(MatrisEkrani):
         g.setContentsMargins(20, 14, 20, 14)
         g.setHorizontalSpacing(24)
         g.setVerticalSpacing(6)
-        for c, ad in enumerate(("Gün sayısı", "Analistler")):
+        for c, ad in enumerate((self.SATIR_ADI + " sayısı", "Analistler")):
             e = QLabel(ad)
             e.setObjectName("alanEtiket")
             g.addWidget(e, 0, c)
@@ -280,7 +282,7 @@ class AraKesinlikEkrani(MatrisEkrani):
         self.gun.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.gun.setButtonSymbols(QAbstractSpinBox.NoButtons)
         self.gun.setKeyboardTracking(False)       # '12' yazarken önce 1 güne düşmesin
-        self.gun.setToolTip("Her analistin kaç farklı günde ölçüm yaptığı")
+        self.gun.setToolTip("Her analistin kaç farklı günde ölçüm yaptığı" if self.SATIR_ADI == "Gün" else "Her analistin her derişimde kaç ölçüm yaptığı")
         self.gun.valueChanged.connect(self._gun_degisti)
         g.addWidget(self.gun, 1, 0)
         sat = QHBoxLayout()
@@ -417,8 +419,8 @@ class AraKesinlikEkrani(MatrisEkrani):
         if self._yukleniyor or yeni == self.tekrar:
             return
         silinecek = sum(1 for (s, _a), x in self.veri.items() if s != T for v in x[yeni:] if v is not None)
-        if silinecek and not sor(self, "Gün sayısını azalt",
-                                 "%d. günden sonraki %d ölçüm silinsin mi?" % (yeni, silinecek), "Sil", tehlike=True):
+        if silinecek and not sor(self, "%s sayısını azalt" % self.SATIR_ADI,
+                                 "%d. %s sonraki %d değer silinsin mi?" % (yeni, "günden" if self.SATIR_ADI == "Gün" else "ölçümden", silinecek), "Sil", tehlike=True):
             self.gun.blockSignals(True)
             self.gun.setValue(self.tekrar)
             self.gun.blockSignals(False)
@@ -614,4 +616,4 @@ class AraKesinlikEkrani(MatrisEkrani):
             return "eksik", "%d / %d kart tamamlandı" % (len(ds) - eksik, len(ds))
         if len(self.analistler) < ANALIST_EN_AZ:
             return "eksik", "En az %d analist olmalı" % ANALIST_EN_AZ
-        return "uygun", "UYGUN, %d analist, %d gün" % (len(self.analistler), self.tekrar)
+        return "uygun", "UYGUN, %d analist, %d %s" % (len(self.analistler), self.tekrar, "gün" if self.SATIR_ADI == "Gün" else "ölçüm")

@@ -10,6 +10,7 @@
 import datetime as dt
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QPushButton, QLineEdit, QSpinBox, QAbstractSpinBox,
                                QDateEdit)
 
@@ -24,77 +25,122 @@ TARIH = 8          # H sütunu
 
 
 class KisiOkumaPenceresi(OkumaPenceresi):
-    """Okunan değerlerin üstünde analistin tarihi, numune no'su ve numune sonucu"""
+    """Üstte tarih ve numune no; tabloda Excel'deki sırayla spiked teorik, numune, okunan ve geri kazanım.
+    Spiked teorik ve numune çoğunlukla her satırda aynıdır: ilk satıra yazılan, aynı duran alt satırlara da geçer."""
+    SUTUNLAR = (("Okuma", 72), ("Spiked teorik (mg/L)", 160), ("Numune (mg/L)", 132), ("Spiked okunan (mg/L)", 166), ("Geri kazanım", 120))
+    SPIKE, NUMUNE, OKUNAN, GK = 1, 2, 3, 4
 
     def _ek_alanlar(self, kok):
         e, kisa = self.ekran, self.ekran.analistler[self.a]
-        b = e.kisi[kisa]
-        self.tarih, self.no, self.numune = QDateEdit(), QLineEdit(b["no"]), QLineEdit(b["yazi"])
+        self._ek_ilk, self._ust = {}, {}
+        self.tarih, self.no = QDateEdit(), QLineEdit(e.kisi[kisa]["no"])
         self.tarih.setCalendarPopup(True)
         self.tarih.setDisplayFormat("dd.MM.yyyy")
         tarih_yaz(self.tarih, e.kisi_tarih.get(kisa) or dt.date.today())
         self.no.setPlaceholderText("ör. 26/HS-001")
-        self.numune.setPlaceholderText("0")
-        self.numune.setObjectName("girisKutu")
-        self.numune.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.numune.setToolTip("Spike eklenmemiş numunenin sonucu; bulunamadıysa 0 yazın")
-        self.numune.textChanged.connect(lambda _t: self._yenile())
         g = QGridLayout()
         g.setHorizontalSpacing(12)
         g.setVerticalSpacing(4)
-        for c, (ad, w, en) in enumerate((("Tarih", self.tarih, 0), ("Numune no", self.no, 1), ("Numune (mg/L)", self.numune, 0))):
-            l = QLabel(ad)
-            l.setObjectName("alanEtiket")
-            g.addWidget(l, 0, c)
+        for c, (ad, w) in enumerate((("Tarih", self.tarih), ("Numune no", self.no))):
+            et = QLabel(ad)
+            et.setObjectName("alanEtiket")
+            g.addWidget(et, 0, c)
             w.setFixedHeight(34)
-            if not en:
-                w.setFixedWidth(140 if c == 0 else 110)
             g.addWidget(w, 1, c)
-            g.setColumnStretch(c, en)
+        self.tarih.setFixedWidth(140)
+        g.setColumnStretch(1, 1)
         kok.addLayout(g)
 
-    def _numune_oku(self):
-        """(değer, geçerli mi)"""
-        b = self.ekran.kisi[self.ekran.analistler[self.a]]
-        if self.numune.text() == b["yazi"]:
-            return b["numune"], True
-        try:
-            return sayi_oku(self.numune.text()), True
-        except ValueError:
-            return None, False
+    def _ek_hucreler(self, r):
+        out = []
+        for c, v in ((self.SPIKE, self.ekran.satir_spike(self.a, r)), (self.NUMUNE, self.ekran.satir_numune(self.a, r))):
+            yazi = sayi_yazisi(v, 6) if v is not None else ""
+            self._ek_ilk[(r, c)] = (yazi, v)
+            if r == 0:
+                self._ust[c] = yazi
+            out.append(yazi)
+        return out
 
-    def _gk(self, v):
-        s, n = self.ekran.teorik(), self._numune_oku()[0]
-        return (v - n) / s if None not in (v, s, n) else None
+    def _hucre_degisti(self, it):
+        c = it.column()
+        if c in self._ust and it.row() == 0:
+            self.tablo.blockSignals(True)
+            for r in range(1, self.tablo.rowCount()):
+                if self.tablo.item(r, c).text() in ("", self._ust[c]):
+                    self.tablo.item(r, c).setText(it.text())
+            self.tablo.blockSignals(False)
+            self._ust[c] = it.text()
+        super()._hucre_degisti(it)
+
+    def _yapistir(self):
+        """Excel'den: sadece okunan; numune + okunan; teorik + numune + okunan; ya da okuma no ile başlayan blok"""
+        metin = QGuiApplication.clipboard().text()
+        en = max(len(x.split("\t")) for x in metin.replace("\r", "").split("\n"))
+        self.tablo.setCurrentCell(0, {1: self.OKUNAN, 2: self.NUMUNE, 3: self.SPIKE}.get(en, 0))
+        self.tablo.yapistir(metin)
+
+    def _ek_oku(self):
+        """({sütun: [satır satır değer]}, sayı olmayan hücreler). Boş satır, sütundaki ilk dolu değeri alır."""
+        out, hatali = {}, []
+        for c in (self.SPIKE, self.NUMUNE):
+            x = []
+            for r in range(self.tablo.rowCount()):
+                y, (yazi, v) = self.tablo.item(r, c).text(), self._ek_ilk[(r, c)]
+                try:
+                    x.append(v if y == yazi else sayi_oku(y))
+                except ValueError:
+                    x.append(None)
+                    hatali.append((r, c))
+            ilk = next((v for v in x if v is not None), None)
+            out[c] = [ilk if v is None and (r, c) not in hatali else v for r, v in enumerate(x)]
+        return out, hatali
+
+    def _gk(self, v, r):
+        x = self._ek_oku()[0]
+        return gk_hesapla(v, x[self.SPIKE][r], x[self.NUMUNE][r])
 
     def _yenile(self):
         super()._yenile()
-        n, gecerli = self._numune_oku()
-        stil_yenile(self.numune, hatali=not gecerli)
-        if not gecerli:
-            self.not_.setText("Numune sonucu sayı değil. Örnek: 0,007")
+        x, hatali = self._ek_oku()
+        self.tablo.blockSignals(True)
+        for k in self._ek_ilk:
+            self.tablo.item(*k).setData(Qt.BackgroundRole, QBrush(QColor(RENK["hata_acik"])) if k in hatali else None)
+        self.tablo.blockSignals(False)
+        self.tablo.viewport().update()
+        if hatali:
+            self.not_.setText("Kırmızı hücre sayı değil. Örnek: 0,007")
             self.tamam.setEnabled(False)
             self.sonraki.setEnabled(False)
-        elif n is None and any(v is not None for v in self._oku()[0]):
-            self.not_.setText("Numune sonucunu da yazın; bulunamadıysa 0 yazın.")
+        elif any(v is not None for v in self._oku()[0]):
+            if x[self.SPIKE][0] is None:
+                self.not_.setText("Spiked teorik değerini de yazın; ilk satıra yazınca hepsine gelir.")
+            elif x[self.NUMUNE][0] is None:
+                self.not_.setText("Numune sonucunu da yazın, bulunamadıysa 0. İlk satıra yazınca hepsine gelir.")
 
     def _ek_kaydet(self):
-        n, gecerli = self._numune_oku()
-        if not gecerli:
+        x, hatali = self._ek_oku()
+        if hatali:
+            self._yenile()
             return False
-        kisa = self.ekran.analistler[self.a]
+        e, kisa = self.ekran, self.ekran.analistler[self.a]
         # Excel'den kopyalanınca  "XX 25/NO-1"  gibi tırnaklı ve kısaltmalı gelir; sadece numune no'su kalsın
         no = self.no.text().replace('"', " ").split()
-        if len(no) > 1 and no[0] in {p["kisa"] for p in personel_listesi(self.ekran.ayarlar)} | set(self.ekran.analistler):
+        if len(no) > 1 and no[0] in {p["kisa"] for p in personel_listesi(e.ayarlar)} | set(e.analistler):
             no = no[1:]
-        self.ekran.kisi[kisa].update(no=" ".join(no), numune=n, yazi=self.numune.text().strip())
-        self.ekran.kisi_tarih[kisa] = tarih_oku(self.tarih)
+        e.kisi_miktarlari(self.a, x[self.SPIKE], x[self.NUMUNE])
+        e.kisi[kisa]["no"] = " ".join(no)
+        e.kisi_tarih[kisa] = tarih_oku(self.tarih)
         return True
+
+
+def gk_hesapla(okunan, spike, numune):
+    """Excel'deki formül: (okunan - numune) / spike"""
+    return (okunan - numune) / spike if None not in (okunan, spike, numune) and spike > 0 else None
 
 
 class GeriKazanimKisiEkrani(GeriKazanimEkrani):
     PENCERE = KisiOkumaPenceresi
-    KART_IPUCU = "Karta tıklayıp tarihi, numuneyi ve okunan değerleri yazın. Noktalar okumaların ortalama çevresindeki dağılımıdır."
+    KART_IPUCU = "Karta tıklayıp tarihi, spiked teorik, numune ve okunan değerleri yazın. Noktalar okumaların ortalama çevresindeki dağılımıdır."
     EK_SUTUN = ("Numune no", "Numune")
 
     def _bilgi_karti(self):
@@ -106,7 +152,7 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
         g.setVerticalSpacing(6)
         self.spike = QLineEdit()
         self.spike.setObjectName("girisKutu")
-        self.spike.setToolTip("Eklenen miktar (Excel'de Spiked Teorik)")
+        self.spike.setToolTip("Excel'de Spiked Teorik. Buraya yazınca bütün satırlara geçer;\nkarta tıklayıp satır satır da değiştirilebilir.")
         self.spike.textEdited.connect(lambda _t: self._miktar_degisti())
         self.teorik_yazi = QLabel()                 # AKM'de numune + spike gösterilir; burada spike'ın kendisi, ekrana konmaz
         self.gun = QSpinBox()
@@ -157,6 +203,9 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
 
     def _miktar_degisti(self):
         self._miktar_oku()
+        for b in self.kisi.values():             # üstteki değer bütün satırlara geçer
+            for x in b["satir"].values():
+                x.pop("spike", None)
         stil_yenile(self.spike, hatali="spike" in self.hatali)
         self._degisti()
 
@@ -164,18 +213,36 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
         s = self._miktar_oku()[1]
         return s if s and s > 0 else None
 
-    def gk_oku(self, a, v):
-        s, n = self.teorik(), self.kisi[self.analistler[a]]["numune"]
-        return (v - n) / s if None not in (v, s, n) else None
+    def satir_spike(self, a, r):
+        return self.kisi[self.analistler[a]]["satir"].get(r, {}).get("spike", self._miktar_oku()[1])
+
+    def satir_numune(self, a, r):
+        b = self.kisi[self.analistler[a]]
+        return b["satir"].get(r, {}).get("numune", b["numune"])
+
+    def kisi_miktarlari(self, a, spike, numune):
+        """Satır satır spike ve numune. Hepsinde aynı olan ortak değerde, farklı satırlar 'satir' içinde durur."""
+        b = self.kisi[self.analistler[a]]
+        b["numune"], b["yazi"], b["satir"] = numune[0], sayi_yazisi(numune[0], 6) if numune[0] is not None else "", {}
+        if self._miktar_oku()[1] is None and spike[0] is not None:
+            yazi = sayi_yazisi(spike[0], 6)
+            self._ilk_miktar["spike"] = (yazi, spike[0])
+            self.spike.setText(yazi)
+        ortak = self._miktar_oku()[1]
+        for r, (s, n) in enumerate(zip(spike, numune)):
+            x = {ad: v for ad, v, o in (("spike", s, ortak), ("numune", n, numune[0])) if v is not None and v != o}
+            if x:
+                b["satir"][r] = x
+
+    def gk_oku(self, a, v, r=0):
+        return gk_hesapla(v, self.satir_spike(a, r), self.satir_numune(a, r))
 
     def pencere_notu(self):
-        s = self.teorik()
-        return "Spike %s mg/L. Geri kazanım = (okunan − numune) / spike" % sayi_yazisi(s, 3) if s else \
-            "Önce spike değerini girin; geri kazanım ona göre hesaplanır"
+        return "Geri kazanım = (okunan − numune) / spiked teorik"
 
     @staticmethod
     def _bos_kisi():
-        return {"no": "", "numune": None, "yazi": "", "etiket": None}
+        return {"no": "", "numune": None, "yazi": "", "etiket": None, "satir": {}}
 
     def _kisi_ekle(self, kisa):
         self.kisi[kisa] = self._bos_kisi()
@@ -239,9 +306,13 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
                 if not self.analistler and not no:           # ilk analistin numunesi E başlığında
                     no = str(d(self.tanim["ilk_numune_hucresi"]) or "").strip()
                 e = [sayi(d("E%d" % i)) for i in range(r, son + 1)]
-                self._farkli |= len(set(e)) > 1
-                self.kisi[kisa] = {"no": no, "numune": e[0], "yazi": sayi_yazisi(e[0], 6) if e[0] is not None else "",
-                                   "etiket": (no, etiket) if self.analistler else None}
+                q = [sayi(d("D%d" % i)) for i in range(r, son + 1)]
+                n0 = next((x for x in e if x is not None), None)
+                self._farkli |= any(None in x and any(v is not None for v in x) for x in (e, q))
+                self.kisi[kisa] = {"no": no, "numune": n0, "yazi": sayi_yazisi(n0, 6) if n0 is not None else "",
+                                   "etiket": (no, etiket) if self.analistler else None,
+                                   "satir": {i: {k: v for k, v in (("numune", e[i] if e[i] != n0 else None), ("spike", q[i])) if v is not None}
+                                             for i in range(len(e))}}
                 t = excel_tarihinden(d("H%d" % r))
                 if t:
                     self.kisi_tarih[kisa] = t
@@ -252,7 +323,9 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
         for a, x in enumerate(okunan):
             self.veri[(0, a)] = x + [None] * (self.tekrar - len(x))
         s = [x for x in (sayi(d("D%d" % i)) for i in range(self.ilk, self.ort)) if x is not None]
-        self._farkli |= len(set(s)) > 1
+        for b in self.kisi.values():               # ortak spike'tan farklı olan satırlar kalsın
+            satir = {i: {k: v for k, v in x.items() if k != "spike" or v != s[0]} for i, x in b["satir"].items()}
+            b["satir"] = {i: x for i, x in satir.items() if x}
         yazi = sayi_yazisi(s[0], 6) if s else ""
         self._ilk_miktar = {"spike": (yazi, s[0] if s else None)}
         self.spike.setText(yazi)
@@ -269,8 +342,7 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
     def _uyariyi_yaz(self):
         m = []
         if self._farkli:
-            m.append("Excel'de aynı analistin satırlarında farklı numune ya da spike değerleri var. "
-                     "Kaydederseniz hepsine ilk satırdaki değer yazılır.")
+            m.append("Excel'de bazı satırların spiked teorik ya da numune değeri boş. Kaydederseniz diğer satırlardaki değer yazılır.")
         if any(v is not None for x in self.veri.values() for v in x or []) and not self._tam():
             m.append("Eksik giriş var. Sonuçlar spike, numune ve bütün okumalar girilince gösterilir.")
         self.uyari.setText("\n".join(m))
@@ -282,7 +354,8 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
 
     def _ek_yazilar(self, a):
         b = self.kisi[self.analistler[a]]
-        return [b["no"] or "–", sayi_yazisi(b["numune"], 4) if b["numune"] is not None else "–"]
+        n = {self.satir_numune(a, r) for r in range(self.tekrar)}
+        return [b["no"] or "–", "farklı" if len(n) > 1 else sayi_yazisi(b["numune"], 4) if b["numune"] is not None else "–"]
 
     def _etiket(self, a):
         """B hücresi: dokunulmadıysa dosyadaki yazı aynen (satır sonu dahil)"""
@@ -300,13 +373,12 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
             return out
         if not self._uyumlu():
             return out
-        spike = self._miktar_oku()[1]
         out[ilk_no] = self.kisi[self.analistler[0]]["no"] or None
         for a, kisa in enumerate(self.analistler):
             t = self.kisi_tarih.get(kisa)
             for i, v in enumerate(self._liste(0, a)):
                 r = self.ilk + a * self.tekrar + i
-                for c, x in (("B", self._etiket(a) if i == 0 else None), ("C", i + 1), ("D", spike), ("E", self.kisi[kisa]["numune"]),
+                for c, x in (("B", self._etiket(a) if i == 0 else None), ("C", i + 1), ("D", self.satir_spike(a, i)), ("E", self.satir_numune(a, i)),
                              ("F", v), ("H", (excel_tarihine(t) if onizleme else t) if t and i == 0 else None)):
                     out[(s, "%s%d" % (c, r))] = x
         return out

@@ -526,6 +526,11 @@ class MetotSayfasi(QWidget):
         if secimler:
             self.metot.veri.setdefault("secimler", {}).update(secimler)
             self.metot.kaydet()
+        # LOQ'da tabloya sığmayan / çıkarılan kişilere ait ölçümler (Kişiler düğmesi) bu bilgisayarda saklanır
+        yedek = {e.tanim["id"]: e.yedek_sakla() for e in self.veri_ekranlari if getattr(e, "yedek", None)}
+        if yedek != (self.metot.veri.get("loq_yedek") or {}):
+            self.metot.veri["loq_yedek"] = yedek
+            self.metot.kaydet()
         self._durum_yaz(("Excel kaydedildi. " if kk_hata else "Kaydedildi. ") + kk_mesaj if kk_mesaj else "Kaydedildi",
                         "hata" if kk_hata else "tamam")
         self.durum.setToolTip("\n".join(kaydedilen.values()))

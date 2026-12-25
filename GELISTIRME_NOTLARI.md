@@ -164,6 +164,10 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - `cekirdek/cihaz.py` okur ve LOQ'yu dağıtır, `arayuz/cihaz_penceresi.py` gösterir. Ekranı açan ayar: JSON'da `"cihaz": "loq" | "ta" | "tu"`.
 - Değer `Concentration` sütunundan alınır; absorbans kullanılmaz (bazı dosyalarda ondalığı kaymış). Tarih dosya adındaki ay_gün_yıl.
 - LOQ dağıtımı Excel'de formülle bağlı satırlara uyar (`bagli_satirlar`): aynı gruba aynı kişinin aynı günkü ölçümleri konur, formüllere yazılmaz.
+- LOQ'da tabloda olmayan ölçümler `ekran.yedek`'te, Kaydet'te metodun ayarındaki `loq_yedek`'te durur. Kişi çıkınca grup yarım kalabilir (sonu boş);
+  teyit formüllerinin baktığı satırların grubu (`teyit_satirlari`) yarım bırakılmaz.
+- TÜ'de her okuma bir satırdır (`SATIR_ADI = "Ölçüm"`); günde iki okuma olabilir.
+- Geri kazanımda satıra özel spike/numune `kisi[...]["satir"]` içinde; ortak değerler üstte.
 - Geri kazanım ve kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
 
 ## Klasör düzeni

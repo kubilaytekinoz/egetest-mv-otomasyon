@@ -585,14 +585,17 @@ class VeriEkrani(EkranIskeleti):
         # ---- ana tablo ----
         b = QLabel(tanim.get("tablo_baslik", "Ölçümler"))
         b.setObjectName("bolumBaslik")
-        if tanim.get("cihaz"):              # başlığın sağında "Cihazdan al"
-            from .cihaz_penceresi import cihaz_dugmesi
+        self.yedek = []                     # tabloya sığmayan ya da çıkarılan kişilere ait ölçümler: [{'x','tarih','kisa'}]
+        if self.secim and self.personel_sutunu is not None:              # başlığın sağında "Kişiler" ve "Cihazdan al"
+            from .cihaz_penceresi import cihaz_dugmesi, kisiler_dugmesi
             bw = QWidget()
             bs = QHBoxLayout(bw)
             bs.setContentsMargins(0, 0, 0, 0)
             bs.addWidget(b)
             bs.addStretch(1)
-            bs.addWidget(cihaz_dugmesi(self, tanim["cihaz"]))
+            bs.addWidget(kisiler_dugmesi(self))
+            if tanim.get("cihaz"):
+                bs.addWidget(cihaz_dugmesi(self, tanim["cihaz"]))
             b = bw
         ekle(b)
         kok.addSpacing(6)
@@ -749,6 +752,7 @@ class VeriEkrani(EkranIskeleti):
         self.hatali.clear()
         if self.secim:
             self._secim_yukle()
+            self.yedek = self._yedek_yukle()
         self._yukleniyor = False
         self.sonuclari_yenile()
         if self.giris_sutunlari:
@@ -993,6 +997,21 @@ class VeriEkrani(EkranIskeleti):
         out = {}
         for i, g in enumerate(grup):
             out.setdefault(g, []).append(i)
+        return self._araliklar(out)
+
+    def teyit_satirlari(self):
+        """Teyitte formülle bakılan ana satırlar; bunların bulunduğu grup yarım kalırsa teyidin kişisi boş çıkar"""
+        if not self.secim:
+            return []
+        f, s0, ilk, out = self.belge.hesap.formuller, self.tanim["sayfa"], self.tanim["ilk_satir"], []
+        for r in range(self.secim["ilk_satir"], self.secim["son_satir"] + 1):
+            m = re.match(r"=\$?[A-Z]+\$?(\d+)$", f.get((s0, "%s%d" % (self.secim["hedef_sutun"], r)), ""))
+            if m:
+                out.append(int(m.group(1)) - ilk)
+        return out
+
+    @staticmethod
+    def _araliklar(out):
         # aradaki satırlar da gruba girsin ki aynı kişinin ölçümleri bölünmesin
         return [list(range(x[0], x[-1] + 1)) for x in out.values() if len(x) > 1]
 
@@ -1001,25 +1020,50 @@ class VeriEkrani(EkranIskeleti):
         c = next(i for i, s in enumerate(self.tanim["sutunlar"]) if s.get("sutun") == self.secim["kaynak_sutun"])
         tc = self._tarih_sutunu()
         tarihler = {k["tarih"] for k in kayitlar if k}
-        self.tarih_hepsi.setChecked(len(tarihler) == 1)
         self._yukleniyor = True
+        if tc is not None:
+            self.tarih_hepsi.setChecked(len(tarihler) == 1)
+        self.secilenler, self.dosyadaki_secim = None, [None] * self._secim_satir_sayisi()     # eski teyit seçimi başka satırları gösterirdi
         for r, k in enumerate(kayitlar):
             self.tablo.item(r, c).setText(sayi_yazisi(k["x"], GIRIS_ONDALIK).strip() if k else "")
             self.hatali.discard((r, c))
             self._ilk[(r, c)] = (self.tablo.item(r, c).text(), k["x"] if k else None)
-            if k and k["tarih"] and tc is not None:
-                tarih_yaz(self.tablo.cellWidget(r, tc), k["tarih"])
+            if tc is not None:
+                ust = tarih_oku(self.tablo.cellWidget(r - 1, tc)) if r and self._formullu(self._hucre(r, self.tanim["sutunlar"][tc])) else dt.date.today()
+                tarih_yaz(self.tablo.cellWidget(r, tc), k["tarih"] if k and k["tarih"] else ust)
             if self.personel_sutunu is not None:
                 self._personel_doldur(self.tablo.cellWidget(r, self.personel_sutunu), k["kisa"] if k else None)
-        if len(tarihler) == 1:
-            tarih_yaz(self.bilgi_alanlari["tarih"], tarihler.pop())
+        if tc is not None:
+            if len(tarihler) == 1 and None not in tarihler:
+                tarih_yaz(self.bilgi_alanlari["tarih"], next(iter(tarihler)))
+            self._tarih_kilitleri(self.tarih_hepsi.isChecked())
         self._yukleniyor = False
-        self._tarih_kilitleri(self.tarih_hepsi.isChecked())
         self._ust_personeli_guncelle()
+        self._secim_ciz()
         self.sonuclari_yenile()
-        if self.secim:
+        if sum(k is not None for k in kayitlar) >= self._secim_satir_sayisi():
             self.rastgele_sec()
         self.degisti.emit()
+
+    def yedek_sakla(self):
+        """Kaydet'te metodun ayarlarına yazılır: tabloda olmayan ölçümler ve o andaki tablo"""
+        return {"ekran": [self._kayit(x) for x in self.olcum_kayitlari() if x["x"] is not None], "yedek": [self._kayit(x) for x in self.yedek]}
+
+    @staticmethod
+    def _kayit(x):
+        return [x["x"], x["tarih"].isoformat() if x["tarih"] else None, x["kisa"]]
+
+    def _yedek_yukle(self):
+        s = (getattr(self.belge.metot, "veri", {}).get("loq_yedek") or {}).get(self.tanim.get("id"))
+        if not s:
+            return []
+        yedek = list(s["yedek"])
+        ekran = [self._kayit(x) for x in self.olcum_kayitlari() if x["x"] is not None]
+        if ekran != s["ekran"]:                 # Excel başka yerde değişmiş: tabloya girmiş olanlar yedekte ikinci kez durmasın
+            for x in ekran:
+                if x in yedek:
+                    yedek.remove(x)
+        return [{"x": v, "tarih": dt.date.fromisoformat(t) if t else None, "kisa": k} for v, t, k in yedek]
 
     def _bagli_secim(self, dolu):
         """Rastgele seçim. Teyit satırında formül varsa ona uyulur: okunan değer '=D10' ise hep o ölçüm,
@@ -1149,6 +1193,7 @@ class VeriEkrani(EkranIskeleti):
             for c in self.giris_sutunlari:
                 if not self.tanim["sutunlar"][c].get("kalici"):
                     self.tablo.item(r, c).setText("")
+        self.yedek = []
         if self.secim:
             self.secilenler = None
             self.dosyadaki_secim = [None] * self._secim_satir_sayisi()
@@ -1173,7 +1218,9 @@ class VeriEkrani(EkranIskeleti):
                 out[(sayfa, self._hucre(r, s))] = per[r] or None
             if tc is not None:
                 d = tarih_oku(self.tablo.cellWidget(r, tc))
-                out[(sayfa, self._hucre(r, self.tanim["sutunlar"][tc]))] = excel_tarihine(d) if sadece_gecerli else d
+                if per and not per[r] and not any(self.tablo.item(r, c).text().strip() for c in self.giris_sutunlari):
+                    d = None                                              # ölçümü de kişisi de olmayan satırda tarih kalmasın
+                out[(sayfa, self._hucre(r, self.tanim["sutunlar"][tc]))] = excel_tarihine(d) if sadece_gecerli and d else d
         return {k: v for k, v in out.items() if not self._formullu(k[1])}
 
     def girisler(self):

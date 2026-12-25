@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # CİHAZDAN AL
-# LOQ, TA1 ve TÜ ekranlarındaki düğme. Cihazın .csv dosyaları seçilir, ne bulunduğu gösterilir, kişi seçilir;
+# LOQ, TA1 ve TÜ ekranlarındaki düğme. LOQ'daki "Kişiler" düğmesi de aynı pencereyi dosyasız açar (kişi çıkar / geri ekle).
+# Cihazın .csv dosyaları seçilir, ne bulunduğu gösterilir, kişi seçilir;
 # "Yerleştir" denince ekrana yazılır (Excel'e yine Kaydet ile geçer). Elle giriş olduğu gibi durur.
 # Dosyaların okunması: cekirdek/cihaz.py
 # ---------------------------------------------------------------------------
@@ -9,11 +10,12 @@ import datetime as dt
 import os
 import re
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QDateEdit, QFileDialog, QGridLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout, QLabel, QPushButton, QTableWidget,
+                               QTableWidgetItem, QHeaderView)
 
 from cekirdek import cihaz
-from cekirdek.personel import personel_listesi
+from .matris_ekrani import kisi_bul
 from .parcalar import _Pencere, ikon, uyar
 from .stil import RENK
 from .veri_ekrani import personel_doldur, sayi_yazisi, tarih_oku, tarih_yaz
@@ -73,7 +75,7 @@ class CihazPenceresi(_Pencere):
         g = QGridLayout()
         g.setHorizontalSpacing(14)
         g.setVerticalSpacing(6)
-        for c, ad in enumerate(("Dosya", "Tarih")):
+        for c, ad in enumerate(("Dosya", "Tarih") if dosyalar else ()):
             e = QLabel(ad)
             e.setObjectName("alanEtiket")
             g.addWidget(e, 0, c)
@@ -94,7 +96,8 @@ class CihazPenceresi(_Pencere):
             self.tarihler.append(t)
         g.setColumnStretch(0, 1)
         self.kok.addLayout(g)
-        self.kok.addSpacing(6)
+        if dosyalar:
+            self.kok.addSpacing(6)
         s = QGridLayout()
         s.setHorizontalSpacing(14)
         s.setVerticalSpacing(4)
@@ -108,8 +111,9 @@ class CihazPenceresi(_Pencere):
                 self.kisi.addItem(k, k)
         self.kisi.setFixedHeight(34)
         self.kisi.activated.connect(lambda _i: self.hazirla())
-        s.addWidget(e, 0, 0)
-        s.addWidget(self.kisi, 1, 0)
+        if dosyalar:
+            s.addWidget(e, 0, 0)
+            s.addWidget(self.kisi, 1, 0)
         s.setColumnStretch(0, 1)
         self.kok.addLayout(s)
         self.ek_secenek()
@@ -160,7 +164,8 @@ class CihazPenceresi(_Pencere):
                     f.setBold(True)
                     it.setFont(f)
                 t.setItem(r, c, it)
-        t.setFixedHeight(32 + SATIR * min(len(satirlar), 11) + 4)
+        self.tablo_boyu = 32 + SATIR * min(len(satirlar), 11) + 4
+        t.setFixedHeight(self.tablo_boyu)
 
     def bitir(self, notlar, uyarilar, hazir):
         atlanan = [a for d in self.dosyalar for a in d["atlanan"]]
@@ -170,8 +175,23 @@ class CihazPenceresi(_Pencere):
         self.not_.setVisible(bool(notlar))
         self.uyari.setText("\n".join(uyarilar))
         self.uyari.setVisible(bool(uyarilar))
-        self.tamam.setEnabled(bool(hazir and self.kisi.currentData()))
-        self.adjustSize()
+        self.tamam.setEnabled(bool(hazir and (self.kisi.currentData() or not self.dosyalar)))
+        self._boyutla()
+        QTimer.singleShot(0, self, self._boyutla)        # yeni eklenen kutular yerleştikten sonra bir daha
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._boyutla()
+
+    def _boyutla(self):
+        """Pencere, satıra bölünen yazılarla birlikte tam sığacak yükseklikte olur; ekrandan uzunsa tablo kaydırılır"""
+        yuk = lambda: (self.kok.invalidate(), self.kok.activate(), self.kok.totalHeightForWidth(self.GENIS))[2]      # noqa: E731
+        ekran = self.screen().availableGeometry().height() - 60
+        self.tablo.setFixedHeight(self.tablo_boyu)
+        fazla = yuk() - ekran
+        if fazla > 0:
+            self.tablo.setFixedHeight(max(32 + SATIR * 4 + 4, self.tablo_boyu - fazla))
+        self.setFixedHeight(yuk())
 
 
 # ---------------------------------------------------------------------------
@@ -246,136 +266,245 @@ class TaPenceresi(MatrisCihaz):
 
 
 class TuPenceresi(MatrisCihaz):
+    """Seçilen dosyalardaki bütün okumalar alınır: her okuma Excel'de bir satır. Bir günde iki okuma varsa
+    aynı tarihle iki satır olur."""
     BASLIK = "Cihazdan al: TÜ"
 
-    def ek_secenek(self):
-        """Günde birden çok okuma varsa hangisinin yazılacağı sorulur; program kendi seçmez. Son seçim hatırlanır."""
-        x, _ = cihaz.derisim_esle(self.dosyalar, self.ekran.seviye_adlari)
-        self.coklu = max(len(cihaz.derisim_esle([d], self.ekran.seviye_adlari)[0][s]) for d in self.dosyalar for s in range(len(x)))
-        self.hangi = QComboBox()
-        self.hangi.addItem("Seçin", None)
-        for i in range(self.coklu):
-            self.hangi.addItem("%d. okuma" % (i + 1), i)
-        self.hangi.addItem("Ortalaması", "ort")
-        self.hangi.setFixedHeight(34)
-        self.hangi.setCurrentIndex(max(0, self.hangi.findData((getattr(self.ekran.belge.metot, "veri", None) or {}).get("cihaz_okuma"))))
-        self.hangi.activated.connect(lambda _i: self.hazirla())
-        if self.coklu > 1:
-            e = QLabel("Günde %d okuma var, hangisi yazılsın?" % self.coklu)
-            e.setObjectName("alanEtiket")
-            self.secenekler.addWidget(e, 0, 1)
-            self.secenekler.addWidget(self.hangi, 1, 1)
-            self.secenekler.setColumnStretch(1, 1)
+    def _secenek(self, satir, sutun, ad, liste):
+        e, k = QLabel(ad), QComboBox()
+        e.setObjectName("alanEtiket")
+        for yazi, deger in liste:
+            k.addItem(yazi, deger)
+        k.setFixedHeight(34)
+        k.activated.connect(lambda _i: self.hazirla())
+        self.secenekler.addWidget(e, satir, sutun)
+        self.secenekler.addWidget(k, satir + 1, sutun)
+        return e, k
 
-    def _gunler(self):
-        """[(dosya sırası, Excel'deki gün satırı ya da None)]: dosyadaki TÜ1, TÜ2 numarası; yoksa kişinin ilk boş günleri"""
+    def ek_secenek(self):
+        self.eski_etiket, self.eski_sec = self._secenek(2, 0, "Bu kişinin ekrandaki ölçümleri", [
+            ("Kalsın, yenileri altına ekle", "ekle"), ("Silinsin, sadece dosyadakiler yazılsın", "sil")])
+        self.sigma_etiket, self.sigma = self._secenek(4, 0, "", [("", None)])
+
+    def _eskiler(self):
+        """Kişinin ekranda dolu olan satırları: [(tarih, [değerler])]"""
         e, k = self.ekran, self.kisi.currentData()
-        a = e.analistler.index(k) if k in e.analistler else None
-        dolu = {r for r in range(e.tekrar) if a is not None and any((e._liste(s, a))[r] is not None for s in range(e.seviye_sayisi))}
-        alinan, out = {d["gun"] - 1 for d in self.dosyalar if d["gun"]}, []
-        for d in self.dosyalar:
-            r = d["gun"] - 1 if d["gun"] else next((r for r in range(e.tekrar) if r not in dolu | alinan), None)
-            if r is not None:
-                alinan.add(r)
-            out.append(r if r is not None and 0 <= r < e.tekrar else None)
-        return out
+        if k not in e.analistler:
+            return []
+        a = e.analistler.index(k)
+        t, v = e._liste("tarih", a), [e._liste(s, a) for s in range(e.seviye_sayisi)]
+        return [(t[r], [x[r] for x in v]) for r in range(e.tekrar) if any(x[r] is not None for x in v)]
 
     def hazirla(self):
-        e, sec = self.ekran, self.hangi.currentData() if self.coklu > 1 else 0
-        self.gunler, self.sonuc, yok, satir = self._gunler(), [], [], []
-        for d, t, r in zip(self.dosyalar, self.tarihler, self.gunler):
+        e, yok, yeni, gunde = self.ekran, [], [], {}
+        eski = self._eskiler()
+        self.eski_etiket.setVisible(bool(eski))
+        self.eski_sec.setVisible(bool(eski))
+        if eski and self.eski_sec.currentData() == "sil":
+            eski = []
+        kalan, ayni = list(eski), 0
+        for d, t in zip(self.dosyalar, self.tarihler):
             x, y = cihaz.derisim_esle([d], e.seviye_adlari)
             yok += y
-            deger = []
-            for o in x:
-                v = [q["sonuc"] for q in o]
-                deger.append(None if not v or sec is None else round(sum(v) / len(v), 4) if sec == "ort" else v[sec] if sec < len(v) else None)
-            self.sonuc.append(deger)
-            goster = [sayi_yazisi(v, 4) if v is not None else " / ".join(sayi_yazisi(q["sonuc"], 4) for q in o) or "–" for v, o in zip(deger, x)]
-            satir.append(["%d. gün" % (r + 1) if r is not None else "Yer yok", tarih_oku(t).strftime("%d.%m.%Y")] + goster)
-        self.tabloyu_yaz(["Gün", "Tarih"] + e.seviye_adlari, satir)
-        notlar, uy = self.kisi_notu([(s, r) for r, x in zip(self.gunler, self.sonuc) if r is not None for s, v in enumerate(x) if v is not None])
-        if sec is None:
-            notlar.append("Hangi okumanın yazılacağını seçin.")
-        if None in self.gunler:
-            uy.append("Excel'de kişi başına %d gün var. Fazla dosya için önce üstteki gün sayısını artırın." % e.tekrar)
-        cift = {r for r in self.gunler if r is not None and self.gunler.count(r) > 1}
-        if cift:
-            uy.append("Aynı güne ait birden çok dosya seçildi: TÜ%s." % ", TÜ".join(str(r + 1) for r in sorted(cift)))
+            for i in range(max(len(o) for o in x)):
+                s = (tarih_oku(t), [o[i]["sonuc"] if i < len(o) else None for o in x])
+                gunde[s[0]] = gunde.get(s[0], 0) + 1
+                if s in kalan:                       # aynı dosya ikinci kez seçildiyse satır çoğalmasın
+                    kalan.remove(s)
+                    ayni += 1
+                else:
+                    yeni.append(s)
+        n, cap = len(eski) + len(yeni), e.tekrar
+        # sığmıyorsa ne yapılacağını kullanıcı seçer
+        tasti, onceki = n > cap, self.sigma.currentData()
+        self.sigma_etiket.setVisible(tasti)
+        self.sigma.setVisible(tasti)
+        if tasti:
+            self.sigma_etiket.setText("%d ölçüm var, Excel'de kişi başına %d satır var" % (n, cap))
+            self.sigma.clear()
+            for yazi, d in [("Seçin", None)] + ([("Satır sayısını %d yap" % n, "artir")] if n <= e.gun.maximum() else []) + [("Baştan %d tanesini al" % cap, "ilk")]:
+                self.sigma.addItem(yazi, d)
+            self.sigma.setCurrentIndex(max(0, self.sigma.findData(onceki)))
+        karar = self.sigma.currentData() if tasti else None
+        self.satirlar = (eski + yeni)[:cap if karar == "ilk" else None]
+        self.tabloyu_yaz(["Ölçüm", "Tarih"] + e.seviye_adlari, [
+            [str(i + 1), t.strftime("%d.%m.%Y") if t else "–"] + [sayi_yazisi(v, 4) if v is not None else "–" for v in x]
+            for i, (t, x) in enumerate(self.satirlar)], koyu=range(len(eski), n) if eski else ())
+        k, notlar, uy = self.kisi.currentData(), [], []
+        if not k:
+            notlar.append("Kişiyi seçin.")
+        elif k not in e.analistler:
+            notlar.append("%s bu adıma yeni analist olarak eklenecek." % k)
+        notlar.append("%d dosyadan %d okuma alındı.%s%s" % (len(self.dosyalar), sum(gunde.values()),
+                      " Bir günde birden çok okuma varsa hepsi aynı tarihle alt alta yazılır." if max(gunde.values(), default=0) > 1 else "",
+                      " Kalın olanlar yeni." if eski and yeni else ""))
+        if karar == "artir":
+            uy.append("Satır sayısı bütün analistlerde %d olur; diğerlerinin yeni satırları boş kalır." % n)
+        if ayni:
+            uy.append("%d okuma zaten ekranda, bir daha yazılmayacak." % ayni)
         if yok:
             uy.append("Derişimi bu metotta olmayan okumalar alınmadı: %s." % ", ".join(yok))
-        self.bitir(notlar, uy, sec is not None and None not in self.gunler and not cift)
+        self.bitir(notlar, uy, yeni and (karar or not tasti))
 
     def yerlestir(self):
-        e = self.ekran
+        e, satirlar = self.ekran, self.satirlar
+        if len(satirlar) > e.tekrar:
+            e.gun.setValue(len(satirlar))
         a = self.kisi_yeri()
-        gun = e._liste("tarih", a)
-        for r, t, x in zip(self.gunler, self.tarihler, self.sonuc):
-            gun[r] = tarih_oku(t)
-            for s, v in enumerate(x):
-                if v is not None:
-                    e.veri[(s, a)] = e._liste(s, a)
-                    e.veri[(s, a)][r] = v
-        e.veri[("tarih", a)] = gun
-        m = getattr(e.belge, "metot", None)
-        if self.coklu > 1 and m is not None and hasattr(m, "veri") and m.veri.get("cihaz_okuma") != self.hangi.currentData():
-            m.veri["cihaz_okuma"] = self.hangi.currentData()
-            m.kaydet()
+        bos = [None] * (e.tekrar - len(satirlar))
+        e.veri[("tarih", a)] = [t for t, _x in satirlar] + bos
+        for s in range(e.seviye_sayisi):
+            e.veri[(s, a)] = [x[s] for _t, x in satirlar] + bos
         e._degisti()
 
 
 class LoqPenceresi(CihazPenceresi):
+    """Dosyayla açılırsa yeni ölçümleri ekler; dosyasız açılırsa ("Kişiler") sadece kimlerin ölçümlerinin duracağı seçilir.
+    Tabloya sığmayan ve çıkarılan kişilere ait ölçümler atılmaz, ekran.yedek'te saklanır (veri_ekrani.py)."""
     BASLIK = "Cihazdan al: LOQ"
+
+    def __init__(self, ekran, dosyalar=()):
+        if not dosyalar:
+            self.BASLIK = "LOQ'daki kişiler"
+        self.eski = [dict(x, ekranda=True) for x in ekran.olcum_kayitlari() if x["x"] is not None]
+        self.yedek = [dict(x) for x in ekran.yedek]
+        self.kutular, self.koru = {}, not dosyalar
+        self.ilk_secim = {x["kisa"] for x in self.eski}
+        super().__init__(ekran, list(dosyalar))
 
     def ek_secenek(self):
         self.karistir = QPushButton("Yeniden karıştır")
         self.karistir.setObjectName("ikinciDugme")
         self.karistir.setCursor(Qt.PointingHandCursor)
         self.karistir.setAutoDefault(False)
-        self.karistir.clicked.connect(self.hazirla)
-        self.secenekler.addWidget(self.karistir, 1, 1)
+        self.karistir.clicked.connect(self._karistir)
+        if self.dosyalar:
+            self.secenekler.addWidget(self.karistir, 1, 1)
+        self.kok.addSpacing(6)
+        e = QLabel("Kimlerin ölçümleri kullanılsın?")
+        e.setObjectName("alanEtiket")
+        self.kok.addWidget(e)
+        kart = QFrame()
+        kart.setObjectName("bilgiKart")
+        self.liste = QGridLayout(kart)
+        self.liste.setContentsMargins(14, 10, 14, 10)
+        self.liste.setVerticalSpacing(8)
+        self.liste.setColumnStretch(0, 1)
+        self.kok.addWidget(kart)
 
-    def hazirla(self):
-        e, k = self.ekran, self.kisi.currentData()
-        eski = [x for x in e.olcum_kayitlari() if x["x"] is not None]
-        kalan = [(x["x"], x["tarih"], x["kisa"]) for x in eski]
+    def _karistir(self):
+        self.koru = False
+        self.hazirla(karistir=True)
+
+    def _yeniler(self):
+        """Dosyadaki ölçümler; ekranda ya da saklananlarda olan ikinci kez alınmaz"""
+        k = self.kisi.currentData()
+        kalan = [(x["x"], x["tarih"], x["kisa"]) for x in self.eski + self.yedek]
         yeni, tekrar = [], 0
         for d, t in zip(self.dosyalar, self.tarihler):
             for o in d["okumalar"]:
                 y = (o["sonuc"], tarih_oku(t), k)
-                if y in kalan:                       # aynı dosya ikinci kez seçildiyse ölçümler çoğalmasın
+                if y in kalan:
                     kalan.remove(y)
                     tekrar += 1
                 else:
                     yeni.append({"x": y[0], "tarih": y[1], "kisa": k, "yeni": True})
+        return yeni, tekrar
+
+    def _kisileri_ciz(self, havuz):
+        """Ad soyadla işaret kutuları; ekrandakiler işaretli, daha önce çıkarılanlar işaretsiz gelir"""
+        yeni_kisi = self.kisi.currentData() if self.dosyalar else None
+        secili = {k: c.isChecked() for k, (c, _s) in self.kutular.items()}
+        for c, s in self.kutular.values():
+            for w in (c, s):
+                self.liste.removeWidget(w)
+                w.hide()
+                w.deleteLater()
+        self.kutular = {}
+        for k in dict.fromkeys(x["kisa"] for x in havuz):
+            p = kisi_bul(self.ekran.ayarlar, k) if k else None
+            c = QCheckBox("%s  –  %s" % (k, p["ad"]) if p else k or "Kişisi yazılmamış")
+            c.setChecked(secili.get(k, k in self.ilk_secim) or (k == yeni_kisi and k not in secili))
+            c.toggled.connect(lambda _x: self.hazirla())
+            s = QLabel("%d ölçüm" % sum(x["kisa"] == k for x in havuz))
+            s.setObjectName("ipucu")
+            r = len(self.kutular)
+            self.liste.addWidget(c, r, 0)
+            self.liste.addWidget(s, r, 1, Qt.AlignRight)
+            c.show()
+            s.show()
+            self.kutular[k] = (c, s)
+
+    def hazirla(self, karistir=False):
+        e, k = self.ekran, self.kisi.currentData()
+        yeni, tekrar = self._yeniler() if k or not self.dosyalar else ([], 0)
+        self.havuz = self.eski + self.yedek + yeni
+        anahtar = [(x["kisa"], sum(y["kisa"] == x["kisa"] for y in self.havuz)) for x in self.havuz]
+        if anahtar != getattr(self, "_anahtar", None):
+            self._anahtar = anahtar
+            self._kisileri_ciz(self.havuz)
+        secili = {q for q, (c, _s) in self.kutular.items() if c.isChecked()}
+        aday = [x for x in self.havuz if x["kisa"] in secili]
         n = e.tablo.rowCount()
-        self.sonuc = cihaz.loq_dagit(eski + yeni, n, e.bagli_satirlar()) if k else None
-        notlar, uy = [], []
-        if not k:
-            notlar.append("Kişiyi seçin; ölçümler ona göre dağıtılır.")
-        elif not yeni:
-            uy.append("Bu dosyadaki ölçümler zaten ekranda.")
-        elif self.sonuc is None:
-            uy.append("Excel'de bazı satırların tarihi formülle birbirine bağlı (ilk 4 satır gibi) ve oraya aynı kişinin aynı günkü yeterli ölçümü yok. "
-                      "Değerleri elle girin.")
+        degisti = secili != self.ilk_secim or karistir
+        if self.dosyalar and not k:
+            self.sonuc = None
+        elif not self.dosyalar and not degisti:
+            self.sonuc = [dict(x, ekranda=True) if x["x"] is not None else None for x in e.olcum_kayitlari()]
         else:
-            sayi = {}
-            for x in self.sonuc:
-                if x:
-                    sayi[x["kisa"]] = sayi.get(x["kisa"], 0) + 1
-            notlar.append("Ekrandaki %d ve dosyadaki %d ölçümden rastgele %d tanesi: %s. Kalın olanlar yeni." % (
-                len(eski), len(yeni), sum(sayi.values()), ", ".join("%s %d" % q for q in sayi.items())))
-            notlar.append("Yerleştirince LOQ teyit için de yeniden seçim yapılır.")
-        if tekrar and yeni:
-            uy.append("%d ölçüm zaten ekranda olduğu için bir kez sayıldı." % tekrar)
-        goster = self.sonuc or [dict(x) for x in (eski + yeni)[:n]]
-        if self.sonuc is None:
-            goster = yeni
+            self.sonuc = cihaz.loq_dagit(aday, n, e.bagli_satirlar(), e.teyit_satirlari(), self.koru)
+        notlar, uy, sayi = [], [], {}
+        for x in self.sonuc or []:
+            if x:
+                sayi[x["kisa"]] = sayi.get(x["kisa"], 0) + 1
+        dolu = sum(sayi.values())
+        if self.dosyalar and not k:
+            notlar.append("Ölçümleri yapanı seçin; satırlar ona göre dağıtılır.")
+        elif not secili:
+            uy.append("En az bir kişi işaretli olmalı.")
+        elif self.sonuc is None:
+            uy.append("Bu kadar kişiye %d satırda yer yok." % n)
+        else:
+            notlar.append("%d ölçümden %d tanesi tabloda: %s.%s" % (len(aday), dolu, ", ".join("%s %d" % (a or "?", b) for a, b in sayi.items()),
+                          " Kalın olanlar yeni." if any(x and not x.get("ekranda") for x in self.sonuc) else ""))
+            if degisti or self.dosyalar:
+                notlar.append("Tabloya girmeyen ölçümler silinmez, bu bilgisayarda saklanır. LOQ teyit seçimi yenilenir.")
+            if dolu < n:
+                uy.append("%d satır boş kalıyor. Yeni ölçüm ekleyebilir ya da elle girebilirsiniz." % (n - dolu))
+            if len(secili) < 2:
+                uy.append("Validasyon en az iki kişiyle yapılır.")
+            if self.dosyalar and not yeni:
+                uy.append("Dosyadaki ölçümler daha önce alınmış.")
+            elif tekrar:
+                uy.append("%d ölçüm daha önce alındığı için bir kez sayıldı." % tekrar)
+        goster = self.sonuc or []
         self.tabloyu_yaz(["No", "Okunan", "Tarih", "Analizi yapan"], [[str(i + 1)] + (["", "", ""] if x is None else [
             sayi_yazisi(x["x"], 4), x["tarih"].strftime("%d.%m.%Y") if x["tarih"] else "", x["kisa"] or "–"]) for i, x in enumerate(goster)],
-            koyu={i for i, x in enumerate(goster) if x and x.get("yeni") and self.sonuc})
-        self.karistir.setEnabled(self.sonuc is not None and len(eski) + len(yeni) > n)
-        self.bitir(notlar, uy, self.sonuc is not None and yeni)
+            koyu={i for i, x in enumerate(goster) if x and not x.get("ekranda")})
+        self.karistir.setEnabled(self.sonuc is not None and len(aday) > n)
+        self.bitir(notlar, uy, self.sonuc is not None and secili and (degisti or yeni))
 
     def yerlestir(self):
+        tabloda = {id(x) for x in self.sonuc if x}
+        self.ekran.yedek = [{a: x[a] for a in ("x", "tarih", "kisa")} for x in self.havuz if id(x) not in tabloda]
         self.ekran.olcumleri_yaz(self.sonuc)
+
+
+def kisiler_dugmesi(ekran):
+    d = QPushButton("Kişiler")
+    d.setIcon(ikon("kisi", RENK["vurgu"]))
+    d.setObjectName("metinDugme")
+    d.setCursor(Qt.PointingHandCursor)
+    d.setToolTip("Bir kişinin ölçümlerini çıkarın ya da daha önce çıkarılanı geri ekleyin")
+    d.clicked.connect(lambda: kisileri_sec(ekran))
+    return d
+
+
+def kisileri_sec(ekran):
+    if not (ekran.yedek or any(x["x"] is not None for x in ekran.olcum_kayitlari())):
+        uyar(ekran, "Henüz ölçüm yok", "Önce ölçümleri elle girin ya da cihazdan alın.")
+        return
+    p = LoqPenceresi(ekran)
+    p.exec()
+    if p.secilen:
+        p.yerlestir()

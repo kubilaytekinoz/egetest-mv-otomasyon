@@ -110,15 +110,18 @@ def derisim_esle(dosyalar, seviyeler):
 # ---------------------------------------------------------------------------
 # LOQ: eldeki ve yeni ölçümlerden satırları rastgele doldurma
 # ---------------------------------------------------------------------------
-def loq_dagit(havuz, satir_sayisi, bagli, rastgele=random):
-    """havuz: [{'x','tarih','kisa', ...}]. bagli: Excel'de formülle birbirine bağlı satır grupları ([[0,1,2,3],[5,6]]);
-    aynı gruptaki satırlar aynı kişinin aynı günkü ölçümü olur. Herkesten en az bir ölçüm, kişi sayıları olabildiğince eşit.
-    Döner: satır sırasıyla kayıtlar (ölçüm azsa kalanlar None) ya da None (bağlı satırlara uyan dağılım yok)."""
-    n = min(satir_sayisi, len(havuz))
+def loq_dagit(havuz, satir_sayisi, bagli, tam=(), koru=False, rastgele=random):
+    """havuz: [{'x','tarih','kisa', ...}].
+    bagli: Excel'de formülle birbirine bağlı satır grupları ([[0,1,2,3],[5,6]]); aynı gruptaki satırlar aynı kişinin aynı
+           günkü ölçümü olur. Yetmezse grubun sonu boş kalır. tam: yarım kalmaması gereken satırlar (teyit formülleri bakıyor).
+    koru:  ekranda duranlar ("ekranda": True) önce alınır; kişi çıkarırken kalanlar boşuna değişmesin diye.
+    Olabildiğince çok satır dolar, herkesten en az bir ölçüm olur, kişi sayıları birbirine yakındır.
+    Döner: satır sırasıyla kayıtlar (boş satır None) ya da None (herkese yer yok)."""
+    if not havuz:
+        return [None] * satir_sayisi
     bloklar, r = [], 0
-    while r < n:
+    while r < satir_sayisi:
         g = next((sorted(b) for b in bagli if r in b), [r])
-        g = [x for x in g if x < n]
         bloklar.append(g)
         r = g[-1] + 1
     gruplar = {}
@@ -127,30 +130,40 @@ def loq_dagit(havuz, satir_sayisi, bagli, rastgele=random):
     kisiler = {k for k, _ in gruplar}
     en, en_puan = None, None
     for _ in range(3000):
-        kalan, sec = {g: len(v) for g, v in gruplar.items()}, [None] * len(bloklar)
+        kalan, sec = {g: len(v) for g, v in gruplar.items()}, [(None, 0)] * len(bloklar)
         for b in sorted(range(len(bloklar)), key=lambda i: (-len(bloklar[i]), rastgele.random())):
-            aday = [g for g, m in kalan.items() if m >= len(bloklar[b])]
-            if not aday:
-                break
-            sec[b] = rastgele.choice(aday)
-            kalan[sec[b]] -= len(bloklar[b])
-        if None in sec:
-            continue
+            tamam = [g for g, m in kalan.items() if m >= len(bloklar[b])]
+            aday = tamam or [g for g, m in kalan.items() if m]
+            if tamam or aday and rastgele.random() < .5:        # tam dolmuyorsa bazı denemelerde boş bırak, sonrakine kalsın
+                g = rastgele.choice(aday)
+                sec[b] = (g, min(kalan[g], len(bloklar[b])))
+                kalan[g] -= sec[b][1]
         say = {k: 0 for k in kisiler}
-        for b, g in zip(bloklar, sec):
-            say[g[0]] += len(b)
-        eksik = sum(v == 0 for v in say.values())
-        puan = (eksik, max(say.values()) - min(say.values()), sum(a != b for a, b in zip(sec, sec[1:])), rastgele.random())
+        for g, m in sec:
+            if g:
+                say[g[0]] += m
+        dolu = [m > j for (g, m), b in zip(sec, bloklar) for j in range(len(b))]
+        son = max(i for i, d in enumerate(dolu) if d)
+        yarim = sum(0 < m < len(b) for (_g, m), b in zip(sec, bloklar) if set(b) & set(tam))
+        sira = [g for g, _m in sec if g]
+        puan = (sum(v == 0 for v in say.values()), yarim, -sum(dolu), dolu[:son].count(False), max(say.values()) - min(say.values()),
+                sum(a != b for a, b in zip(sira, sira[1:])), rastgele.random())
         if en_puan is None or puan < en_puan:
             en, en_puan = sec, puan
-    if en is None or en_puan[0]:
+    if en_puan[0]:
         return None
-    secili = {}
-    for b, g in zip(bloklar, en):
-        secili[g] = secili.get(g, 0) + len(b)
-    sira = {g: sorted(rastgele.sample(gruplar[g], m)) for g, m in secili.items()}
+    sayi = {}
+    for g, m in en:
+        sayi[g] = sayi.get(g, 0) + m
+    sira = {}
+    for g, m in sayi.items():
+        if g:
+            x = rastgele.sample(gruplar[g], len(gruplar[g]))
+            if koru:
+                x.sort(key=lambda i: not havuz[i].get("ekranda"))
+            sira[g] = sorted(x[:m])
     out = [None] * satir_sayisi
-    for b, g in zip(bloklar, en):
-        for r in b:
+    for b, (g, m) in zip(bloklar, en):
+        for r in b[:m]:
             out[r] = havuz[sira[g].pop(0)]
     return out

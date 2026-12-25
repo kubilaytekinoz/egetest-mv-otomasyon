@@ -178,18 +178,22 @@ kontrol("geri kazanım: numune no, sonuç, tarih okundu", all(p0[k]["no"] and gk
 
 
 def pencere_doldur(p, no, num, tarih, deger):
-    p.no.setText(no); p.numune.setText(num); from_ = tarih; p.tarih.setDate(from_)
+    p.no.setText(no); p.tarih.setDate(tarih)
+    p.tablo.item(0, p.NUMUNE).setText(num)                 # ilk satır hepsine geçer
     for r, v in enumerate(deger):
-        p.tablo.item(r, 1).setText(v)
+        p.tablo.item(r, p.OKUNAN).setText(v)
     p._kabul()
 
 
 gk._kisi_ekle("DK")
 from arayuz.geri_kazanim_kisi import KisiOkumaPenceresi
 from PySide6.QtCore import QDate
+from PySide6.QtGui import QGuiApplication
 p = KisiOkumaPenceresi(gk, 3, gk)
-p.numune.setText("abc")
+p.tablo.item(0, p.NUMUNE).setText("abc")
 kontrol("hatalı numune kaydedilemiyor", not p.tamam.isEnabled())
+kontrol("pencerede Excel'deki sütunlar: spiked teorik, numune, okunan", [p.tablo.horizontalHeaderItem(c).text() for c in range(5)]
+        == ["Okuma", "Spiked teorik (mg/L)", "Numune (mg/L)", "Spiked okunan (mg/L)", "Geri kazanım"] and p.tablo.item(6, p.SPIKE).text() == "1")
 pencere_doldur(p, '"DK 26/HS-09"', "0,01", QDate(2026, 1, 15), ["1,01", "0,99", "1,02", "0,98", "1", "1,03", "0,97"])
 p2 = KisiOkumaPenceresi(gk, 0, gk); p2.show(); bekle(4); p2.grab().save(os.path.join(G, "gkpencere.png")); p2.close()
 gk._degisti(); bekle(); s.kaydet(); bekle(); h = hs(yol); shutil.copy(yol, os.path.join(G, "gk4.xlsx"))
@@ -200,6 +204,18 @@ kontrol("geri kazanım 4 kişi: etiket, tarih, numune", h.deger("GERİ KAZANIM",
         and h.deger("GERİ KAZANIM", "H25") == (dt.date(2026, 1, 15) - dt.date(1899, 12, 30)).days and h.deger("GERİ KAZANIM", "H26") is None
         and h.deger("GERİ KAZANIM", "E3") == orj.deger("GERİ KAZANIM", "E3") and h.deger("GERİ KAZANIM", "B11") == orj.deger("GERİ KAZANIM", "B11"))
 kontrol("bütçe geri kazanımı izliyor", yakin(h.deger("BELİRSİZLİK", "D11"), sat("F", 11)) and yakin(h.deger("BELİRSİZLİK-ÖRN YOK", "D10"), sat("F", 11)))
+# satır satır farklı spike ve numune: Excel'e o satıra yazılır, ötekiler değişmez, geri okununca aynı
+p = KisiOkumaPenceresi(gk, 3, gk)
+p.tablo.item(2, p.SPIKE).setText("2"); p.tablo.item(4, p.NUMUNE).setText("0,07"); p._kabul()
+gk._degisti(); bekle(); s.kaydet(); bekle(); h = hs(yol)
+kontrol("satıra özel spike ve numune", [h.deger("GERİ KAZANIM", "D%d" % r) for r in range(25, 32)] == [1, 1, 2, 1, 1, 1, 1]
+        and [h.deger("GERİ KAZANIM", "E%d" % r) for r in range(25, 32)] == [.01] * 4 + [.07] + [.01] * 2 and yakin(h.deger("GERİ KAZANIM", "G27"), (1.02 - .01) / 2)
+        and yakin(gk.gk_oku(3, 1, 4), .93), [h.deger("GERİ KAZANIM", "E%d" % r) for r in range(25, 32)])
+sat0 = dict(gk.kisi["DK"]["satir"]); gk.yukle(); bekle()
+kontrol("satıra özel değerler geri okundu", gk.kisi["DK"]["satir"] == sat0 == {2: {"spike": 2}, 4: {"numune": .07}} and not gk._farkli, gk.kisi["DK"]["satir"])
+QGuiApplication.clipboard().setText("\n".join("1\t0,01\t%s" % v for v in ("1,01", "0,99", "1,02", "0,98", "1", "1,03", "0,97")))
+p = KisiOkumaPenceresi(gk, 3, gk); p._yapistir(); p._kabul()
+kontrol("Excel'den üç sütun yapıştırıldı", gk.kisi["DK"]["satir"] == {} and gk.kisi["DK"]["numune"] == .01 and gk._liste(0, 3)[6] == .97)
 gk._analist_tasi(0, 1); gk._kisi_cikar(3); gk.gun.setValue(5); bekle(); s.kaydet(); bekle(); h = hs(yol); shutil.copy(yol, os.path.join(G, "gk3.xlsx"))
 kontrol("sıra değişince numune no'lar kişiyle gidiyor", h.deger("GERİ KAZANIM", "E3") == p0[ilk3[1]]["no"] and h.deger("GERİ KAZANIM", "B4") == ilk3[1]
         and h.deger("GERİ KAZANIM", "B9") == "%s\n%s" % (ilk3[0], p0[ilk3[0]]["no"]) and gk.ort == 19 and yakin(sat("F", 5), st.mean(bek_gk())))

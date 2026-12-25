@@ -2,6 +2,12 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.17.0
+- LOQ'ya "Kişiler" düğmesi geldi: bir kişinin ölçümleri ad soyadla seçilip çıkarılıyor, sonra geri eklenebiliyor. Cihazdan alırken de eski kişiler işaretlenip seçiliyor.
+- LOQ'da tabloya sığmayan ve çıkarılan ölçümler silinmiyor, bu bilgisayarda saklanıyor.
+- Bakır TÜ: seçilen bütün dosyalardaki bütün okumalar alınıyor. Bir günde iki okuma varsa aynı tarihle iki satır oluyor; satırlar yetmezse ne yapılacağı soruluyor.
+- Bakır geri kazanım: spiked teorik ve numune değerleri okunan değerlerin yanında, satır satır görülüp değiştirilebiliyor. İlk satıra yazılan hepsine geçiyor.
+
 ## 3.16.0
 - Bakırın LOQ, TA1 ve TÜ adımlarına "Cihazdan al" düğmesi geldi: cihazın .csv dosyası seçiliyor, değerler ve tarih okunuyor, yazmadan önce gösteriliyor. Elle giriş aynen duruyor.
 - LOQ'da ekrandaki eski ölçümlerle dosyadakiler birlikte alınıp rastgele dağıtılıyor, herkesten en az bir ölçüm kalıyor.

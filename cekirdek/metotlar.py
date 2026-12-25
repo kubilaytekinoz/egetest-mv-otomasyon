@@ -132,6 +132,7 @@ class Metot:
 
     def olcumleri_bosalt(self):
         """Yüklenen Excel'in ve kartın bu metottaki kopyasını boşaltır: ölçümler ve analistler silinir, formüller kalır."""
+        self.veri.pop("loq_yedek", None)
         t = self.veri.get("tanim")
         tanim = duzen.tanim_oku(t) if t in duzen.tanim_dosyalari() else None
         for rol, islem in (("mv", duzen.temiz_kopya), ("kk", lambda a, s, b: duzen.temiz_kart(a, s, b, tanim))):
@@ -197,6 +198,7 @@ class Metot:
         if rol == "mv" and (self.veri.get("tanim") or not self.ekranlar):
             tanim, pk = duzeni_denetle(kaynak_yol, kullanilan)
             self.veri["tanim"], self.veri["ekranlar"] = tanim, []
+            self.veri.pop("loq_yedek", None)
             self.veri["derisimler"] = duzen.derisimleri_oku(pk, duzen.tanim_oku(tanim))
 
         # Bu metodun veri ekranları belli sayfaları istiyorsa, dosyada o sayfalar var mı?

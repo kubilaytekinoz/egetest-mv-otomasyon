@@ -43,7 +43,10 @@ Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez
 2. Ölçümleri kimin yaptığını seçin. Tarih dosya adından gelir, yanlışsa değiştirin.
 3. Listeye bakıp **Yerleştir** deyin. Değerler ekrana yazılır; Excel'e **Kaydet** ile geçer.
 
-LOQ'da ekrandaki ölçümlerle yeniler karıştırılır, satır sayısından fazlası dışarıda kalır. Beğenmezseniz **Yeniden karıştır**.
+LOQ'da işaretli kişilerin ölçümleri karıştırılır, herkesten en az bir ölçüm kalır. Tabloya sığmayanlar silinmez, bu bilgisayarda saklanır.
+Bir kişiyi çıkarmak ya da geri eklemek için LOQ'daki **Kişiler** düğmesine basıp işaretini kaldırın / koyun.
+
+TÜ'de seçtiğiniz dosyalardaki bütün okumalar alınır; bir günde iki okuma varsa aynı tarihle iki satır olur.
 
 ## Kalite kontrol kartı
 

@@ -539,7 +539,7 @@
       "baslik": "Tekrarüretilebilirlik (TÜ)",
       "dosya": "mv",
       "sayfa": "TÜ",
-      "aciklama": "Her analist farklı günlerde, her derişimde birer ölçüm yapar. Excel'deki satırlar analist ve gün sayısına göre artar ya da azalır.",
+      "aciklama": "Her satır bir ölçümdür; bir günde iki okuma varsa aynı tarihle iki satır olur. Excel'deki satırlar analist ve ölçüm sayısına göre artar ya da azalır.",
       "_aciklama": "B analist (birleşik), C tarih, D:F derişimler. Özet satırları C sütununda 'ORT' yazan satıra göre bulunur. Sadece B:F kayar; H:J'deki tablolar yerinde kalır.",
       "ilk_satir": 6,
       "yapi": {
