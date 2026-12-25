@@ -134,6 +134,20 @@ kontrol("TÜ: iki dosyadaki dört okumanın hepsi, tarih sırasıyla", tu.veri[(
         and all(tu.veri[k] == v for k, v in eski_tu.items()), tu.veri[(1, a)])
 p, _, _ = al(tu, "tu", TU[:1], "YB")
 kontrol("TÜ: aynı dosya ikinci kez yazılmıyor", not p.tamam.isEnabled() and tu.veri[(1, a)][4] is None)
+# "pp" yazılmış adlar, yanlış gün no'su, anlaşılamayan ad
+PP = [csv("BakirXTU2_7_14_2026_1_31_28_PM.csv", [("X_TU1 0.3pp 1", "1", "0.318"), ("X_TU1 1pp 1", "1", "1.027"), ("X_TU1 2.5pp 1", "1", "2.451")]),
+      csv("BakirXTU5_7_17_2026_1_33_30_PM.csv", [("XTU5 0.3 pp 1", "1", "0.314"), ("XTU5 0.3 pp 2", "1", "0.323"), ("XTU5 1 pp 1", "1", "0.995"), ("XTU5 1 pp 2", "1", "0.964"),
+                                                ("XTU5 2.5 pp 1", "1", "2.302"), ("XTU5 1", "1", "2.353")])]
+kontrol("pp de ppm sayılıyor, ppb sayılmıyor", [cihaz.derisim(x) for x in ("X 0.3pp 1", "X 2.5 PPM 1", "X 1 mg/L 2", "X 300 ppb 1", "X 1")] == [.3, 2.5, 1, None, None])
+p = cp.TuPenceresi(tu, [cihaz.oku(y) for y in PP]); p.kisi.setCurrentIndex(p.kisi.findData("DK")); p.hazirla(); p.show(); bekle(3)
+kontrol("anlaşılamayan okuma atlanmıyor, soruluyor", len(p.eslesmeyen) == 1 and not p.tamam.isEnabled()); p.grab().save(os.path.join(G, "p_pp.png"))
+p._derisim_secildi(p.eslesmeyen[0], 2.5)
+kontrol("üç satırın hepsi dolu", p.tamam.isEnabled() and [x for _t, x in p.satirlar] == [[.318, 1.027, 2.451], [.314, .995, 2.302], [.323, .964, 2.353]], p.satirlar); p.close()
+tu._analist_ekle("DK"); b = tu.analistler.index("DK")          # eski sürümde yarım alınmış satır: yeniden alınca tamamlanır, çoğalmaz
+tu.veri[("tarih", b)] = [g2] + [None] * 6; tu.veri[(1, b)] = [1.027] + [None] * 6
+p = cp.TuPenceresi(tu, [cihaz.oku(PP[0])]); p.kisi.setCurrentIndex(p.kisi.findData("DK")); p.hazirla()
+kontrol("yarım satır tamamlanıyor", p.tamam.isEnabled() and p.satirlar == [(g2, [.318, 1.027, 2.451])], p.satirlar)
+tu._kisi_cikar(b)
 TU3 = [csv("BakirXTU%d_7_%d_2026_1_32_31_PM.csv" % (g, 12 + g), [("X_TÜ%d %sppm %d" % (g, d, i + 1), "1", "%.3f" % (float(d) * (1 + g * .01 + i * .002))) for d in ("0.3", "1 ", "2.5") for i in range(2)]) for g in (3, 4)]
 s._goster(tu); p = cp.TuPenceresi(tu, [cihaz.oku(y) for y in TU3]); p.kisi.setCurrentIndex(p.kisi.findData("YB")); p.hazirla(); p.show(); bekle(3)
 kontrol("TÜ: sığmayınca soruyor", not p.tamam.isEnabled() and p.sigma.isVisible())

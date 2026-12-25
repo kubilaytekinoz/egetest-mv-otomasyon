@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.18.1
+- Cihaz dosyasında "ppm" yerine "pp" yazılmış okumalar da alınıyor; önceden atlanıyordu.
+- TA1 ve TÜ'de derişimi anlaşılamayan okuma artık atlanmıyor, hangi derişim olduğu soruluyor.
+- TÜ dosyaları tarihe göre sıralanıyor; numune adındaki gün numarası yanlış yazılmış olsa da karışmıyor.
+
 ## 3.18.0
 - Bakır geri kazanıma da "Cihazdan al" geldi. Okunan değer Concentration sütunundan alınıyor.
 - Sample name pencerede görünüyor, boşsa elle yazılıyor. Adında "1 ppm" geçiyorsa spiked teorik 1 oluyor.

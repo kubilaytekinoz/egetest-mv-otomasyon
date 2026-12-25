@@ -169,6 +169,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - TÜ'de her okuma bir satırdır (`SATIR_ADI = "Ölçüm"`); günde iki okuma olabilir.
 - Geri kazanımda satıra özel spike/numune `kisi[...]["satir"]` içinde; ortak değerler üstte.
 - Geri kazanımda Sample name Excel'e yazılmaz (sütunu yok); addaki "1 ppm" spiked teorik değerini, "26/HS-001" gibi yazı numune no'yu doldurur.
+- Numune adları elle yazılıyor ve hatalı olabiliyor ("ppm" yerine "pp", TÜ2 dosyasında "TU1"). Anlaşılmayan okuma sessizce atlanmaz, sorulur; sıra tarihe göredir.
 - Kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
 
 ## Klasör düzeni

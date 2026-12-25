@@ -12,7 +12,7 @@ import re
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QTableWidget,
                                QTableWidgetItem, QHeaderView)
 
 from cekirdek import cihaz
@@ -59,7 +59,8 @@ def cihazdan_al(ekran, tur):
                  % (d["dosya"], cihaz.ADLAR[d["tur"]], cihaz.ADLAR[d["tur"]]))
             return
         dosyalar.append(d)
-    dosyalar.sort(key=lambda d: (d["gun"] or 0, d["tarih"] or dt.date.min, d["dosya"]))
+    # önce tarih: numune adındaki gün no yanlış yazılabiliyor (TÜ2 dosyasının içinde TU1 gibi)
+    dosyalar.sort(key=lambda d: (d["tarih"] or dt.date.min, d["gun"] or 0, d["dosya"]))
     p = {"loq": LoqPenceresi, "ta": TaPenceresi, "tu": TuPenceresi, "gk": GkPenceresi}[tur](ekran, dosyalar)
     p.exec()
     if p.secilen:
@@ -214,6 +215,51 @@ class MatrisCihaz(CihazPenceresi):
         self.secenekler.addWidget(k, satir + 1, sutun, 1, en)
         return e, k
 
+    def eslesmeyen_kutusu(self):
+        """Derişimi adından anlaşılamayan okumalar sessizce atlanmaz: her biri için derişim seçilir ya da 'Alma' denir"""
+        self.eslesmeyen = [o for o in cihaz.derisim_esle(self.dosyalar, self.ekran.seviye_adlari)[1]]
+        if not self.eslesmeyen:
+            return
+        self.kok.addSpacing(6)
+        e = QLabel("Derişimi anlaşılamayan okumalar, hangisi olduğunu seçin")
+        e.setObjectName("alanEtiket")
+        self.kok.addWidget(e)
+        ic = QFrame()
+        g = QGridLayout(ic)
+        g.setContentsMargins(0, 0, 8, 0)
+        g.setVerticalSpacing(6)
+        g.setColumnStretch(0, 1)
+        sayilar = cihaz.seviye_sayilari(self.ekran.seviye_adlari)
+        for r, o in enumerate(self.eslesmeyen):
+            o["karar"] = None
+            k = QComboBox()
+            k.addItem("Seçin", None)
+            for ad, s in zip(self.ekran.seviye_adlari, sayilar):
+                k.addItem(ad, s)
+            k.addItem("Alma", "alma")
+            k.setFixedSize(150, 32)
+            k.activated.connect(lambda _i, o=o, k=k: self._derisim_secildi(o, k.currentData()))
+            g.addWidget(QLabel(o["ad"] or "(adı boş)"), r, 0)
+            g.addWidget(QLabel(sayi_yazisi(o["sonuc"], 4)), r, 1, Qt.AlignRight | Qt.AlignVCenter)
+            g.addWidget(k, r, 2)
+        kaydir = QScrollArea()
+        kaydir.setFrameShape(QFrame.NoFrame)
+        kaydir.setWidgetResizable(True)
+        kaydir.setWidget(ic)
+        ic.setAutoFillBackground(False)
+        kaydir.viewport().setAutoFillBackground(False)
+        kaydir.setFixedHeight(38 * min(len(self.eslesmeyen), 4))
+        self.kok.addWidget(kaydir)
+
+    def _derisim_secildi(self, o, karar):
+        o["karar"] = karar
+        o["derisim"] = karar if isinstance(karar, float) else None
+        self.hazirla()
+
+    def eslesmeyen_uyarisi(self):
+        n = sum(o["karar"] is None for o in self.eslesmeyen)
+        return ["%d okumanın derişimi seçilmedi." % n] if n else []
+
     def sigma_karari(self, n):
         """n ölçüm Excel'deki satırlara sığmıyorsa ne yapılacağını sorar. Döner: (sığmıyor mu, "artir" | "ilk" | None)"""
         e, cap, tasti, onceki = self.ekran, self.ekran.tekrar, n > self.ekran.tekrar, self.sigma.currentData()
@@ -255,9 +301,12 @@ class MatrisCihaz(CihazPenceresi):
 class TaPenceresi(MatrisCihaz):
     BASLIK = "Cihazdan al: TA1"
 
+    def ek_secenek(self):
+        self.eslesmeyen_kutusu()
+
     def hazirla(self):
         e = self.ekran
-        self.sonuc, yok = cihaz.derisim_esle(self.dosyalar, e.seviye_adlari)
+        self.sonuc = cihaz.derisim_esle(self.dosyalar, e.seviye_adlari)[0]
         n = max([len(x) for x in self.sonuc] + [1])
         self.tabloyu_yaz(["Tekrar"] + e.seviye_adlari, [[str(r + 1)] + [sayi_yazisi(x[r]["sonuc"], 4) if r < len(x) else "–" for x in self.sonuc]
                                                        for r in range(min(n, e.tekrar))])
@@ -268,9 +317,8 @@ class TaPenceresi(MatrisCihaz):
         for ad, x in zip(e.seviye_adlari, self.sonuc):
             if x and len(x) != e.tekrar:
                 uy.append("%s için %d okuma var, Excel'de %d satır var%s." % (ad, len(x), e.tekrar, "; ilk %d tanesi alınır" % e.tekrar if len(x) > e.tekrar else ""))
-        if yok:
-            uy.append("Derişimi bu metotta olmayan okumalar alınmadı: %s." % ", ".join(yok))
-        self.bitir(notlar, uy, any(self.sonuc))
+        secilmedi = self.eslesmeyen_uyarisi()
+        self.bitir(notlar, uy + secilmedi, any(self.sonuc) and not secilmedi)
 
     def tarih_araligi(self):
         """Excel'deki '11.06.2024- 18.02.2025' yazısı yeni günleri de kapsasın; tarih alanı yazı değilse None"""
@@ -304,6 +352,7 @@ class TuPenceresi(MatrisCihaz):
         self.eski_etiket, self.eski_sec = self._secenek(2, 0, "Bu kişinin ekrandaki ölçümleri", [
             ("Kalsın, yenileri altına ekle", "ekle"), ("Silinsin, sadece dosyadakiler yazılsın", "sil")])
         self.sigma_etiket, self.sigma = self._secenek(4, 0, "", [("", None)])
+        self.eslesmeyen_kutusu()
 
     def _eskiler(self):
         """Kişinin ekranda dolu olan satırları: [(tarih, [değerler])]"""
@@ -315,24 +364,30 @@ class TuPenceresi(MatrisCihaz):
         return [(t[r], [x[r] for x in v]) for r in range(e.tekrar) if any(x[r] is not None for x in v)]
 
     def hazirla(self):
-        e, yok, yeni, gunde = self.ekran, [], [], {}
+        e, yeni, gunde = self.ekran, [], {}
         eski = self._eskiler()
         self.eski_etiket.setVisible(bool(eski))
         self.eski_sec.setVisible(bool(eski))
         if eski and self.eski_sec.currentData() == "sil":
             eski = []
-        kalan, ayni = list(eski), 0
+        eski, kullanilan, ayni, tamamlanan = list(eski), set(), 0, 0
         for d, t in zip(self.dosyalar, self.tarihler):
-            x, y = cihaz.derisim_esle([d], e.seviye_adlari)
-            yok += y
+            x = cihaz.derisim_esle([d], e.seviye_adlari)[0]
             for i in range(max(len(o) for o in x)):
                 s = (tarih_oku(t), [o[i]["sonuc"] if i < len(o) else None for o in x])
                 gunde[s[0]] = gunde.get(s[0], 0) + 1
-                if s in kalan:                       # aynı dosya ikinci kez seçildiyse satır çoğalmasın
-                    kalan.remove(s)
+                # aynı dosya ikinci kez seçildiyse satır çoğalmasın; ekranda yarım kalmış satır varsa tamamlansın
+                uyan = [j for j, q in enumerate(eski) if j not in kullanilan and q[0] == s[0] and all(x is None or x == y for x, y in zip(q[1], s[1]))]
+                j = next((j for j in uyan if eski[j] == s), uyan[0] if uyan else None)
+                if j is None:
+                    yeni.append(s)
+                    continue
+                kullanilan.add(j)
+                if eski[j] == s:
                     ayni += 1
                 else:
-                    yeni.append(s)
+                    eski[j] = s
+                    tamamlanan += 1
         n, cap = len(eski) + len(yeni), e.tekrar
         tasti, karar = self.sigma_karari(n)          # sığmıyorsa ne yapılacağını kullanıcı seçer
         self.satirlar = (eski + yeni)[:cap if karar == "ilk" else None]
@@ -344,16 +399,17 @@ class TuPenceresi(MatrisCihaz):
             notlar.append("Kişiyi seçin.")
         elif k not in e.analistler:
             notlar.append("%s bu adıma yeni analist olarak eklenecek." % k)
-        notlar.append("%d dosyadan %d okuma alındı.%s%s" % (len(self.dosyalar), sum(gunde.values()),
+        notlar.append("%d dosyadan %d ölçüm satırı çıktı.%s%s" % (len(self.dosyalar), sum(gunde.values()),
                       " Bir günde birden çok okuma varsa hepsi aynı tarihle alt alta yazılır." if max(gunde.values(), default=0) > 1 else "",
                       " Kalın olanlar yeni." if eski and yeni else ""))
         if karar == "artir":
             uy.append("Satır sayısı bütün analistlerde %d olur; diğerlerinin yeni satırları boş kalır." % n)
+        if tamamlanan:
+            notlar.append("Ekranda yarım duran %d satır tamamlanacak." % tamamlanan)
         if ayni:
-            uy.append("%d okuma zaten ekranda, bir daha yazılmayacak." % ayni)
-        if yok:
-            uy.append("Derişimi bu metotta olmayan okumalar alınmadı: %s." % ", ".join(yok))
-        self.bitir(notlar, uy, yeni and (karar or not tasti))
+            uy.append("%d satır zaten ekranda, bir daha yazılmayacak." % ayni)
+        secilmedi = self.eslesmeyen_uyarisi()
+        self.bitir(notlar, uy + secilmedi, (yeni or tamamlanan) and (karar or not tasti) and not secilmedi)
 
     def yerlestir(self):
         e, satirlar = self.ekran, self.satirlar

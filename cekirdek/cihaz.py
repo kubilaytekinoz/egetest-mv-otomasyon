@@ -46,8 +46,8 @@ def dosya_tarihi(ad):
 
 
 def derisim(ad):
-    """Numune adındaki derişim: 'X_TA_0.3ppm 4' -> 0.3; yoksa None"""
-    d = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:ppm|mg/l)", ad, re.I)
+    """Numune adındaki derişim: 'X_TA_0.3ppm 4' -> 0.3; yoksa None. Analist 'ppm'i 'pp' diye de yazabiliyor; 'ppb' ayrı birimdir, alınmaz."""
+    d = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:pp(?!b)|mg\s*/\s*l)", ad, re.I)
     return float(d.group(1).replace(",", ".")) if d else None
 
 
@@ -102,17 +102,22 @@ def oku(yol):
     return out
 
 
+def seviye_sayilari(seviyeler):
+    """['0,3 mg/l', '1 mg/l'] -> [0.3, 1.0]"""
+    m = [re.match(r"\s*(\d+(?:[.,]\d+)?)", x) for x in seviyeler]
+    return [float(x.group(1).replace(",", ".")) if x else None for x in m]
+
+
 def derisim_esle(dosyalar, seviyeler):
     """Okumaları ekrandaki derişimlere dağıtır. seviyeler: ['0,3 mg/l', ...]
-    Döner: ([[okuma, ...], ...] her derişim için dosyadaki sırayla, yeri bulunamayan okuma adları)"""
-    s = [re.match(r"\s*(\d+(?:[.,]\d+)?)", x) for x in seviyeler]
-    s = [float(m.group(1).replace(",", ".")) if m else None for m in s]
+    Döner: ([[okuma, ...], ...] her derişim için dosyadaki sırayla, yeri bulunamayan okumalar)"""
+    s = seviye_sayilari(seviyeler)
     out, yok = [[] for _ in s], []
     for d in dosyalar:
         for o in d["okumalar"]:
             i = next((i for i, x in enumerate(s) if x is not None and o["derisim"] is not None and abs(x - o["derisim"]) < 1e-9), None)
             if i is None:
-                yok.append(o["ad"] or "adı boş okuma (%s)" % str(o["sonuc"]).replace(".", ","))
+                yok.append(o)
             else:
                 out[i].append(o)
     return out, yok
