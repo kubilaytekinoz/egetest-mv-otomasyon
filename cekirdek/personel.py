@@ -3,8 +3,8 @@
 # PERSONEL
 # Personel listesi Ayarlar'daki gibi bilgisayarda saklanır (ayarlar.json -> "personel").
 # Excel'e adın kendisi değil, kısaltması yazılır:
-#     Merve Akarı            -> MA
-#     Mehmet Akif Kızılkaya  -> MAK
+#     Mert Akın            -> MA
+#     Mehmet Ali Kaya  -> MAK
 # ---------------------------------------------------------------------------
 
 # Türkçe büyük harf: i -> İ, ı -> I  (Python'un upper() fonksiyonu 'i'yi 'I' yapar, yanlış olur)
@@ -24,12 +24,12 @@ def tr_sira(metin):
 
 
 def kisaltma_uret(ad_soyad):
-    """Her kelimenin ilk harfi, büyük harfle: 'Mehmet Akif Kızılkaya' -> 'MAK'"""
+    """Her kelimenin ilk harfi, büyük harfle: 'Mehmet Ali Kaya' -> 'MAK'"""
     return "".join(tr_buyuk(k[0]) for k in ad_soyad.split() if k)
 
 
 def personel_listesi(ayarlar):
-    """[{'ad': 'Merve Akarı', 'kisa': 'MA'}, ...]  (ada göre sıralı)"""
+    """[{'ad': 'Mert Akın', 'kisa': 'MA'}, ...]  (ada göre sıralı)"""
     return sorted(ayarlar["personel"] or [], key=lambda p: tr_sira(p["ad"]))
 
 

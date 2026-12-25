@@ -31,7 +31,7 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 from cekirdek.personel import personel_listesi
 from motor import yapi
 from motor.anova import tek_etken
-from .parcalar import durum_ikonu, ikon, sor, uyar, tarih_iste
+from .parcalar import durum_ikonu, ikon, secenek_sor, sor, uyar, tarih_iste
 from .stil import RENK
 from .veri_ekrani import (EkranIskeleti, sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine,
                           tarih_yaz, tarih_oku)
@@ -184,7 +184,7 @@ class OlcumKarti(QFrame):
 class AnalistBasligi(QFrame):
     """Izgaranın solundaki analist satırı: kısaltma rozeti, ad ve işlemler menüsü (taşı / çıkar)."""
 
-    def __init__(self, kisa, ad, ilk, son, yukari, asagi, cikar, parent=None, tarih="", tarih_sec=None):
+    def __init__(self, kisa, ad, ilk, son, yukari, asagi, cikar, parent=None, tarih="", tarih_sec=None, degistir=None, adaylar=()):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -213,10 +213,17 @@ class AnalistBasligi(QFrame):
         d = QToolButton()
         d.setObjectName("ikonDugme")
         d.setIcon(ikon("nokta3"))
-        d.setToolTip("Tarih, sıra ve çıkarma")
+        d.setToolTip("Kişiyi değiştir, sırala ya da çıkar")
         d.setCursor(Qt.PointingHandCursor)
         d.setPopupMode(QToolButton.InstantPopup)
         m = QMenu(d)
+        if degistir:
+            alt = m.addMenu("Yerine başkasını yaz")
+            for k, adi in adaylar:
+                alt.addAction("%s  –  %s" % (k, adi), lambda x=k: degistir(x))
+            if not adaylar:
+                alt.addAction("Başka kişi yok. Personel sayfasından ekleyin.").setEnabled(False)
+            m.addSeparator()
         if tarih_sec:
             m.addAction("Analiz tarihi farklı...", lambda: tarih_sec())
             m.addSeparator()
@@ -782,6 +789,36 @@ class MatrisEkrani(EkranIskeleti):
         self._yeniden_diz()
         self._degisti()
 
+    def _analist_degistir(self, a, yeni):
+        """a. analistin yerine 'yeni' yazılır; TA1, TÜ ve Geri kazanım'da birlikte. Ölçümler kalsın mı, sorulur."""
+        eski = self.analistler[a]
+        adimlar = [self] + [e for e in self.onceki_adimlar if isinstance(e, MatrisEkrani)
+                            and eski in e.analistler and yeni not in e.analistler]
+        dolu = any(v is not None for e in adimlar for (_s, b), x in e.veri.items() if b == e.analistler.index(eski) for v in x or [])
+        ne = "kalsin"
+        if dolu:
+            ne = secenek_sor(self, "%s yerine %s" % (eski, yeni),
+                             "Değişiklik şu adımlarda yapılır: %s.\n\nÖlçümleri %s kendisi yapacaksa boşaltın. Sadece kısaltma yanlış "
+                             "yazılmışsa ölçümler kalsın." % (", ".join(e.tanim["baslik"] for e in adimlar), yeni),
+                             [("Vazgeç", None), ("Ölçümler kalsın", "kalsin"), ("Ölçümleri boşalt", "bosalt")])
+            if ne is None:
+                return
+        for e in adimlar:
+            e._kisi_degistir(eski, yeni, ne == "bosalt")
+
+    def _kisi_degistir(self, eski, yeni, bosalt):
+        a = self.analistler.index(eski)
+        self.analistler[a] = yeni
+        t = self.kisi_tarih.pop(eski, None)
+        if t and not bosalt:
+            self.kisi_tarih[yeni] = t
+        if bosalt:
+            for k in self.veri:
+                if k[1] == a:
+                    self.veri[k] = [None] * self.tekrar
+        self._yeniden_diz()
+        self._degisti()
+
     def _analist_tasi(self, a, yon):
         b = a + yon
         if not 0 <= b < len(self.analistler):
@@ -837,7 +874,10 @@ class MatrisEkrani(EkranIskeleti):
                                  lambda _c=False, x=a: self._analist_cikar(x),
                                  tarih=self.kisi_tarih[kisa].strftime("%d.%m.%Y") if kisa in self.kisi_tarih else "",
                                  tarih_sec=(lambda x=a: self._kisi_tarihi_sec(x))
-                                 if self.tanim.get("analist", {}).get("tarih_satiri") else None)
+                                 if self.tanim.get("analist", {}).get("tarih_satiri") else None,
+                                 degistir=lambda yeni, x=a: self._analist_degistir(x, yeni),
+                                 adaylar=[(p["kisa"], p["ad"]) for p in personel_listesi(self.ayarlar)
+                                          if p["kisa"] not in self.analistler])
             bas.setFixedWidth(SATIR_BASI)
             self.izgara.addWidget(bas, a + 1, 0)
             for s in range(self.seviye_sayisi):

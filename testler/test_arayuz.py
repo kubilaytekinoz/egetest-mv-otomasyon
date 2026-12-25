@@ -32,7 +32,7 @@ app.setStyle("Fusion")
 app.setStyleSheet(QSS)
 ay = Ayarlar()
 ay["kayit_klasoru"] = tempfile.mkdtemp()
-for x in ["Seda Taşkın Sözeri", "Merve Akarı", "Recep Aydın", "Mehmet Akif Kızılkaya"]:
+for x in ["Sema Tan Sönmez", "Mert Akın", "Recai Ada", "Mehmet Ali Kaya"]:
     personel_ekle(ay, x)
 m = M.metot_olustur("AKM", None, "Atıksu", "KMVO70_AKM.json")
 m.sablon_yukle("mv", SABLON)

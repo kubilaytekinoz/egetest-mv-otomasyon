@@ -258,6 +258,12 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
     # ------------------------------------------------------------------
     # Numune, spike, teorik ve sınır
     # ------------------------------------------------------------------
+    def _kisi_degistir(self, eski, yeni, bosalt):
+        ek = self.ekler.pop(eski, "")                 # 'RA/09.03.2026': tarih ölçümle birlikte kalır ya da gider
+        if "/" in ek and not bosalt:
+            self.ekler[yeni] = yeni + ek[ek.index("/"):]
+        super()._kisi_degistir(eski, yeni, bosalt)
+
     def _miktar_oku(self):
         """(numune, spike) — dokunulmayan kutu dosyadaki tam değeriyle kalır; okunamayan None."""
         out = []

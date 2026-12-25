@@ -108,5 +108,24 @@ z = M.metot_olustur("Zz", None, "Atıksu"); z.ortaktan_basla(ay, [10, 50, 100]);
 e[0]._analist_ekle("DB"); bekle(); s3.kaydet(); e[0]._analist_cikar(0); bekle(); s3.kaydet(); bekle()
 hz = Hesaplayici(bytes_(s3.belgeler["mv"]))
 kontrol("kişi çıkarılınca Excel'den de siliniyor", not any(v == "DB" for v in hz.sabitler.values()) and all(x.analistler == [] for x in uclu(ms.MetotSayfasi(z, ay))))
+# ---- dolu bir Excel yüklenince içindeki kişiler tanınır, yerlerine başkası yazılabilir ----
+d = M.metot_olustur("Dolu", None, "Atıksu"); d.sablon_yukle("mv", os.environ["MV_SABLON"]); s4 = ms.MetotSayfasi(d, ay); s4.resize(1100, 700); s4.show(); bekle()
+T1, TU, GK = uclu(s4)
+kontrol("dolu Excel'deki kişiler tanındı", all(sorted(e.analistler) == ["MA", "RA", "ST"] and e.durum()[0] == "uygun" for e in (T1, TU, GK)) and not s4.degisiklik_var)
+sorulan = []; cevap = [None]
+me.secenek_sor = lambda _u, b, m, o: (sorulan.append((b, m)), cevap[0])[1]
+f0 = Hesaplayici(XlsxPaket(d.sablon_yolu("mv")).zip_bytes()); once = {k: list(x) for k, x in T1.veri.items()}
+T1._analist_degistir(2, "DB"); kontrol("vazgeçince değişmiyor", T1.analistler[2] == "RA" and "Geri kazanım" in sorulan[-1][1], sorulan)
+cevap[0] = "kalsin"; T1._analist_degistir(2, "DB"); bekle(20)
+kontrol("ölçümler kalarak değişti", all("DB" in e.analistler and "RA" not in e.analistler and e.durum()[0] == "uygun" for e in (T1, TU, GK)) and T1.veri == once and list(T1.kisi_tarih) == ["DB"])
+s4.kaydet(); bekle(20); h = Hesaplayici(bytes_(s4.belgeler["mv"]))
+kontrol("Excel'de yeni kişi, sonuç ve formüller aynı", h.formuller == f0.formuller and h.deger("TA1", "B40") == f0.deger("TA1", "B40") and h.deger("TA1", "D5") == "DB" and h.deger("TÜ", "A24") == "DB"
+        and h.deger("GERİ KAZANIM", "B18").startswith("DB/") and not any(v.split("/")[0] == "RA" for (sf, _r), v in h.sabitler.items() if isinstance(v, str) and sf != "loq"), h.deger("GERİ KAZANIM", "B18"))
+cevap[0] = "bosalt"; T1._analist_degistir(0, "UI"); bekle(20)
+kontrol("ölçümler boşalarak değişti", all("UI" in e.analistler and e.durum()[0] == "eksik" and all(v is None for (q, a), x in e.veri.items() if e.analistler[a] == "UI" for v in x) for e in (T1, TU, GK)), [e.durum() for e in (T1, TU, GK)])
+s4._goster(T1); bekle(); s4.grab().save(os.path.join(G, "degisti.png"))
+s4.kaydet(); bekle(20); h = Hesaplayici(bytes_(s4.belgeler["mv"]))
+kontrol("eski kişinin değerleri Excel'den silindi", h.deger("TA1", "B5") == "UI" and h.deger("TA1", "B6") is None and h.deger("TÜ", "A4") == "UI" and h.deger("TÜ", "C4") is None and h.deger("TA-ANOVA", "C5") is None and not s4.degisiklik_var)
+kontrol("yüklenen dosyaya dokunulmadı", Hesaplayici(XlsxPaket(os.environ["MV_SABLON"]).zip_bytes()).deger("TA1", "B5") == "ST")
 kontrol("beklenmeyen hata yok", not hatalar)
 print("SONUÇ:", "hepsi tamam" if all(sonuc) else "SORUN VAR"); os._exit(0 if all(sonuc) else 1)

@@ -2,8 +2,8 @@
 # ---------------------------------------------------------------------------
 # PERSONEL EKRANI
 # Analizi yapan kişiler burada bir kez eklenir; veri ekranlarında listeden seçilir.
-# Ad soyad yazılınca kısaltma kendiliğinden oluşur (Merve Akarı -> MA),
-# istenirse elle değiştirilebilir (ör. Seda Taşkın Sözeri -> ST).
+# Ad soyad yazılınca kısaltma kendiliğinden oluşur (Mert Akın -> MA),
+# istenirse elle değiştirilebilir (ör. Sema Tan Sönmez -> ST).
 # ---------------------------------------------------------------------------
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
@@ -56,7 +56,7 @@ class PersonelEkrani(QWidget):
         e1 = QLabel("Ad soyad")
         e1.setObjectName("alanEtiket")
         self.ad = QLineEdit()
-        self.ad.setPlaceholderText("ör. Mehmet Akif Kızılkaya")
+        self.ad.setPlaceholderText("ör. Mehmet Ali Kaya")
         self.ad.textEdited.connect(self._ad_yaziliyor)
         self.ad.returnPressed.connect(self._ekle)
         k1.addWidget(e1)

@@ -71,7 +71,7 @@ def aralik_hucreleri(aralik):
 
 def personel_doldur(kutu, ayarlar, secili, ilk_yazi=""):
     """Personel listesini kutuya doldurur. Dosyadaki kısaltma listede yoksa (ör. Excel'de 'ST',
-    listede 'STS – Seda Taşkın Sözeri') ve kısaltması onunla başlayan tek kişi varsa onun adıyla
+    listede 'STS – Sema Tan Sönmez') ve kısaltması onunla başlayan tek kişi varsa onun adıyla
     gösterilir; kısaltma dosyadaki gibi kalır. Kimseyle eşleşmezse '(listede yok)' yazar."""
     kutu.clear()
     kutu.addItem(ilk_yazi, "")

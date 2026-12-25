@@ -35,6 +35,10 @@ Analistler ve cihaz bilgileri kalır; Kaydet'e basana kadar **Geri al** ile dön
 Dosyayı Excel'de de değiştirip kaydettiyseniz programa dönünce yeni hali kendiliğinden okunur.
 Programda kaydedilmemiş değişiklik varsa kaydederken hangisinin kalacağı sorulur.
 
+Daha önce doldurulmuş bir M.V. Excel'iniz varsa metodun **Dosyalar** adımından yükleyin; içindeki analistler ve ölçümler ekrana gelir.
+Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez. Bir kişinin yerine başkasını yazmak için adının yanındaki
+**⋯ > Yerine başkasını yaz**'ı kullanın.
+
 ## Kalite kontrol kartı
 
 Kart metodun son adımıdır. TÜ tamamlanınca ilk değerler (personel ve tarihiyle) kendiliğinden gelir, limitler onlardan hesaplanır.

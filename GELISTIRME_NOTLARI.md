@@ -13,7 +13,7 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Metotlar **kategorilere** göre gruplanır (Atıksu, Emisyon, Su ...); kategori başlığına tıklayınca açılır/kapanır.
 - Her metodun dosyaları (M.V. Excel, KK, Word) kendi sayfasındaki **Dosyalar** adımından **bir kez** yüklenir; açılışta hiçbir şey sorulmaz.
 - **Ayarlar** sadece ortak ayarlar içerir: kaydetme şekli ve kayıt klasörü.
-- **Personel** ayrı bir sayfada bir kez girilir; kısaltma ad soyaddan üretilir (Merve Akarı → MA, Mehmet Akif Kızılkaya → MAK), elle değiştirilebilir. Excel'e kısaltma yazılır.
+- **Personel** ayrı bir sayfada bir kez girilir; kısaltma ad soyaddan üretilir (Mert Akın → MA, Mehmet Ali Kaya → MAK), elle değiştirilebilir. Excel'e kısaltma yazılır.
 - Sol menü bir düğmeyle **daraltılıp açılabilir** (durum hatırlanır).
 - Sayılar sade gösterilir (10,000 → 10 ; 10,400 → 10,4); % geri kazanım hep tek ondalık.
 - Tablo sütunları içeriğe göre sabit genişlikte; tablolar ekrana yayılmaz.

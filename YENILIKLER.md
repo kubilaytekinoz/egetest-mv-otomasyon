@@ -2,6 +2,9 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.8.2
+- Analistin yanındaki ⋯ menüsüne "Yerine başkasını yaz" geldi: TA1, TÜ ve Geri kazanım'da birlikte değişir, ölçümler isterseniz kalır isterseniz boşalır.
+
 ## 3.8.1
 - Yeni metotlarda ST, MA, RA hazır gelmiyor; sadece sizin eklediğiniz analistler görünüyor.
 - Eklediğiniz analist, ölçüm girilmemiş TA1, TÜ ve Geri kazanım adımlarına birlikte geliyor.
