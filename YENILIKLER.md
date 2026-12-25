@@ -2,6 +2,13 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.25.0
+- Program giriş ekranıyla açılıyor: admin (tugce) ve laboratuvar (lab). Görevler kendi sunucunuz üzerinden gidiyor. Sunucu kurulana kadar "Sunucusuz devam et" ile eskisi gibi çalışır.
+- Admin, LOQ için kişilere görev açıyor. Laboratuvarda "İş panosu" kime ne iş düştüğünü gösteriyor.
+- Analist ölçümleri elle yazıyor ya da cihaz dosyasından alıyor, kendi koduyla gönderiyor. Gönderilen değişmiyor.
+- Admin gelenleri inceleyip Excel'e alıyor ya da nedenini yazıp geri gönderiyor. Excel kaydedilince iş tamamlanıyor.
+- Sunucuya sadece değerler gidiyor; Excel, Word ve cihaz dosyaları bilgisayarda kalıyor.
+
 ## 3.24.0
 - OneDrive ile ortak çalışma (görevler, giriş ekranı) kaldırıldı; program 3.21.0'daki gibi tek başına çalışıyor. Metotlar ve kayıtlar aynen duruyor.
 

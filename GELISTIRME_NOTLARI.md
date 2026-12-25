@@ -172,8 +172,15 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - Numune adları elle yazılıyor ve hatalı olabiliyor ("ppm" yerine "pp", TÜ2 dosyasında "TU1"). Anlaşılmayan okuma sessizce atlanmaz, sorulur; sıra tarihe göredir.
 - Kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
 
-### Ortak çalışma (kaldırıldı)
-- 3.22.0 ve 3.23.0'daki OneDrive'lı görev sistemi geri alındı; sunucuyla yapılacak. Kodu `ortak-calisma` dalında: görev ve giriş ekranları oradan alınabilir.
+### Sunucu ve görevler (3.25.0)
+- 3.22.0 ve 3.23.0'daki OneDrive'lı sistem 3.24.0'da kaldırıldı (kodu `ortak-calisma` dalında); yerine sunucu geldi.
+- `sunucu/egetest_sunucu.py`: tek dosya, sadece Python'un kendi kütüphaneleri, tek sqlite. `sunucu/kur.sh` kurar, günceller, kaldırır.
+- `cekirdek/sunucu.py`: programın bağlantısı. Bağlantı kodunda adres, port, sertifikanın parmak izi ve erişim anahtarı var; parmak izi tutmazsa hiçbir şey gönderilmez. **Gerçek kod depoya konmaz.**
+- Yetki sunucuda denetlenir (`ADMIN`, `ORTAK`); arayüzde düğme gizlemek yeterli sayılmaz.
+- `tugce/1234` ve `lab/1234` ilk hesaplardır, kullanıcının isteğiyle kodda.
+- Sunucuya dosya gitmez: değer, tarih, numune adı, elle/cihaz, dosya adı ve sha256.
+- İş "tamam" sayılmadan önce Excel'in kaydedilmesi beklenir (`kayit_bekleyen`).
+- Şimdilik sadece LOQ (`ADIMLAR`); TA1, TÜ ve geri kazanım sonra.
 
 ## Klasör düzeni
 

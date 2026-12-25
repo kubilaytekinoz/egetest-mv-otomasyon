@@ -40,6 +40,7 @@ KK = os.environ.get("MV_KK")            # kalite kontrol kartı (isteğe bağlı
 if KK:
     m.sablon_yukle("kk", KK, os.environ.get("MV_KK_SIFRE"))
 m2 = M.metot_olustur("Florür", None, "Su", None)
+ay["sunucusuz"] = True          # giriş ekranı ayrı denenir: test_sunucu.py
 w = ana_pencere.AnaPencere(ay)
 w.resize(1366, 768)
 w.show()

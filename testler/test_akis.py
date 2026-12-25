@@ -79,6 +79,7 @@ flor = M.metot_olustur("Florür", None, "Su")
 akm = M.metot_olustur("AKM", None, "Atıksu", "KMVO70_AKM.json")
 akm.sablon_yukle("mv", SABLON)
 ay["son_metot"] = akm.kod
+ay["sunucusuz"] = True          # giriş ekranı ayrı denenir: test_sunucu.py
 w = AnaPencere(ay)
 pn.yerlestir(w, ay["pencere"])
 bekle()

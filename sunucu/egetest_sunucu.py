@@ -1,0 +1,429 @@
+# -*- coding: utf-8 -*-
+# ---------------------------------------------------------------------------
+# EGETEST MV SUNUCUSU  (görevler ve gelen ölçümler)
+#
+# Programlar buraya bağlanır. Tek dosyadır, Python'un kendisinden başka hiçbir şey istemez (Ubuntu'da hazır gelir).
+# Bilgiler tek bir veritabanı dosyasındadır (sqlite): kişiler, görevler, gönderilen değerler. Cihaz dosyası gelmez, sadece
+# adı ve parmak izi (sha256) saklanır. Excel, kart ve rapor sunucuya hiç gelmez.
+#
+#   python3 egetest_sunucu.py <veri klasörü>        çalıştırır (kurulum: kur.sh)
+#   python3 egetest_sunucu.py <veri klasörü> kod    programlara yapıştırılacak bağlantı kodunu yazar
+#
+# Veri klasöründe: ayar.json (adres, port, anahtar), sertifika.pem, ozel.pem, veri.db, yedek/
+#
+# Güvenlik: bağlantı şifrelidir; program sunucuyu sertifikasının parmak izinden tanır. Her istekte bağlantı kodundaki anahtar
+# aranır: kodu olmayan, kullanıcı adı ve şifreyi bilse bile hiçbir şey soramaz.
+# ---------------------------------------------------------------------------
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import socket
+import sqlite3
+import ssl
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SURUM = 1
+# İlk kurulumda açılan hesaplar; şifreler programdan (Ayarlar > Sunucu) değiştirilebilir
+HAZIR_HESAPLAR = [("tugce", "1234", "admin", "Tuğçe"), ("lab", "1234", "lab", "Laboratuvar")]
+EN_BUYUK = 300 * 1024                   # bir isteğin en büyük boyu
+BEKLEME = 25                            # "bir şey değişince söyle" isteği en çok bu kadar bekler (saniye)
+OTURUM_GUN = 90
+DENEME, KILIT = 6, 300                  # üst üste yanlış sayısı, kilit süresi (saniye)
+BEKLIYOR, GELDI, GERI, TAMAM, IPTAL = "bekliyor", "geldi", "geri", "tamam", "iptal"
+
+
+class Hata(Exception):
+    """Kullanıcıya gösterilecek hata. kod: 401 = yeniden giriş gerekir"""
+
+    def __init__(self, yazi, kod=400):
+        super().__init__(yazi)
+        self.kod = kod
+
+
+def simdi():
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def sade_ad(ad):
+    return str(ad).strip().replace("İ", "i").replace("I", "ı").lower().translate(str.maketrans("çğıöşü", "cgiosu")).replace(" ", "")
+
+
+def ozet(sifre, tuz=None):
+    tuz = tuz or secrets.token_hex(12)
+    return "%s$%s" % (tuz, hashlib.pbkdf2_hmac("sha256", str(sifre).encode("utf-8"), bytes.fromhex(tuz), 120000).hex())
+
+
+def dogru(sifre, ozeti):
+    return bool(ozeti) and hmac.compare_digest(ozet(sifre, ozeti.split("$")[0]), ozeti)
+
+
+def yazi(v, ad, en_cok, bos=False):
+    if not isinstance(v, str) or len(v) > en_cok or not (bos or v.strip()):
+        raise Hata("%s eksik ya da çok uzun." % ad)
+    return v.strip()
+
+
+class Servis:
+    """Bütün iş burada; ağ kısmı sadece isteği buraya getirir. Her metot adı bir istektir."""
+    ACIK = {"giris"}                                                     # oturum istemeyen
+    ADMIN = {"kisiler_yaz", "kod_ver", "gorev_ac", "gonderim", "al", "geri", "iptal", "sifre_degistir"}
+    ORTAK = {"liste", "bekle", "cikis", "gonder", "onceki"}
+
+    def __init__(self, klasor):
+        self.klasor, self.kilit, self.degisti = klasor, threading.RLock(), threading.Condition()
+        self.db = sqlite3.connect(os.path.join(klasor, "veri.db"), check_same_thread=False, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+            PRAGMA journal_mode=WAL;
+            PRAGMA foreign_keys=ON;
+            CREATE TABLE IF NOT EXISTS hesap(kullanici TEXT PRIMARY KEY, sifre TEXT NOT NULL, rol TEXT NOT NULL, ad TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS oturum(ozet TEXT PRIMARY KEY, kullanici TEXT NOT NULL, bitis REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS kisi(kisa TEXT PRIMARY KEY, ad TEXT NOT NULL, kod TEXT, aktif INTEGER NOT NULL DEFAULT 1);
+            CREATE TABLE IF NOT EXISTS gorev(id INTEGER PRIMARY KEY AUTOINCREMENT, metot TEXT NOT NULL, metot_kod TEXT NOT NULL, adim TEXT NOT NULL,
+                kisa TEXT NOT NULL, son_tarih TEXT, yazi TEXT NOT NULL, durum TEXT NOT NULL, zaman TEXT NOT NULL, bitti TEXT);
+            CREATE TABLE IF NOT EXISTS gonderim(id INTEGER PRIMARY KEY AUTOINCREMENT, gorev INTEGER NOT NULL REFERENCES gorev(id), satirlar TEXT NOT NULL,
+                dosyalar TEXT NOT NULL, yazi TEXT NOT NULL, zaman TEXT NOT NULL, alindi INTEGER, neden TEXT, karar_zamani TEXT);
+        """)
+        for k, s, rol, ad in HAZIR_HESAPLAR:
+            if not self.db.execute("SELECT 1 FROM hesap WHERE kullanici=?", (k,)).fetchone():
+                self.db.execute("INSERT INTO hesap VALUES(?,?,?,?)", (k, ozet(s), rol, ad))
+        self.surum = secrets.randbelow(10 ** 9) * 1000        # her açılışta farklı: programlar listeyi yeniden okusun
+        self.yanlislar = {}                                   # "hesap:lab" / "kod:YB" -> (yanlış sayısı, kilidin biteceği an)
+
+    # ---- istek kapısı ------------------------------------------------------
+    def yap(self, istek, veri, jeton):
+        if istek in self.ACIK:
+            return getattr(self, istek)(**veri)
+        if istek not in self.ADMIN | self.ORTAK:
+            raise Hata("Bilinmeyen istek. Program ve sunucu sürümleri uymuyor olabilir.", 404)
+        with self.kilit:
+            o = self.db.execute("SELECT h.* FROM oturum o JOIN hesap h USING(kullanici) WHERE o.ozet=? AND o.bitis>?",
+                                (self._jeton(jeton or ""), time.time())).fetchone()
+        if o is None:
+            raise Hata("Oturum kapanmış, yeniden giriş yapın.", 401)
+        if istek in self.ADMIN and o["rol"] != "admin":
+            raise Hata("Bu işlem için yetkiniz yok.", 403)
+        if istek == "bekle":
+            return self.bekle(**veri)
+        if istek in ("cikis", "sifre_degistir"):
+            veri = dict(veri, jeton=jeton)
+        with self.kilit:                                      # istekler sırayla; yarıda kalan geri alınır
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                sonuc = getattr(self, istek)(**veri)
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+        if istek not in ("liste", "gonderim", "onceki", "cikis"):
+            with self.degisti:
+                self.surum += 1
+                self.degisti.notify_all()
+        return sonuc
+
+    @staticmethod
+    def _jeton(j):
+        return hashlib.sha256(j.encode("utf-8")).hexdigest()
+
+    def _dene(self, kim, sifre, ozeti, mesaj):
+        """Şifre / kod doğru mu; üst üste yanlışta bir süre kilitler"""
+        n, bitis = self.yanlislar.get(kim, (0, 0))
+        if bitis > time.time():
+            raise Hata("Çok fazla yanlış deneme. %d dakika sonra yeniden deneyin." % max(1, round((bitis - time.time()) / 60)), 429)
+        if dogru(sifre, ozeti):
+            self.yanlislar.pop(kim, None)
+            return
+        n += 1
+        self.yanlislar[kim] = (0, time.time() + KILIT) if n >= DENEME else (n, 0)
+        raise Hata(mesaj, 403)
+
+    # ---- giriş ---------------------------------------------------------------
+    def giris(self, kullanici, sifre):
+        k = sade_ad(kullanici)
+        with self.kilit:
+            h = self.db.execute("SELECT * FROM hesap WHERE kullanici=?", (k,)).fetchone()
+            if h is None:
+                raise Hata("Kullanıcı adı ya da şifre yanlış.", 403)
+            self._dene("hesap:" + k, sifre, h["sifre"], "Kullanıcı adı ya da şifre yanlış.")
+            j = secrets.token_urlsafe(32)
+            self.db.execute("DELETE FROM oturum WHERE bitis<?", (time.time(),))
+            self.db.execute("INSERT INTO oturum VALUES(?,?,?)", (self._jeton(j), k, time.time() + OTURUM_GUN * 86400))
+        return {"jeton": j, "kullanici": k, "rol": h["rol"], "ad": h["ad"], "surum": SURUM}
+
+    def cikis(self, jeton):
+        self.db.execute("DELETE FROM oturum WHERE ozet=?", (self._jeton(jeton),))
+        return {}
+
+    def sifre_degistir(self, kullanici, sifre, jeton):
+        if len(yazi(sifre, "Şifre", 100)) < 4:
+            raise Hata("Şifre en az 4 karakter olmalı.")
+        if not self.db.execute("UPDATE hesap SET sifre=? WHERE kullanici=?", (ozet(sifre.strip()), kullanici)).rowcount:
+            raise Hata("Böyle bir hesap yok.")
+        # o hesapla açık olan diğer bilgisayarlar yeniden giriş yapsın; şifreyi değiştiren kalsın
+        self.db.execute("DELETE FROM oturum WHERE kullanici=? AND ozet<>?", (kullanici, self._jeton(jeton)))
+        return {}
+
+    # ---- kişiler ----------------------------------------------------------------
+    def kisiler_yaz(self, kisiler, silinen=()):
+        """Adminin Personel listesi. Silinen kişinin eski işleri durur, yeni görev verilemez."""
+        for p in kisiler[:500]:
+            self.db.execute("INSERT INTO kisi(kisa,ad) VALUES(?,?) ON CONFLICT(kisa) DO UPDATE SET ad=excluded.ad, aktif=1",
+                            (yazi(p["kisa"], "Kısaltma", 20), yazi(p["ad"], "Ad", 100)))
+        for k in silinen[:500]:
+            self.db.execute("UPDATE kisi SET aktif=0, kod=NULL WHERE kisa=?", (str(k),))
+        return {}
+
+    def kod_ver(self, kisa, kod):
+        if not (isinstance(kod, str) and kod.isdigit() and 4 <= len(kod) <= 8):
+            raise Hata("Kod 4 ile 8 rakam arası olmalı.")
+        if not self.db.execute("UPDATE kisi SET kod=? WHERE kisa=? AND aktif=1", (ozet(kod), kisa)).rowcount:
+            raise Hata("Kişi sunucuda bulunamadı.")
+        self.yanlislar.pop("kod:" + kisa, None)
+        return {}
+
+    # ---- görevler ------------------------------------------------------------------
+    def liste(self):
+        surum = self.surum                                     # okurken değişirse bir daha okunsun diye önce alınır
+        kisiler = [{"kisa": k["kisa"], "ad": k["ad"], "kod_var": bool(k["kod"]), "aktif": bool(k["aktif"])} for k in self.db.execute("SELECT * FROM kisi")]
+        out = []
+        for g in self.db.execute("SELECT * FROM gorev WHERE durum NOT IN ('tamam','iptal') UNION ALL "
+                                 "SELECT * FROM (SELECT * FROM gorev WHERE durum='tamam' ORDER BY bitti DESC LIMIT 50) ORDER BY id DESC"):
+            s = self.db.execute("SELECT id, zaman, neden, json_array_length(satirlar) n FROM gonderim WHERE gorev=? ORDER BY id DESC LIMIT 1", (g["id"],)).fetchone()
+            out.append(dict(g, son_no=s["id"] if s else None, gonderim_zamani=s["zaman"] if s else None, sayi=s["n"] if s else 0,
+                            neden=(s["neden"] or "") if s else ""))
+        return {"surum": surum, "gorevler": out, "kisiler": kisiler}
+
+    def bekle(self, surum):
+        """Sunucuda bir şey değişene kadar bekler: yeni iş karşı tarafa hemen düşsün"""
+        son = time.monotonic() + BEKLEME
+        with self.degisti:
+            while self.surum == surum and time.monotonic() < son:
+                self.degisti.wait(son - time.monotonic())
+        return {"surum": self.surum}
+
+    def _gorev(self, no, *durumlar):
+        g = self.db.execute("SELECT * FROM gorev WHERE id=?", (no,)).fetchone()
+        if g is None:
+            raise Hata("Görev bulunamadı.")
+        if durumlar and g["durum"] not in durumlar:
+            raise Hata({BEKLIYOR: "Bu iş için henüz ölçüm gelmedi.", GELDI: "Bu iş zaten gönderilmiş.", GERI: "Bu iş geri gönderilmiş.",
+                        TAMAM: "Bu iş tamamlanmış.", IPTAL: "Bu görev iptal edilmiş."}[g["durum"]])
+        return g
+
+    def gorev_ac(self, metot, metot_kod, adim, kisalar, son_tarih, yazi_):
+        if son_tarih is not None:
+            dt.date.fromisoformat(son_tarih)
+        for k in kisalar[:100]:
+            if not self.db.execute("SELECT 1 FROM kisi WHERE kisa=? AND aktif=1", (k,)).fetchone():
+                raise Hata("%s sunucudaki kişiler arasında yok." % k)
+            self.db.execute("INSERT INTO gorev(metot,metot_kod,adim,kisa,son_tarih,yazi,durum,zaman) VALUES(?,?,?,?,?,?,?,?)",
+                            (yazi(metot, "Metot", 200), yazi(metot_kod, "Metot", 200), yazi(adim, "İş", 30), k, son_tarih,
+                             yazi(yazi_, "Not", 1000, bos=True), BEKLIYOR, simdi()))
+        return {}
+
+    def iptal(self, gorev):
+        self._gorev(gorev, BEKLIYOR, GERI)
+        self.db.execute("UPDATE gorev SET durum=?, bitti=? WHERE id=?", (IPTAL, simdi(), gorev))
+        return {}
+
+    def _kod_bak(self, g, kod):
+        k = self.db.execute("SELECT * FROM kisi WHERE kisa=?", (g["kisa"],)).fetchone()
+        if not k["kod"]:
+            raise Hata("%s için kod verilmemiş. Kodu admin, Personel sayfasından verir." % k["ad"])
+        self._dene("kod:" + g["kisa"], kod, k["kod"], "Kod yanlış. %s kendi kodunu yazmalı." % k["ad"])
+
+    def onceki(self, gorev, kod):
+        """Geri gönderilen işin önceki değerleri; sadece kendi koduyla"""
+        self._kod_bak(self._gorev(gorev, GERI), kod)
+        return self._icerik(gorev)
+
+    def gonder(self, gorev, kod, satirlar, dosyalar, yazi_):
+        g = self._gorev(gorev, BEKLIYOR, GERI)
+        if not isinstance(satirlar, list) or not 0 < len(satirlar) <= 1000:
+            raise Hata("Gönderilecek ölçüm yok.")
+        temiz = []
+        for s in satirlar:
+            if isinstance(s["x"], bool) or not isinstance(s["x"], (int, float)) or s["x"] != s["x"] or abs(s["x"]) > 1e12:
+                raise Hata("Sayı olmayan ölçüm var.")
+            dt.date.fromisoformat(s["tarih"])
+            temiz.append({"ad": yazi(s["ad"], "Sample name", 200, bos=True), "x": s["x"], "tarih": s["tarih"],
+                          "dosya": None if s["dosya"] is None else yazi(s["dosya"], "Dosya adı", 260)})
+        dosya = [{"ad": yazi(d["ad"], "Dosya adı", 260), "sayi": int(d["sayi"]), "sha": yazi(d["sha"], "Parmak izi", 64)} for d in dosyalar[:50]]
+        self._kod_bak(g, kod)
+        self.db.execute("INSERT INTO gonderim(gorev,satirlar,dosyalar,yazi,zaman) VALUES(?,?,?,?,?)",
+                        (gorev, json.dumps(temiz, ensure_ascii=False), json.dumps(dosya, ensure_ascii=False), yazi(yazi_, "Not", 2000, bos=True), simdi()))
+        self.db.execute("UPDATE gorev SET durum=? WHERE id=?", (GELDI, gorev))
+        return {}
+
+    def _icerik(self, gorev):
+        s = self.db.execute("SELECT * FROM gonderim WHERE gorev=? ORDER BY id DESC LIMIT 1", (gorev,)).fetchone()
+        if s is None:
+            raise Hata("Bu iş için ölçüm gelmemiş.")
+        return {"id": s["id"], "satirlar": json.loads(s["satirlar"]), "dosyalar": json.loads(s["dosyalar"]), "not": s["yazi"], "zaman": s["zaman"]}
+
+    def gonderim(self, gorev):
+        return self._icerik(gorev)
+
+    def _karar(self, gorev, gonderim, alindi, neden):
+        self._gorev(gorev, GELDI)
+        if self._icerik(gorev)["id"] != gonderim:              # incelenirken yenisi geldiyse eskisine karar verilmesin
+            raise Hata("Bu arada yeni ölçüm geldi, yeniden inceleyin.")
+        self.db.execute("UPDATE gonderim SET alindi=?, neden=?, karar_zamani=? WHERE id=?", (alindi, neden, simdi(), gonderim))
+        self.db.execute("UPDATE gorev SET durum=?, bitti=? WHERE id=?", (TAMAM if alindi else GERI, simdi() if alindi else None, gorev))
+        return {}
+
+    def al(self, gorev, gonderim):
+        return self._karar(gorev, gonderim, 1, "")
+
+    def geri(self, gorev, gonderim, neden):
+        return self._karar(gorev, gonderim, 0, yazi(neden, "Neden", 1000))
+
+    # ---- yedek ----------------------------------------------------------------------
+    def yedekle(self, kac=14):
+        k = os.path.join(self.klasor, "yedek")
+        os.makedirs(k, exist_ok=True)
+        yol = os.path.join(k, "veri-%s.db" % dt.date.today().isoformat())
+        if not os.path.exists(yol):
+            with self.kilit:
+                h = sqlite3.connect(yol + ".tmp")
+                self.db.backup(h)
+                h.close()
+            os.replace(yol + ".tmp", yol)
+        for ad in sorted(a for a in os.listdir(k) if a.startswith("veri-") and a.endswith(".db"))[:-kac]:
+            os.remove(os.path.join(k, ad))
+
+
+# ---------------------------------------------------------------------------
+# Ağ
+# ---------------------------------------------------------------------------
+class Istek(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+    timeout = 20
+    servis, anahtar = None, ""
+
+    def setup(self):
+        self.request.settimeout(self.timeout)
+        self.request.do_handshake()                 # her bağlantı kendi iş parçacığında; yavaş biri diğerlerini bekletmez
+        super().setup()
+
+    def version_string(self):
+        return "sunucu"
+
+    def log_message(self, *a):
+        pass
+
+    def _yaz(self, kod, veri):
+        g = json.dumps(veri, ensure_ascii=False).encode("utf-8")
+        self.send_response(kod)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(g)))
+        self.end_headers()
+        self.wfile.write(g)
+
+    def do_POST(self):
+        if not hmac.compare_digest((self.headers.get("X-Anahtar") or "").encode("utf-8"), self.anahtar.encode("utf-8")):
+            return self._yaz(404, {"hata": "Yok"})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= EN_BUYUK:
+                raise Hata("İstek çok büyük.")
+            v = json.loads(self.rfile.read(n))
+            self._yaz(200, self.servis.yap(v["is"], v.get("veri") or {}, self.headers.get("X-Oturum")))
+        except Hata as h:
+            self._yaz(h.kod, {"hata": str(h)})
+        except (ValueError, KeyError, TypeError, AttributeError) as h:
+            print("Bozuk istek: %s: %s" % (type(h).__name__, h), flush=True)
+            self._yaz(400, {"hata": "İstek anlaşılamadı. Program ve sunucu sürümleri uymuyor olabilir."})
+        except OSError:
+            raise
+        except Exception as h:
+            print("HATA %s: %s" % (type(h).__name__, h), flush=True)
+            self._yaz(500, {"hata": "Sunucuda bir sorun oldu."})
+
+    def do_GET(self):
+        self._yaz(404, {"hata": "Yok"})
+
+
+class Ag(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
+
+    def __init__(self, adres, istek, baglam):
+        self.baglam, self.yer = baglam, threading.BoundedSemaphore(200)
+        super().__init__(adres, istek)
+
+    def get_request(self):
+        s, a = super().get_request()
+        s.settimeout(20)
+        return self.baglam.wrap_socket(s, server_side=True, do_handshake_on_connect=False), a
+
+    def process_request(self, s, a):
+        if not self.yer.acquire(blocking=False):    # aşırı bağlantı: sunucudaki diğer işler etkilenmesin
+            self.shutdown_request(s)
+            return
+        super().process_request(s, a)
+
+    def process_request_thread(self, s, a):
+        try:
+            super().process_request_thread(s, a)
+        finally:
+            self.yer.release()
+
+    def handle_error(self, _s, _a):
+        h = sys.exc_info()[1]
+        if not isinstance(h, (OSError, ssl.SSLError)):
+            print("Bağlantı hatası %s: %s" % (type(h).__name__, h), flush=True)
+
+
+def ayar_oku(klasor):
+    with open(os.path.join(klasor, "ayar.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def baglanti_kodu(klasor):
+    a = ayar_oku(klasor)
+    with open(os.path.join(klasor, "sertifika.pem"), encoding="ascii") as f:
+        iz = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
+    v = json.dumps({"a": a["adres"], "p": a["port"], "s": iz, "k": a["anahtar"]}, separators=(",", ":"))
+    return "EGT1-" + base64.urlsafe_b64encode(v.encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def sunucu_kur(klasor, dinle="0.0.0.0"):
+    a = ayar_oku(klasor)
+    b = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    b.minimum_version = ssl.TLSVersion.TLSv1_2
+    b.load_cert_chain(os.path.join(klasor, "sertifika.pem"), os.path.join(klasor, "ozel.pem"))
+    servis = Servis(klasor)
+    ag = Ag((dinle, a["port"]), type("BuIstek", (Istek,), {"servis": servis, "anahtar": a["anahtar"]}), b)
+    return ag, servis
+
+
+def main():
+    klasor = sys.argv[1]
+    if sys.argv[2:] == ["kod"]:
+        print(baglanti_kodu(klasor))
+        return
+    socket.setdefaulttimeout(None)
+    ag, servis = sunucu_kur(klasor)
+
+    def yedekci():
+        while True:
+            try:
+                servis.yedekle()
+            except Exception as h:
+                print("Yedek alınamadı: %s" % h, flush=True)
+            time.sleep(6 * 3600)
+    threading.Thread(target=yedekci, daemon=True).start()
+    print("Çalışıyor, port %d" % ag.server_address[1], flush=True)
+    ag.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

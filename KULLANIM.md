@@ -51,6 +51,22 @@ TÜ'de seçtiğiniz dosyalardaki bütün okumalar alınır; bir günde iki okuma
 
 Geri kazanımda numune no ve numune sonucunu da aynı pencerede yazın. Sample name boşsa elle doldurulabilir; sadece ekranda görünür, Excel'e yazılmaz.
 
+## Sunucu ve görevler (LOQ)
+Kurulum (Ubuntu sunucuda bir kez, root ile):
+
+    curl -fsSL https://raw.githubusercontent.com/kubilaytekinoz/egetest-mv-otomasyon/main/sunucu/kur.sh | bash
+
+- Kendi kullanıcısı, klasörü ve boş bir portuyla (8765-8799) çalışır; paket kurmaz, başka servise dokunmaz. Bellek ve işlemci sınırı vardır.
+- Bitince **bağlantı kodu** verir. Her bilgisayarda giriş ekranına bir kez yapıştırılır. Kodu herkese açık yerde paylaşmayın.
+- Sunucu firmasının panelinde ayrı güvenlik duvarı varsa yazdığı port orada da açılmalı (TCP).
+- `egetest-mv kod` kodu yeniden gösterir, `egetest-mv durum` çalışıyor mu bakar, `egetest-mv kur` günceller, `egetest-mv kaldir` kaldırır (veriler kalır).
+
+Kullanım:
+1. İlk hesaplar `tugce / 1234` (admin) ve `lab / 1234`. Şifreler **Ayarlar > Sunucu**'dan değişir.
+2. Admin **Personel**'de her analiste kod verir (4-8 rakam), **Görevler > Görev aç** ile metodu ve kişileri seçer.
+3. Laboratuvar **İş panosu**nda **Ölçümü gir** der, değerleri yazar ya da cihaz dosyasını bırakır, kendi koduyla gönderir.
+4. Admin **İncele** deyip alır ya da geri gönderir. Excel kaydedilince görev tamamlanır.
+
 ## Kalite kontrol kartı
 
 Kart metodun son adımıdır. TÜ tamamlanınca ilk değerler (personel ve tarihiyle) kendiliğinden gelir, limitler onlardan hesaplanır.

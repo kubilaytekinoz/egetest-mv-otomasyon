@@ -54,6 +54,7 @@ akm = M.metot_olustur("AKM", None, "Atıksu", "KMVO70_AKM.json")
 akm.sablon_yukle("mv", SABLON)
 M.metot_olustur("Florür", None, "Su")
 akm_once = open(akm.sablon_yolu("mv"), "rb").read()
+ay["sunucusuz"] = True          # giriş ekranı ayrı denenir: test_sunucu.py
 w = ap.AnaPencere(ay)
 w.resize(1366, 768)
 w.show()

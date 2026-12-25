@@ -90,6 +90,13 @@ VARSAYILAN = {
     "son_metot": None,
     # Personel listesi: [{"ad": "Mert Akın", "kisa": "MA"}, ...]  (cekirdek/personel.py)
     "personel": [],
+    # Sunucu (cekirdek/sunucu.py): görevler ve gelen ölçümler
+    "sunucu_kodu": "",           # bağlantı kodu; sunucu kurulunca verilir, bir kez girilir
+    "sunucu_oturum": None,       # "oturum açık kalsın" denmişse sunucunun giriş cevabı (şifre değil)
+    "sunucusuz": False,          # açılışta giriş sorulmasın, program tek başına çalışsın
+    "son_giren": "",             # hesap değişince bildirimler baştan
+    "sunucu_gorulen": [],        # bildirimi gösterilmiş gelişmeler
+    "arka_plan": True,           # pencere kapatılınca saatin yanında açık kalsın (sadece girişliyken)
     # Eski sürümden (2.0.0) kalan tek-metot şablon bilgisi; açılışta "AKM" metoduna taşınır.
     # Artık her metodun dosyaları ve şifreleri kendi klasöründe (cekirdek/metotlar.py).
     "sablonlar": {},

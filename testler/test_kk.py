@@ -52,6 +52,7 @@ for p in ("Selin Tan", "Mert Ak", "Rana Al"):
     personel_ekle(ay, p)
 akm = M.metot_olustur("AKM", None, "Atıksu", "KMVO70_AKM.json")
 akm.sablon_yukle("mv", SABLON); akm.sablon_yukle("kk", KK, SIFRE)
+ay["sunucusuz"] = True          # giriş ekranı ayrı denenir: test_sunucu.py
 w = ap.AnaPencere(ay); w.resize(1366, 768); w.show(); bekle()
 s = w._aktif_sayfa(); L = s.veri_ekranlari; tu, kk = L[3], L[8]
 ork = Hesaplayici(paket(KK).zip_bytes())

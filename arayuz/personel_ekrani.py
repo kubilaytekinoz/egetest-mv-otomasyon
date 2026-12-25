@@ -19,6 +19,8 @@ class PersonelEkrani(QWidget):
     def __init__(self, ayarlar, parent=None):
         super().__init__(parent)
         self.ayarlar = ayarlar
+        self.girisler = lambda: None       # ana pencere verir: admin girişliyse {kısaltma: kişi}, yoksa None
+        self.kod_ver = None                # admin "Kod ver" deyince çağrılır
         self._kisa_elle = False   # kullanıcı kısaltmayı elle değiştirdi mi
 
         dis = QVBoxLayout(self)
@@ -144,6 +146,7 @@ class PersonelEkrani(QWidget):
             bos.setContentsMargins(0, 12, 0, 12)
             self.liste.addWidget(bos)
             return
+        girisler = self.girisler()               # admin girişliyse kişilere gönderme kodu verilebilir
         for i, p in enumerate(kisiler):
             if i:
                 c = QFrame()
@@ -159,6 +162,16 @@ class PersonelEkrani(QWidget):
             l.addWidget(kisa)
             l.addSpacing(10)
             l.addWidget(QLabel(p["ad"]), 1)
+            k = (girisler or {}).get(p["kisa"])
+            if k is not None:
+                e = QLabel("Kodu var" if k["kod_var"] else "Kodu yok")
+                e.setObjectName("ipucu" if k["kod_var"] else "uyariYazi")
+                l.addWidget(e)
+                l.addSpacing(8)
+                d = QPushButton("Kodu değiştir" if k["kod_var"] else "Kod ver")
+                d.setObjectName("metinDugme")
+                d.clicked.connect(lambda _=False, x=k: self.kod_ver(x))
+                l.addWidget(d)
             sil = QPushButton("Sil")
             sil.setObjectName("metinDugmeTehlike")
             sil.clicked.connect(lambda _=False, x=p: self._sil(x))

@@ -58,6 +58,7 @@ def eski_exe():
 
 kontrol("sürüm karşılaştırma", gn.yeni_mi("3.10.0", "3.9.9") and not gn.yeni_mi("3.6.0", "3.6.0") and not gn.yeni_mi("3.5.9", "3.6.0"))
 ay = Ayarlar()
+ay["sunucusuz"] = True          # giriş ekranı ayrı denenir: test_sunucu.py
 w = ap.AnaPencere(ay); w.resize(1366, 768); w.show()
 et, dg = w.ayarlar_ekrani.surum_etiket, w.ayarlar_ekrani.surum_dugme
 kontrol("yayın yokken", (w.guncellemeye_bak(True), bekle(lambda: "bulunamadı" in et.text()))[1] and dg.isEnabled(), et.text())

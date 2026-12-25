@@ -8,24 +8,27 @@
 import os
 
 from PySide6.QtCore import Qt, QSize, QEvent, QTimer
-from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QApplication, QMenu, QSystemTrayIcon, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
                                QStackedWidget, QFrame, QButtonGroup, QDialog, QLineEdit, QComboBox, QScrollArea,
                                QGridLayout, QRadioButton)
 
 from cekirdek.ayarlar import program_klasoru
-from cekirdek.personel import tr_sira
+from cekirdek.personel import personel_listesi, tr_sira
+from cekirdek.sunucu import SunucuHatasi, olaylar
 from cekirdek.metotlar import (ad_kullaniliyor, metotlari_listele, metot_olustur, metot_sil,
                                eski_surumden_tasi, kategorileri_listele, duzeni_denetle, ROL_ADLARI)
 from .metot_sayfasi import MetotSayfasi, eski_kayit_sor
 from .ayarlar_ekrani import AyarlarEkrani
+from .giris_ekrani import GirisEkrani, KodVerme, SifreVerme
+from .gorevler import GorevlerEkrani, Nobetci
 from .personel_ekrani import PersonelEkrani
 from .parcalar import (ikon, durum_ikonu, stil_yenile, uyar, dosya_sec)
 from cekirdek import guncelleme as gn
 from .guncelleme_penceresi import Bakici, GuncellemePenceresi
-from .pencere import boyut_bilgisi
+from .pencere import boyut_bilgisi, one_getir
 from .stil import RENK
 
-SURUM = "3.24.0"
+SURUM = "3.25.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -168,7 +171,13 @@ class AnaPencere(QMainWindow):
         self.setMinimumSize(1066, 640)
 
         merkez = QWidget()
-        self.setCentralWidget(merkez)
+        self.kapi = QStackedWidget()             # önce giriş ekranı, sonra program
+        self.setCentralWidget(self.kapi)
+        self.kapi.addWidget(merkez)
+        self.giris = GirisEkrani(ayarlar)
+        self.giris.girildi.connect(self._girildi)
+        self.giris.sunucusuz.connect(self._sunucusuz)
+        self.kapi.addWidget(self.giris)
         yatay = QHBoxLayout(merkez)
         yatay.setContentsMargins(0, 0, 0, 0)
         yatay.setSpacing(0)
@@ -224,9 +233,10 @@ class AnaPencere(QMainWindow):
         self.liste.setSpacing(2)
         self.liste.addStretch(1)
         liste_kap.setWidget(liste_ic)
+        self.liste_kap = liste_kap
         mg.addWidget(liste_kap, 1)
 
-        yeni = QPushButton("Yeni metot")
+        yeni = self.yeni_dugme = QPushButton("Yeni metot")
         yeni.setIcon(ikon("arti", RENK["vurgu_koyu"]))
         yeni.setObjectName("yeniMetot")
         yeni.clicked.connect(self.yeni_metot)
@@ -236,6 +246,12 @@ class AnaPencere(QMainWindow):
         ayr.setObjectName("menuAyirici")
         mg.addWidget(ayr)
         mg.addSpacing(6)
+        self.gorev_dugme = QPushButton("Görevler")            # sadece sunucuya girilince görünür
+        self.gorev_dugme.setIcon(ikon("gorev"))
+        self.gorev_dugme.setCheckable(True)
+        self.gorev_dugme.setObjectName("altMenu")
+        self.gorev_dugme.setVisible(False)
+        mg.addWidget(self.gorev_dugme)
         self.personel_dugme = QPushButton("Personel")
         self.personel_dugme.setIcon(ikon("kisi"))
         self.personel_dugme.setCheckable(True)
@@ -246,6 +262,12 @@ class AnaPencere(QMainWindow):
         self.ayar_dugme.setCheckable(True)
         self.ayar_dugme.setObjectName("altMenu")
         mg.addWidget(self.ayar_dugme)
+        self.oturum_dugme = QPushButton()            # kim girdi, çıkış
+        self.oturum_dugme.setIcon(ikon("cikis"))
+        self.oturum_dugme.setObjectName("altMenu")
+        self.oturum_dugme.setVisible(False)
+        self.oturum_dugme.clicked.connect(self._oturumu_kapat)
+        mg.addWidget(self.oturum_dugme)
         # yeni sürüm bulununca görünür
         self.guncelle_dugme = QPushButton("Güncelle", self)
         self.guncelle_dugme.setIcon(ikon("indir", RENK["vurgu_koyu"]))
@@ -273,6 +295,7 @@ class AnaPencere(QMainWindow):
         self.menu_grubu = QButtonGroup(self)
         self.menu_grubu.addButton(self.ayar_dugme)
         self.menu_grubu.addButton(self.personel_dugme)
+        self.menu_grubu.addButton(self.gorev_dugme)
 
         # ---------------- sağ taraf ----------------
         self.yigin = QStackedWidget()
@@ -288,8 +311,21 @@ class AnaPencere(QMainWindow):
 
         self.personel_ekrani = PersonelEkrani(ayarlar)
         self.personel_ekrani.degisti.connect(self._personel_degisti)
+        self.personel_ekrani.girisler = lambda: ({k["kisa"]: k for k in self.gorev_ekrani.kisiler}
+                                                 if self.gorev_ekrani.admin_mi() else None)
+        self.personel_ekrani.kod_ver = self._kod_ver
         self.yigin.addWidget(self.personel_ekrani)
         self.personel_dugme.clicked.connect(lambda: self._sec("__personel__"))
+
+        self.gorev_ekrani = GorevlerEkrani(ayarlar)
+        self.gorev_ekrani.metotlar = lambda: [m for m in metotlari_listele() if m.sablon_yolu("mv")]
+        self.gorev_ekrani.al_istendi.connect(self._gorev_al)
+        self.yigin.addWidget(self.gorev_ekrani)
+        self.gorev_dugme.clicked.connect(lambda: self._sec("__gorev__"))
+        self.ayarlar_ekrani.sunucu_degisti.connect(self._sunucu_degisti)
+        self.ayarlar_ekrani.giris_istendi.connect(lambda: self._kilitle())
+        self.ayarlar_ekrani.sifre_istendi.connect(self._sifre_ver)
+        self._nobetci, self._tepsi, self._cikiliyor, self._sunucu_kisa = None, None, False, set()
 
         self.bos = self._bos_ekran()
         self.yigin.addWidget(self.bos)
@@ -297,6 +333,218 @@ class AnaPencere(QMainWindow):
         self.listeyi_kur()
         if self.ayarlar["menu_dar"]:
             self._menu_genisligi(self.DAR, anim=False)
+        self._acilis()
+
+    # ------------------------------------------------------------------
+    # Sunucu: giriş, görevler, bildirim, saatin yanındaki simge
+    # ------------------------------------------------------------------
+    @property
+    def oturum(self):
+        """Sunucunun giriş cevabı {'jeton','rol','ad','kullanici'}; girilmediyse None"""
+        return self.gorev_ekrani.oturum
+
+    def _lab_mi(self):
+        """Laboratuvar hesabı: metotlar ve personel görünmez, sadece iş panosu"""
+        return self.oturum is not None and not self.gorev_ekrani.admin_mi()
+
+    def _acilis(self):
+        """Program açılırken: oturum açık bırakıldıysa doğrudan, yoksa giriş ekranıyla"""
+        ot = self.ayarlar["sunucu_oturum"]
+        if self.ayarlar["sunucu_kodu"] and ot:
+            self._oturumu_ac(ot)
+        elif self.ayarlar["sunucusuz"]:
+            self.kapi.setCurrentIndex(0)
+        else:
+            self._kilitle()
+
+    def _girildi(self, cevap, hatirla):
+        onceki = self.ayarlar["son_giren"]
+        self.ayarlar.veri.update(sunucu_oturum=cevap if hatirla else None, sunucusuz=False, son_giren=cevap["kullanici"])
+        if onceki != cevap["kullanici"]:
+            self.ayarlar.veri["sunucu_gorulen"] = []
+        self.ayarlar.kaydet()
+        self._oturumu_ac(cevap)
+
+    def _oturumu_ac(self, cevap):
+        g = self.gorev_ekrani
+        g.oturum, g.gorevler, g.kisiler, g._imza = cevap, [], [], None
+        g.kayit_bekleyen.clear()
+        self.ayarlar_ekrani.oturum = cevap
+        self.kapi.setCurrentIndex(0)
+        g.ciz()
+        self._gorunumu_ayarla()
+        self._sec("__gorev__")
+        self._tepsi_kur(True)
+        self._nobeti_bitir()
+        self._nobetci = Nobetci(self.ayarlar["sunucu_kodu"], cevap["jeton"], self)
+        self._nobetci.okundu.connect(self._liste_geldi)
+        self._nobetci.koptu.connect(lambda h: g.yenile(g.gorevler, g.kisiler, h))
+        self._nobetci.kapandi.connect(self._oturum_gecersiz)
+        self._nobetci.start()
+        if g.admin_mi():
+            self._personeli_aktar(ilk=True)
+
+    def _nobeti_bitir(self):
+        n, self._nobetci = self._nobetci, None
+        if n is not None:
+            for x in (n.okundu, n.koptu, n.kapandi):
+                x.disconnect()
+            n.bitir()
+
+    def _oturumdan_cik(self):
+        self._nobeti_bitir()
+        self.gorev_ekrani.oturum = self.ayarlar_ekrani.oturum = None
+        self.gorev_ekrani.gorevler, self.gorev_ekrani._imza = [], None
+        self.gorev_ekrani.taslak.clear()
+        self._tepsi_kur(False)
+        self._gorunumu_ayarla()
+
+    def _kilitle(self, mesaj=""):
+        """Giriş ekranı"""
+        self._oturumdan_cik()
+        self.kapi.setCurrentIndex(1)
+        self.giris.ac(mesaj)
+
+    def _oturum_gecersiz(self, mesaj):
+        self.ayarlar["sunucu_oturum"] = None
+        self._kilitle(mesaj)
+
+    def _sunucusuz(self):
+        """Giriş ekranında 'Sunucusuz devam et'. Bağlantı kodu hiç girilmediyse bir daha sorulmaz; girildiyse sadece bu sefer."""
+        if not self.ayarlar["sunucu_kodu"]:
+            self.ayarlar["sunucusuz"] = True
+        self._oturumdan_cik()
+        self.kapi.setCurrentIndex(0)
+
+    def _sunucu_degisti(self):
+        """Ayarlar'da bağlantı kodu girildi ya da kaldırıldı"""
+        if self.ayarlar["sunucu_kodu"]:
+            self._kilitle()
+        else:
+            self._oturumdan_cik()
+
+    def _oturumu_kapat(self):
+        """Başkası girecek: kaydedilmemiş iş varsa önce sorulur"""
+        if not all(s.kaydedilmemis_sor() for s in self.sayfalar.values()):
+            return
+        try:
+            self.gorev_ekrani.iste("cikis")
+        except SunucuHatasi:
+            pass                                 # sunucuya ulaşılamasa da bu bilgisayarda oturum kapanır
+        self.ayarlar["sunucu_oturum"] = None
+        self.giris.kullanici.clear()
+        self._kilitle()
+
+    def _kod_ver(self, kisi):
+        """Admin, Personel sayfasından gönderme kodu veriyor"""
+        KodVerme(self, kisi, lambda kod: self.gorev_ekrani.iste("kod_ver", kisa=kisi["kisa"], kod=kod)).exec()
+
+    def _sifre_ver(self, hesap, baslik):
+        SifreVerme(self, baslik, lambda s: self.gorev_ekrani.iste("sifre_degistir", kullanici=hesap, sifre=s)).exec()
+
+    def _personeli_aktar(self, ilk=False):
+        """Adminin Personel listesi sunucuya gider; başka bilgisayarda eklenenler bu listeye de gelir"""
+        g, liste = self.gorev_ekrani, personel_listesi(self.ayarlar)
+        kisa = {p["kisa"] for p in liste}
+        try:
+            g.iste("kisiler_yaz", kisiler=[{"ad": p["ad"], "kisa": p["kisa"]} for p in liste], silinen=[] if ilk else sorted(self._sunucu_kisa - kisa))
+            if ilk:
+                eksik = [{"ad": k["ad"], "kisa": k["kisa"]} for k in g.iste("liste")["kisiler"] if k["aktif"] and k["kisa"] not in kisa]
+                if eksik:
+                    self.ayarlar["personel"] = liste + eksik
+        except SunucuHatasi:
+            pass                                 # bağlantı yok: pano zaten söylüyor, sonraki girişte gider
+        self._sunucu_kisa = {p["kisa"] for p in personel_listesi(self.ayarlar)}
+
+    def _gorunumu_ayarla(self):
+        lab, girisli = self._lab_mi(), self.oturum is not None
+        self.gorev_dugme.setVisible(girisli)
+        self.gorev_dugme.setText("İş panosu" if lab else "Görevler")
+        self.oturum_dugme.setVisible(girisli)
+        self.oturum_dugme.setText("Çıkış yap (%s)" % self.oturum["kullanici"] if girisli else "")
+        self.liste_kap.widget().setVisible(not lab)
+        self.yeni_dugme.setVisible(not lab)
+        self.personel_dugme.setVisible(not lab)
+        self.ayarlar_ekrani.sunucuyu_ciz()
+        self.personel_ekrani.listeyi_ciz()
+        if not girisli and self.yigin.currentWidget() is self.gorev_ekrani:
+            self.listeyi_kur()
+        else:
+            self._adimlari_ciz()
+
+    def _liste_geldi(self, v):
+        g = self.gorev_ekrani
+        if g.oturum is None:
+            return
+        eski = g.kisiler
+        g.yenile(v["gorevler"], v["kisiler"])
+        if eski != v["kisiler"]:
+            self.personel_ekrani.listeyi_ciz()
+        n, ad = g.bekleyen_is(), "İş panosu" if self._lab_mi() else "Görevler"
+        self.gorev_dugme.setText("%s (%d)" % (ad, n) if n else ad)
+        if self._tepsi is not None:
+            self._tepsi.setToolTip("Egetest Metot Validasyon" + (", %d iş bekliyor" % n if n else ""))
+        # yeni gelişmeler bir kez bildirilir
+        simdi = olaylar(v["gorevler"], g.admin_mi(), g.ad)
+        gorulen = self.ayarlar["sunucu_gorulen"] or []
+        yeni = [yazi for anahtar, yazi in simdi if anahtar not in gorulen]
+        if [a for a, _y in simdi] != gorulen:
+            self.ayarlar["sunucu_gorulen"] = [a for a, _y in simdi]
+        if yeni:
+            self.bildir(yeni)
+
+    def bildir(self, yazilar):
+        if self._tepsi is not None:
+            self._tepsi.showMessage("Egetest" if len(yazilar) == 1 else "%d yeni gelişme var" % len(yazilar), "\n".join(yazilar[:4]),
+                                    QSystemTrayIcon.Information, 10000)
+
+    def _tepsi_kur(self, var):
+        if not var or not QSystemTrayIcon.isSystemTrayAvailable():
+            if self._tepsi is not None:
+                self._tepsi.hide()
+                self._tepsi.deleteLater()
+                self._tepsi = None
+            QApplication.setQuitOnLastWindowClosed(True)
+            return
+        if self._tepsi is not None:
+            return
+        QApplication.setQuitOnLastWindowClosed(False)          # pencere gizliyken açılıp kapanan bir uyarı programı kapatmasın
+        self._tepsi = QSystemTrayIcon(QApplication.windowIcon(), self)
+        m = QMenu(self)
+        m.addAction("Aç", self._one)
+        m.addAction("Çık", self._cik)
+        self._tepsi.setContextMenu(m)
+        self._tepsi.activated.connect(lambda n: self._one() if n in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
+        self._tepsi.messageClicked.connect(lambda: (self._one(), None if self.kapi.currentIndex() else self._sec("__gorev__")))
+        self._tepsi.show()
+
+    def _one(self):
+        one_getir(self)
+
+    def _cik(self):
+        self._cikiliyor = True
+        self.close()
+        self._cikiliyor = False                 # kaydetme sorusunda vazgeçildiyse program açık kalır
+
+    def _gorev_al(self, g):
+        """Admin gelen ölçümü alıyor: görevin metodu açılır, ölçümler LOQ adımına yerleştirilir"""
+        metotlar = metotlari_listele()
+        m = next((x for x in metotlar if x.kod == g["metot_kod"]), None) or next((x for x in metotlar if x.ad == g["metot"]), None)
+        if m is None:
+            uyar(self, "Metot bu bilgisayarda yok", "%s metodu bu programda bulunamadı. Görevi açan bilgisayardan alın ya da metodu aynı adla ekleyin." % g["metot"])
+            return
+        self._sec(m.kod)
+        s = self._aktif_sayfa()
+        if s is None or s.metot.kod != m.kod:
+            return                              # kaydetme sorusunda vazgeçildi
+        e = self.gorev_ekrani
+
+        def vazgecildi():
+            e.kayit_bekleyen.discard(g["son_no"])
+            e.ciz()
+        if s.gorevden_al(g, lambda: e.kaydedildi(g), vazgecildi):
+            e.kayit_bekleyen.add(g["son_no"])
+            e.ciz()
 
     # ------------------------------------------------------------------
     # Açık metodun adımları (metodun altında girintili; dar modda sadece işaret)
@@ -342,14 +590,16 @@ class AnaPencere(QMainWindow):
                 self.dar_liste.addWidget(k)
                 self.dar_dugmeleri.append((a, k))
         self.dar_liste.addStretch(1)
-        for ad, yazi, kod in (("kisi", "Personel", "__personel__"), ("ayar", "Ayarlar", None)):
+        alt = [("gorev", "İş panosu" if self._lab_mi() else "Görevler", "__gorev__")] if self.oturum else []
+        alt += [] if self._lab_mi() else [("kisi", "Personel", "__personel__")]
+        for ad, yazi, kod in alt + [("ayar", "Ayarlar", None)]:
             k = QPushButton()
             k.setObjectName("adimDar")
             k.setIcon(ikon(ad))
             k.setFixedSize(32, 32)
             k.setToolTip(yazi)
             k.setCheckable(True)
-            k.setChecked(self.yigin.currentWidget() is (self.personel_ekrani if kod else self.ayarlar_ekrani))
+            k.setChecked(self.yigin.currentWidget() is {"__gorev__": self.gorev_ekrani, "__personel__": self.personel_ekrani}.get(kod, self.ayarlar_ekrani))
             k.clicked.connect(lambda _=False, x=kod: self._sec(x))
             self.dar_liste.addWidget(k)
         self._adimlari_isaretle()
@@ -402,6 +652,8 @@ class AnaPencere(QMainWindow):
         """Personel listesi değişince açık veri ekranlarındaki seçim kutuları yenilensin."""
         for s in self.sayfalar.values():
             s.ekranlari_kur()
+        if self.gorev_ekrani.admin_mi():
+            self._personeli_aktar()
 
     def _bos_ekran(self):
         w = QWidget()
@@ -561,7 +813,7 @@ class AnaPencere(QMainWindow):
             self._adimlar_kapali = eski
 
     def _sec(self, kod):
-        """kod=None -> Ayarlar; '__personel__' -> Personel; değilse o metodun sayfası."""
+        """kod=None -> Ayarlar; '__personel__' -> Personel; '__gorev__' -> Görevler; değilse o metodun sayfası."""
         aktif = self._aktif_sayfa()
         if aktif and aktif.metot.kod != kod and not aktif.kaydedilmemis_sor():
             # vazgeçildi: seçimi eski metotta bırak
@@ -572,7 +824,13 @@ class AnaPencere(QMainWindow):
             self._menu_secimi(None)
             self._adimlari_ciz()
             return
+        if kod == "__gorev__":
+            self.yigin.setCurrentWidget(self.gorev_ekrani)
+            self._menu_secimi("__gorev__")
+            self._adimlari_ciz()
+            return
         if kod == "__personel__":
+            self.personel_ekrani.listeyi_ciz()
             self.yigin.setCurrentWidget(self.personel_ekrani)
             self._menu_secimi("__personel__")
             self._adimlari_ciz()
@@ -607,6 +865,8 @@ class AnaPencere(QMainWindow):
             self.ayar_dugme.setChecked(True)
         elif kod == "__personel__":
             self.personel_dugme.setChecked(True)
+        elif kod == "__gorev__":
+            self.gorev_dugme.setChecked(True)
 
     def yeni_metot(self):
         s = self._aktif_sayfa()
@@ -672,4 +932,18 @@ class AnaPencere(QMainWindow):
             self.ayarlar["pencere"] = boyut_bilgisi(self)
         except OSError:
             pass                    # boyut saklanamadıysa kapanmaya engel değil
+        app = QApplication.instance()
+        if self._tepsi is not None and self.ayarlar["arka_plan"] and not (self._cikiliyor or self.yeniden_baslat or app.isSavingSession()):
+            e.ignore()
+            self.hide()
+            if not self.ayarlar["tepsi_soylendi"]:
+                self.ayarlar["tepsi_soylendi"] = True
+                self._tepsi.showMessage("Program saatin yanında açık", "Yeni görev gelince haber verir. Kapatmak için simgeye sağ tıklayıp Çık deyin.",
+                                        QSystemTrayIcon.Information, 10000)
+            return
+        self._nobeti_bitir()
+        if self._tepsi is not None:
+            self._tepsi.hide()
         e.accept()
+        if self._tepsi is not None:
+            QTimer.singleShot(0, app.quit)

@@ -11,13 +11,14 @@ import subprocess
 import sys
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog,
+from PySide6.QtWidgets import (QCheckBox, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog,
                                QRadioButton, QButtonGroup, QScrollArea, QFrame)
 
 
 from cekirdek.belge import tasinacak_klasorler, klasorleri_tasi
 from cekirdek.metotlar import metotlari_listele
-from .parcalar import secenek_sor, uyar
+from cekirdek.sunucu import kodu_coz
+from .parcalar import secenek_sor, sor, uyar
 
 
 def klasor_ac(yol):
@@ -34,6 +35,9 @@ def klasor_ac(yol):
 class AyarlarEkrani(QWidget):
     ayar_degisti = Signal()
     guncelleme_iste = Signal()
+    sunucu_degisti = Signal()              # kod girildi / kaldırıldı
+    giris_istendi = Signal()
+    sifre_istendi = Signal(str, str)       # hesap, başlık
 
     def __init__(self, ayarlar, parent=None):
         super().__init__(parent)
@@ -113,7 +117,88 @@ class AyarlarEkrani(QWidget):
         self.surum_dugme.clicked.connect(self.guncelleme_iste)
         satir.addWidget(self.surum_dugme)
         kok.addLayout(satir)
+        dis_kok.addSpacing(10)
+
+        # ---- 4) Sunucu ----
+        kok = self._kart(dis_kok)
+        kok.addWidget(self._baslik("Sunucu", "Admin görev açar, laboratuvar ölçümü gönderir. Bağlantı kodunu sunucu kurulunca alırsınız."))
+        self.sunucu_ic = QVBoxLayout()
+        self.sunucu_ic.setSpacing(8)
+        kok.addLayout(self.sunucu_ic)
         dis_kok.addStretch(1)
+        self.oturum = None                      # ana pencere yazar: girişliyse sunucunun giriş cevabı
+        self.sunucuyu_ciz()
+
+    # ------------------------------------------------------------------
+    # Sunucu
+    # ------------------------------------------------------------------
+    def sunucuyu_ciz(self):
+        while self.sunucu_ic.count():
+            w = self.sunucu_ic.takeAt(0).widget()
+            if w is not None:
+                w.hide()
+                w.deleteLater()
+        ic = QWidget()
+        k = QVBoxLayout(ic)
+        k.setContentsMargins(0, 0, 0, 0)
+        k.setSpacing(8)
+        self.sunucu_ic.addWidget(ic)
+
+        def dugme(yazi, islem, tur="ikinciDugme"):
+            d = QPushButton(yazi)
+            d.setObjectName(tur)
+            d.clicked.connect(lambda: islem())
+            return d
+        kod, satir = self.ayarlar["sunucu_kodu"], QHBoxLayout()
+        k.addLayout(satir)
+        if not kod:
+            satir.addWidget(QLabel("Kullanılmıyor."), 1)
+            satir.addWidget(dugme("Bağlantı kodunu gir", self._kod_gir))
+            return
+        try:
+            a = kodu_coz(kod)
+            satir.addWidget(QLabel("Adres: %s, port %d" % (a["a"], a["p"])), 1)
+        except ValueError:
+            satir.addWidget(QLabel("Bağlantı kodu bozuk."), 1)
+        satir.addWidget(dugme("Kodu değiştir", self._kod_gir))
+        satir.addWidget(dugme("Kaldır", self._kod_kaldir, "metinDugmeTehlike"))
+        satir = QHBoxLayout()
+        k.addLayout(satir)
+        if self.oturum is None:
+            satir.addWidget(QLabel("Giriş yapılmadı, program sunucusuz çalışıyor."), 1)
+            satir.addWidget(dugme("Giriş yap", self.giris_istendi.emit))
+            return
+        satir.addWidget(QLabel("Giriş yapan: %s" % self.oturum["ad"]), 1)
+        a = QCheckBox("Pencereyi kapatınca saatin yanında açık kalsın, bildirimler gelsin")
+        a.setChecked(self.ayarlar["arka_plan"])
+        a.toggled.connect(self._arka_plan)
+        k.addWidget(a)
+        if self.oturum["rol"] == "admin":
+            satir = QHBoxLayout()
+            satir.addWidget(QLabel("Hesap şifreleri"), 1)
+            satir.addWidget(dugme("Kendi şifrem", lambda: self.sifre_istendi.emit(self.oturum["kullanici"], "Kendi şifreniz")))
+            satir.addWidget(dugme("Lab şifresi", lambda: self.sifre_istendi.emit("lab", "Laboratuvar şifresi")))
+            k.addLayout(satir)
+
+    def _arka_plan(self, acik):
+        self.ayarlar["arka_plan"] = acik
+
+    def _kod_yaz(self, kod):
+        self.ayarlar.veri.update(sunucu_kodu=kod, sunucu_oturum=None, sunucu_gorulen=[], sunucusuz=not kod)
+        self.ayarlar.kaydet()
+        self.sunucu_degisti.emit()
+
+    def _kod_gir(self):
+        from .giris_ekrani import BaglantiKodu
+        p = BaglantiKodu(self, lambda kod: (kodu_coz(kod), kod)[1])
+        p.exec()
+        if p.secilen:
+            self._kod_yaz(p.sonuc)
+
+    def _kod_kaldir(self):
+        if sor(self, "Sunucuyu kaldır", "Bu bilgisayarda görevler görünmez olur, metotlarınız ve kayıtlarınız durur. "
+               "Sunucudaki bilgiler silinmez.", "Kaldır", tehlike=True):
+            self._kod_yaz("")
 
     def guncelleme_yaz(self, metin, var=False, mesgul=False):
         self.surum_etiket.setText(metin)

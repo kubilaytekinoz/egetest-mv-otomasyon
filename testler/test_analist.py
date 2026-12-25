@@ -51,6 +51,7 @@ for p in ("Deniz Bir", "Umut Iki", "Can Uc"):
     personel_ekle(ay, p)
 akm = M.metot_olustur("AKM", None, "Atıksu", "KMVO70_AKM.json")
 akm.sablon_yukle("mv", os.environ["MV_SABLON"]); akm.sablon_yukle("kk", os.environ["MV_KK"], os.environ["MV_KK_SIFRE"])
+ay["sunucusuz"] = True          # giriş ekranı ayrı denenir: test_sunucu.py
 w = ap.AnaPencere(ay); w.resize(1366, 768); w.show(); bekle()
 w._sec(akm.kod); bekle(); a0 = w._aktif_sayfa()
 kontrol("AKM'ye dokunulmadı", all(sorted(e.analistler) == ["MA", "RA", "ST"] for e in uclu(a0)), [e.analistler for e in uclu(a0)])
