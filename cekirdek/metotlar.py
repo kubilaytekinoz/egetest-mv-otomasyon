@@ -151,7 +151,7 @@ class Metot:
         if eski and eski["dosya"] != ad and os.path.exists(os.path.join(self.klasor, eski["dosya"])):
             os.remove(os.path.join(self.klasor, eski["dosya"]))
         self.veri.setdefault("sablonlar", {})["mv"] = {
-            "dosya": ad, "orijinal": b["orijinal"], "ortak": True, "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
+            "dosya": ad, "orijinal": b["orijinal"], "ortak": True, "analistsiz": True, "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
         if b.get("sifre"):
             self.veri.setdefault("sifreler", {})["mv"] = b["sifre"]
         self.veri.update(tanim=ortak.STANDART_TANIM, ekranlar=[], derisimler=d)

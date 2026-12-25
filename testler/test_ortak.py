@@ -106,6 +106,10 @@ if a is None:
     w._sec(akm.kod); bekle(); a = w.sayfalar[akm.kod]; w._sec(s.metot.kod); bekle()
 for x, y in zip(a.veri_ekranlari, s.veri_ekranlari):
     if hasattr(x, "veri") and hasattr(x, "analistler"):
+        for k in list(y.analistler):            # yeni metot analistsiz açılır; AKM'deki kişiler aynı sırayla eklenir
+            y._kisi_cikar(0)
+        for k in x.analistler:
+            y._kisi_ekle(k)
         y.veri = {k: list(v) for k, v in x.veri.items()}
         if hasattr(x, "numune"):
             y.numune.setText(x.numune.text()); y.spike.setText(x.spike.text())

@@ -4,6 +4,7 @@
 # MVÖ Excel'i bütün metotlarda aynıdır; bir kez yüklenir (Ayarlar), her metot onun TEMİZ bir kopyasıyla başlar:
 #   - ölçümler, tarihler, tartımlar, LOQ'daki personel, cihaz değerleri boşaltılır (başka metodun verisi kalmasın)
 #   - derişim başlıkları ve tartım tablosundaki metot adı yeni metoda göre yazılır (bunlar sadece yazıdır)
+#   - analistlerin kısaltmaları da boşaltılır; metotta sadece programdan eklenen kişiler olur
 #   - formüllere, sınır değerlerine (7,3 ; 2,02 ...) ve biçime DOKUNULMAZ
 # Ortak dosya:  AppData\Roaming\EgetestMV\ortak\<yüklenen dosya>
 # Ortak dosyayı sonradan değiştirmek, daha önce başlanmış metotları etkilemez (her birinin kendi kopyası var).
@@ -108,6 +109,9 @@ def temiz_kart(kaynak, sifre, hedef, metot_adi, derisim):
         p.yaz(t["sayfa"], "C%d" % r, derisim)
         if r - t["ilk_satir"] >= 21:           # ilk satırlardaki kısaltma açıklamaları (AUL: alt uyarı limiti ...) kalsın
             p.yaz(t["sayfa"], "N%d" % r, None)
+    # son revizyonda eklenen kişinin kalın-italik işareti yeni karta geçmesin: ilk 21 satır 2. satır gibi görünür
+    yapi.stil_yaz(p, t["sayfa"], {"%s%d" % (c, r): yapi.stil_oku(p, t["sayfa"], "%s%d" % (c, t["ilk_satir"] + 1))
+                                  for c in "BLM" for r in range(t["ilk_satir"] + 2, t["ilk_satir"] + 21)})
     p.yaz(t["sayfa"], t["basliklar"]["deney"], metot_adi)
     for k in ("metod", "madde"):
         p.yaz(t["sayfa"], t["basliklar"][k], None)
@@ -158,6 +162,69 @@ def derisimleri_yaz(paket, derisimler):
         for _c, _r, ref, v in list(_hucreler(h, sayfa)):
             if isinstance(v, str) and esle.get(v.strip(), v) != v:
                 paket.yaz(sayfa, ref, esle[v.strip()])
+
+
+def analistleri_bosalt(p):
+    """Şablondaki analist kısaltmalarını (ST, MA, RA ...) siler; metotta sadece programdan eklenenler görünsün.
+    Hücrelerin biçimi ilk analistinki gibi olur: son revizyonda eklenen kişinin kalın-italik işareti yeni metoda geçmesin."""
+    e = {x["id"]: x for x in standart_ekranlar()}
+    harf = get_column_letter
+
+    def ayni_bicim(sayfa, esler):              # {hedef hücre: örnek hücre}
+        yapi.stil_yaz(p, sayfa, {h: yapi.stil_oku(p, sayfa, o) for h, o in esler.items()})
+
+    # TA1 ve ANOVA sayfaları: her derişimin altında yan yana sütunlar
+    for sayfa, satir, baslik, ilk in [
+            (e["ta1"]["sayfa"], e["ta1"]["analist"]["satir"], e["ta1"]["yapi"]["baslik_satiri"], e["ta1"]["yapi"]["ilk_sutun"])] + [
+            (a["sayfa"], a["analist_satiri"], a["baslik_satiri"], a["ilk_sutun"]) for a in (e["ta1"]["anova"], e["tu"]["anova"])]:
+        for g in yapi.gruplar(p, sayfa, baslik, column_index_from_string(ilk), 3):
+            ayni_bicim(sayfa, {"%s%d" % (harf(c), satir): "%s%d" % (harf(g[0]), satir) for c in g})
+            for c in g:
+                p.yaz(sayfa, "%s%d" % (harf(c), satir), None)
+
+    # TÜ: analistler alt alta, her satırda kısaltma
+    t = e["tu"]
+    s, ilk = t["sayfa"], t["ilk_satir"]
+    ort = yapi.metin_satiri(p, s, t["yapi"]["capa_sutunu"], t["yapi"]["capa"], ilk)
+    ad = [str(yapi.hucre_metni(p, s, "A%d" % r) or "").strip() for r in range(ilk, ort)]
+    gun = ad.count(ad[0]) if ad and ad[0] else 0
+    if gun and len(ad) % gun == 0:
+        ayni_bicim(s, {"%s%d" % (c, r): "%s%d" % (c, ilk + (r - ilk) % gun) for c in "AB" for r in range(ilk + gun, ort)})
+    for r in range(ilk, ort):
+        p.yaz(s, "A%d" % r, None)
+
+    # Geri kazanım: analist başına birleştirilmiş blok
+    t = e["geri_kazanim"]
+    s, ilk = t["sayfa"], t["ilk_satir"]
+    ort = yapi.metin_satiri(p, s, t["yapi"]["capa_sutunu"], t["yapi"]["capa"], ilk)
+    bloklar = yapi.dikey_birlesimler(p, s, 2, ilk, ort - 1)
+    if bloklar and bloklar[0][0] == ilk:
+        boy = bloklar[0][1] - ilk + 1
+        if all(b - a + 1 == boy for a, b in bloklar):
+            ayni_bicim(s, {"%s%d" % (c, a + i): "%s%d" % (c, ilk + i) for a, _b in bloklar[1:] for i in range(boy) for c in "BCDEFGH"})
+    for r in range(ilk, ort):
+        p.yaz(s, "B%d" % r, None)
+
+
+def eski_sablonlari_duzelt(ayarlar, metotlar):
+    """3.8.0 ve öncesinde açılmış, henüz hiç kaydedilmemiş metotların şablonundan da analistler çıkarılır.
+    Kaydı olan metotlara dokunulmaz."""
+    from .belge import metot_kayit_klasoru
+    for m in metotlar:
+        b, yol = m.sablon_bilgi("mv"), m.sablon_yolu("mv")
+        if not (yol and b.get("ortak")) or b.get("analistsiz") \
+                or os.path.exists(os.path.join(metot_kayit_klasoru(ayarlar, m.ad), m.kayit_adi("mv"))):
+            continue
+        try:
+            p = XlsxPaket(yol, [m.sifre("mv")] if m.sifre("mv") else None)
+            analistleri_bosalt(p)
+            _onbellegi_yenile(p)
+            p.kaydet(yol)
+            b["analistsiz"] = True
+            m.kaydet()
+        except Exception as h:              # düzeltilemezse eskisi gibi açılır
+            from .gunluk import hata_yaz
+            hata_yaz(type(h), h, h.__traceback__)
 
 
 def temiz_kopya(kaynak, sifre, hedef, metot_adi, kategori, derisimler):
@@ -233,6 +300,7 @@ def temiz_kopya(kaynak, sifre, hedef, metot_adi, kategori, derisimler):
     for sayfa, ref, v in yaz:
         p.yaz(sayfa, ref, v)
     derisimleri_yaz(p, derisimler)
+    analistleri_bosalt(p)
 
     # Formül hücrelerinde eski metodun sonuçları görünmesin
     _onbellegi_yenile(p)

@@ -87,6 +87,9 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
+**Analistsiz başlangıç (3.8.1)**: temiz kopyada kısaltmalar silinir, hücre biçimleri ilk analistinki olur (`ortak.analistleri_bosalt`).
+Eklenen kişi, listesi aynı ve ölçümü boş olan diğer adımlara da eklenir (`_ayni_adimlar`). Kaydı olan eski metotlara dokunulmaz.
+
 **TA1'de kişinin tarihi (3.8.0)**: 4. satırda (TA-ANOVA'da 3.) analist sütununun üstündeki tarih kişiye aittir; ekleme, çıkarma ve sıra
 değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri` / `kisi_tarih_satiri`).
 

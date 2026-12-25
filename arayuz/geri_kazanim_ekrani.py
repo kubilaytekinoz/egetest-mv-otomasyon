@@ -467,6 +467,9 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
         out, s = {}, self.sayfa
         d = tarih_oku(self.tarih)
         out[(s, self.tanim["tarih"]["hucre"])] = excel_tarihine(d) if onizleme else d
+        if not self.analistler:                 # herkes çıkarıldıysa eski kısaltmalar Excel'de kalmasın
+            out.update({(s, "%s%d" % (c, r)): None for r in range(self.ilk, self.ort) for c in "BG"})
+            return out
         if not self._uyumlu():
             return out
         numune, spike = self._miktar_oku()

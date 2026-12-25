@@ -17,13 +17,13 @@ from .metot_sayfasi import MetotSayfasi, eski_kayit_sor
 from .ayarlar_ekrani import AyarlarEkrani
 from .personel_ekrani import PersonelEkrani
 from .parcalar import (ikon, durum_ikonu, stil_yenile, uyar, ortak_yukle, derisim_kutulari, derisimleri_oku)
-from cekirdek.ortak import STANDART_TANIM, VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse
+from cekirdek.ortak import STANDART_TANIM, VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse, eski_sablonlari_duzelt
 from cekirdek import guncelleme as gn
 from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.8.0"
+SURUM = "3.8.1"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -113,6 +113,7 @@ class AnaPencere(QMainWindow):
         self.ayarlar = ayarlar
         eski_surumden_tasi(ayarlar, program_klasoru())   # 2.0.0'dan gelenler için, bir kez
         ortak_yoksa_benimse(ayarlar, metotlari_listele())   # AKM için yüklenmiş Excel ortak dosya olur
+        eski_sablonlari_duzelt(ayarlar, metotlari_listele())    # kaydedilmemiş eski metotlarda ST, MA, RA hazır gelmesin
         self._adimlar_kapali = False      # açık metodun adımları menüde gizli mi
         self._bakici, self._yeni_surum, self.yeniden_baslat = None, None, False
         self.sayfalar = {}          # metot kodu -> MetotSayfasi

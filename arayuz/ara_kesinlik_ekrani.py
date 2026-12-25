@@ -487,6 +487,12 @@ class AraKesinlikEkrani(MatrisEkrani):
 
     def _girisler(self, onizleme):
         out, y, s0 = {}, self.yapi, self.sayfa
+        if not self.analistler:                 # herkes çıkarıldıysa eski kısaltmalar Excel'de kalmasın
+            out = {(s0, "%s%d" % (c, r)): None for r in range(self.ilk, self.ort)
+                   for c in [y["analist_sutunu"], y["tarih_sutunu"]] + y["sutunlar"]}
+            if not onizleme:
+                out.update(self._anova_girisleri(None))
+            return out
         if not self._uyumlu():
             return out
         for a, kisa in enumerate(self.analistler):

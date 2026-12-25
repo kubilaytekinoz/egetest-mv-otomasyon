@@ -472,6 +472,7 @@ class MatrisEkrani(EkranIskeleti):
         self.seviye_adlari = []
         self.anova_sonuclari = []
         self.kartlar = {}
+        self.onceki_adimlar = []            # diğer adımlar (metot sayfası verir); eklenen analist boş adımlara da gelir
         self._ist_satirlari = []
 
         self.ekle(self._bilgi_karti())
@@ -734,7 +735,20 @@ class MatrisEkrani(EkranIskeleti):
             m.addAction("%s  –  %s" % (p["kisa"], p["ad"]), lambda k=p["kisa"]: self._analist_ekle(k))
         m.exec(self.ekle_dugme.mapToGlobal(self.ekle_dugme.rect().bottomLeft()))
 
+    def _bos_mu(self):
+        """Bu adımda hiç ölçüm girilmemiş mi?"""
+        return all(v is None for x in self.veri.values() for v in x or [])
+
+    def _ayni_adimlar(self):
+        """Aynı kişilerin çalıştığı, henüz ölçüm girilmemiş diğer adımlar (TA1, TÜ, Geri kazanım)"""
+        return [e for e in self.onceki_adimlar if isinstance(e, MatrisEkrani) and e._bos_mu() and e.analistler == self.analistler]
+
     def _analist_ekle(self, kisa):
+        for e in self._ayni_adimlar():
+            e._kisi_ekle(kisa)
+        self._kisi_ekle(kisa)
+
+    def _kisi_ekle(self, kisa):
         a = len(self.analistler)
         self.analistler.append(kisa)
         for s in [*range(self.seviye_sayisi), *self.EK_VERI]:
@@ -743,15 +757,21 @@ class MatrisEkrani(EkranIskeleti):
         self._degisti()
 
     def _analist_cikar(self, a):
-        if len(self.analistler) <= ANALIST_EN_AZ:
+        dolu = any(v is not None for (_s, b), x in self.veri.items() if b == a for v in x or [])
+        if dolu and len(self.analistler) <= ANALIST_EN_AZ:
             uyar(self, "En az %d analist gerekli" % ANALIST_EN_AZ, "Validasyon en az iki kişiyle yapılır. "
                  "Kişiyi değiştirmek için önce yenisini ekleyin, sonra bunu çıkarın.")
             return
-        dolu = any(v is not None for s in range(self.seviye_sayisi) for v in (self.veri.get((s, a)) or []))
         if dolu and not sor(self, "Analisti çıkar",
                             "%s ve girdiği bütün değerler çıkarılsın mı? Kaydedince Excel'deki %s da silinir."
                             % (self.analistler[a], self.SILINECEK), "Çıkar", tehlike=True):
             return
+        if self._bos_mu():                  # yanlış eklenen kişi, ölçüm girilmemiş diğer adımlardan da çıkar
+            for e in self._ayni_adimlar():
+                e._kisi_cikar(a)
+        self._kisi_cikar(a)
+
+    def _kisi_cikar(self, a):
         self.kisi_tarih.pop(self.analistler[a], None)
         del self.analistler[a]
         yeni = {}
@@ -827,7 +847,8 @@ class MatrisEkrani(EkranIskeleti):
                 self.kartlar[(s, a)] = kart
         if not n:
             bos = QLabel("Henüz analist yok. Yukarıdan  “Analist ekle”  ile başlayın; "
-                         "her analist için derişim başına bir kart açılır.")
+                         "her analist için derişim başına bir kart açılır. "
+                         "Eklediğiniz kişi, ölçüm girilmemiş TA1, TÜ ve geri kazanım adımlarına da gelir.")
             bos.setObjectName("bosDurum")
             bos.setWordWrap(True)
             bos.setAlignment(Qt.AlignCenter)
@@ -849,9 +870,8 @@ class MatrisEkrani(EkranIskeleti):
         self.uyari.setVisible(False)
 
     def kaydetme_engeli(self):
-        """Kaydetmeye engel bir durum varsa açıklaması (metot sayfası kaydetmeden önce sorar)."""
-        if len(self.analistler) < ANALIST_EN_AZ:
-            return "En az %d analist olmalı. Analist ekleyin." % ANALIST_EN_AZ
+        """Kaydetmeye engel bir durum varsa açıklaması (metot sayfası kaydetmeden önce sorar).
+        Analist eksikliği engel değildir: metot günlere yayılarak doldurulur; adım 'en az 2 analist' diye eksik görünür."""
         return None
 
     def sonraki_kart(self, s, a):
@@ -916,6 +936,15 @@ class MatrisEkrani(EkranIskeleti):
         d = tarih_oku(self.tarih)
         out[(s0, self.tanim["tarih"]["hucre"])] = excel_tarihine(d) if onizleme else d
         satir = self.tanim["analist"]["satir"]
+        if not self.analistler:                 # herkes çıkarıldıysa eski kısaltmalar Excel'de kalmasın
+            for g in self.kolonlar:
+                for c in g:
+                    ek = [self.tanim["analist"]["tarih_satiri"]] if self.tanim["analist"].get("tarih_satiri") else []
+                    for r in [satir] + ek + [self.tanim["ilk_satir"] + i for i in range(self.tekrar)]:
+                        out[(s0, "%s%d" % (get_column_letter(c), r))] = None
+            if not onizleme and self.anova:
+                out.update(self._anova_girisleri(d))
+            return out
         if not self._uyumlu():
             return out
         for s in range(self.seviye_sayisi):

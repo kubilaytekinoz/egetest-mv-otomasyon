@@ -129,6 +129,8 @@ h = Hesaplayici(paket(s.metot.sablon_yolu("kk")).zip_bytes())
 kontrol("boş kartta eski veri yok, formüller aynı", h.formuller == ork.formuller and all(h.sabitler.get(("veriler", "%s%d" % (c, r))) is None for c in "BLM" for r in range(9, 90)))
 s._goster(L[8]); bekle(); w.grab().save(os.path.join(G, "bos.png"))
 tu = L[3]
+for k in ("ST", "MA", "RA"):
+    tu._analist_ekle(k)
 for a in range(3):
     for sv, m in enumerate((.1, .5, 2)):
         tu.veri[(sv, a)] = [m * (1 + ((i * 7 + a * 3) % 5 - 2) / 100) for i in range(7)]

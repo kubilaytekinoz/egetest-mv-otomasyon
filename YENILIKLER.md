@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.8.1
+- Yeni metotlarda ST, MA, RA hazır gelmiyor; sadece sizin eklediğiniz analistler görünüyor.
+- Eklediğiniz analist, ölçüm girilmemiş TA1, TÜ ve Geri kazanım adımlarına birlikte geliyor.
+- Yanlış eklenen, ölçümü olmayan analist çıkarılabiliyor; analistler tamamlanmadan da kaydedilebiliyor.
+
 ## 3.8.0
 - Word raporu: tablolar, grafikler ve metindeki sayılar Excel'den kendiliğinden yazılıyor; tablolar artık resim değil, gerçek Word tablosu.
 - Yeni revizyon satırı, sayfa üstündeki revizyon no ve tarih, çalışmaya katılanlar ve değişiklik işaretleri raporda otomatik.
