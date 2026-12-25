@@ -687,7 +687,7 @@ class VeriEkrani(EkranIskeleti):
 
     def _hucre(self, satir_no, sutun, bolum=None):
         bolum = bolum or self.tanim
-        return "%s%d" % (sutun["sutun"], bolum["ilk_satir"] + satir_no)
+        return "%s%d" % (sutun["sutun"], bolum["ilk_satir"] + satir_no + sutun.get("satir_farki", 0))
 
     def yukle(self):
         """Excel'deki mevcut değerleri ekrana doldurur."""
@@ -1062,7 +1062,8 @@ class VeriEkrani(EkranIskeleti):
             return
         for r in range(self.tablo.rowCount()):
             for c in self.giris_sutunlari:
-                self.tablo.item(r, c).setText("")
+                if not self.tanim["sutunlar"][c].get("kalici"):
+                    self.tablo.item(r, c).setText("")
         if self.secim:
             self.secilenler = None
             self.dosyadaki_secim = [None] * self._secim_satir_sayisi()
@@ -1079,6 +1080,9 @@ class VeriEkrani(EkranIskeleti):
                     continue
                 out[(sayfa, self._hucre(r, self.tanim["sutunlar"][c]))] = self._tam_deger(
                     (r, c), self.tablo.item(r, c).text())
+                k = self.tanim["sutunlar"][c].get("kopya")        # aynı değerin formülsüz durduğu ikinci yer (KAL. BEL. C19:C26)
+                if k:
+                    out[(sayfa, self._hucre(r, k))] = out[(sayfa, self._hucre(r, self.tanim["sutunlar"][c]))]
             if self.personel_sutunu is not None:
                 s = self.tanim["sutunlar"][self.personel_sutunu]
                 out[(sayfa, self._hucre(r, s))] = per[r] or None

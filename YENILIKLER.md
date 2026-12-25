@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.11.0
+- Havuz suyu bakırda yeni adımlar: geri kazanım, hacim ve cihaz, referans, kalibrasyon, örnekleme ve toplam belirsizlik.
+- Bakırda geri kazanım kişiye göre giriliyor: her analistin tarihi, numune no'su, numune sonucu ve okumaları ayrı.
+- Kalibrasyonda konsantrasyon ve absorbans girince doğru ve belirsizlik anında görünüyor.
+
 ## 3.10.0
 - Havuz suyu bakır (MVÖ39-01) Excel'i artık açılıyor. İlk adımda LOQ, LOQ doğrulaması ve TA1 (TA-ANOVA ve HAM VERİLER ile birlikte) var; diğer sayfalar olduğu gibi kalıyor.
 - Excel'de formülle bağlı olan giriş hücrelerine dokunulmuyor; LOQ teyit seçimi de bu formüllere uyuyor.

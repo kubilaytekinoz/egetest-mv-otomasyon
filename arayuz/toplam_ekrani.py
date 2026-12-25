@@ -4,6 +4,8 @@
 # Veri girilmez. BELİRSİZLİK ve ÖRN.BELİRSİZLİK sayfalarındaki bütçeyi gösterir:
 # her bileşenin değeri ve toplama katkısı (u² payı). Bileşene tıklayınca geldiği adım açılır.
 # ---------------------------------------------------------------------------
+import re
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QFrame, QGridLayout, QProgressBar, QPushButton
 
@@ -49,11 +51,10 @@ class ToplamEkrani(EkranIskeleti):
             ad = QPushButton(str(self.belge.deger(b["sayfa"], "B%d" % r) or ""))
             ad.setObjectName("metinDugme")
             ad.setStyleSheet("text-align: left; padding: 3px 0;")
-            f = self.belge.hesap.formuller.get((b["sayfa"], "D%d" % r), "")
-            kaynak = f.lstrip("=").split("!")[0].strip("'")
+            kaynak = self._kaynak(b["sayfa"], "D%d" % r)
             adim = self.tanim["adimlar"].get(kaynak)
-            ad.setToolTip("Geldiği adımı aç (%s sayfası)" % kaynak)
-            ad.setCursor(Qt.PointingHandCursor)
+            ad.setToolTip(("Geldiği adımı aç (%s sayfası)" if adim else "%s sayfasından gelir; programda henüz adımı yok") % kaynak)
+            ad.setCursor(Qt.PointingHandCursor if adim else Qt.ArrowCursor)
             ad.clicked.connect(lambda _=False, x=adim: self._adimi_ac(x))
             cubuk = QProgressBar()
             cubuk.setObjectName("payCubugu")
@@ -89,6 +90,19 @@ class ToplamEkrani(EkranIskeleti):
         self.butce_parcalari.append((b, satirlar, bir, gen))
         return kart
 
+    def _kaynak(self, sayfa, hucre):
+        """Değerin geldiği asıl sayfa. Bütçe diğer bütçeden okuyorsa (=BELİRSİZLİK!D6) oradan devam edilir."""
+        butceler = {b["sayfa"] for b in self.tanim["butceler"]}
+        for _ in range(4):
+            f = self.belge.hesap.formuller.get((sayfa, hucre), "")
+            m = re.match(r"^='?([^'!]+)'?!\$?([A-Z]+)\$?(\d+)$", f)
+            if not m:
+                break
+            sayfa, hucre = m.group(1), m.group(2) + m.group(3)
+            if sayfa not in butceler:
+                break
+        return sayfa
+
     def _adimi_ac(self, kimlik):
         e = next((x for x in self.onceki_adimlar if x.tanim.get("id") == kimlik), None)
         if e is not None:
@@ -114,10 +128,10 @@ class ToplamEkrani(EkranIskeleti):
             d = [self.belge.deger(b["sayfa"], h) for h, *_ in satirlar]
             sayi = [x if isinstance(x, (int, float)) else None for x in d]
             top = sum(x * x for x in sayi if x is not None)
-            tam = all(x is not None for x in sayi) and top > 0
+            tam = all(sayi)            # 0 da eksik demektir: o adım henüz doldurulmamış
             for x, (_h, deger, cubuk, pay) in zip(sayi, satirlar):
                 p = x * x / top if tam else 0
-                deger.setText(sayi_yazisi(x, 4, sade=False) if x is not None else "–")
+                deger.setText(sayi_yazisi(x, 4, sade=False) if x else "–")
                 cubuk.setValue(round(p * 1000))
                 pay.setText("–" if not tam else "< %1" if p < 0.005 else "%" + sayi_yazisi(p * 100, 0))
             v = [self.belge.deger(b["sayfa"], b[k]) for k in ("birlesik", "genisletilmis")]

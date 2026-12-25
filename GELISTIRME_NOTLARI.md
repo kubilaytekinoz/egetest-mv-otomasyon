@@ -118,7 +118,9 @@ değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri`
 - En az 2 analist (`ANALIST_EN_AZ`). Test: `testler/test_duzen.py`.
 
 **Havuz suyu bakır (3.10.0)** (`alanlar/MVO39_BAKIR.json`)
-- 1. adım: LOQ, LOQ TEYİT HESABI, TA1. Sırada TÜ, geri kazanım, hacim/referans/kalibrasyon, örnekleme, toplam, kart, Word.
+- Hazır: LOQ, LOQ TEYİT HESABI, TA1 (3.10.0); geri kazanım, hacim, referans, kalibrasyon, örnekleme, toplam (3.11.0). Sırada TÜ, kart, Word.
+- TÜ bekliyor: ORT..Max formülleri kendi hücresini kapsıyor (D6:D63), Toplam(RSD2X(n-1)) elle yazılmış 0,203. İkisi için kullanıcı kararı gerekli.
+- Geri kazanım kişiye göre: `arayuz/geri_kazanim_kisi.py`. JSON sütunlarında `satir_farki`, `kopya`, `kalici` (`VeriEkrani`).
 - JSON: `imza` (ekranı olmayan sayfalar da tanınsın), `bosalt` (boşaltılacak aralıklar), `kopyalar` (HAM VERİLER), `blok_sutunlari` (yan yana ANOVA).
 - Formül olan giriş hücresine yazılmaz (`VeriEkrani._formullu`). Döngüsel formülün (TÜ ORT..Max, D6:D63) dosyadaki son sonucu korunur.
 - Test: `testler/test_bakir.py` (MV_BAKIR).

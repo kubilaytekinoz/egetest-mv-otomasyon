@@ -75,15 +75,15 @@ class NoktaSatiri(QFrame):
         l.addWidget(m)
         self._yer = ""
 
-    def yaz(self, k, durum):
+    def yaz(self, k, durum, ondalik=2):
         self.im.setPixmap(durum_ikonu(durum).pixmap(16, 16))
         self._yer = k["yer"] or "Yeni nokta, bilgileri girin"
         self.yer.setToolTip(self._yer)
         self.alt.setText(", ".join(x for x in (k["nokta"], k["personel"], k["tarih"].strftime("%d.%m.%Y") if k["tarih"] else None) if x))
         s = k["sonuc"]
         for e, (a, b) in zip(self.sayilar, ((s[0], s[1]), (s[2], s[3]))):
-            e.setText("%s / %s" % (sayi_yazisi(a, 2) or "–", sayi_yazisi(b, 2) or "–"))
-        self.sayilar[2].setText(sayi_yazisi(sum(s) / 4, 2, sade=False) if None not in s else "–")
+            e.setText("%s / %s" % (sayi_yazisi(a, ondalik) or "–", sayi_yazisi(b, ondalik) or "–"))
+        self.sayilar[2].setText(sayi_yazisi(sum(s) / 4, ondalik, sade=False) if None not in s else "–")
         self._sigdir()
 
     def _sigdir(self):
@@ -125,7 +125,7 @@ class NoktaPenceresi(QDialog):
         g.setVerticalSpacing(4)
         self.yer, self.nokta, self.metot = QLineEdit(k["yer"] or ""), QLineEdit(k["nokta"] or ""), QLineEdit(k["metot"] or "")
         self.yer.setCursorPosition(0)
-        self.nokta.setPlaceholderText("AS-0613-1")
+        self.nokta.setPlaceholderText(ekran.tanim.get("nokta_ornegi", "AS-0613-1"))
         self.personel = QComboBox()
         self.personel.setEditable(True)
         adlar = [tr_buyuk(p["ad"]) for p in personel_listesi(ekran.ayarlar)]
@@ -207,7 +207,7 @@ class NoktaPenceresi(QDialog):
             d.setCursor(Qt.PointingHandCursor)
             d.setAutoDefault(False)
             alt.addWidget(d)
-        (self.tamam if son else self.sonraki).setObjectName("anaDugme")
+        stil_yenile(self.tamam if son else self.sonraki, ad="anaDugme")
         kok.addLayout(alt)
         self._yenile()
         (self.kutular[0] if k["yer"] else self.yer).setFocus()
@@ -227,9 +227,10 @@ class NoktaPenceresi(QDialog):
         v, hatali = self._oku()
         for n, w in enumerate(self.kutular):
             stil_yenile(w, hatali=n in hatali)
+        ekran_ondalik = self.ekran.tanim.get("ondalik", 2) + 1
         for o, f in enumerate(self.farklar):
             a, b = v[2 * o], v[2 * o + 1]
-            f.setText("Fark %s" % sayi_yazisi(abs(a - b), 3) if a is not None and b is not None else "İki analiz sonucu girin")
+            f.setText("Fark %s" % sayi_yazisi(abs(a - b), ekran_ondalik) if a is not None and b is not None else "İki analiz sonucu girin")
         self.not_.setText("Kırmızı kutular sayı değil. Örnek: 10,8" if hatali else "")
         self.not_.setVisible(bool(hatali))
         self.tamam.setEnabled(not hatali)
@@ -455,7 +456,7 @@ class OrneklemeEkrani(EkranIskeleti):
         self.belge.onizle(self.onizleme_girisleri())
         self.baslik.setText("%d numune alma noktası" % len(self.kayitlar))
         for w, k in zip(self.satirlar, self.kayitlar):
-            w.yaz(k, self._kayit_durumu(k))
+            w.yaz(k, self._kayit_durumu(k), self.tanim.get("ondalik", 2))
         self._sonuclari_goster()
         tam = self._tam()
         self.uyari.setVisible(not tam)

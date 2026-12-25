@@ -24,7 +24,7 @@ from motor import yapi
 from motor.anova import grubbs_siniri
 from .matris_ekrani import ANALIST_EN_AZ, MatrisEkrani, yerel_istatistik, kisi_bul
 from .pencere import sigan_satir
-from .parcalar import ikon, sor, uyar
+from .parcalar import ikon, sor, stil_yenile, uyar
 from .stil import RENK
 from .veri_ekrani import GirisTablosu, sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine, SATIR_YUKSEKLIGI
 
@@ -169,7 +169,7 @@ class AnalistPenceresi(QDialog):
         for d in (vaz, self.tamam, self.sonraki):
             d.setObjectName("ikinciDugme")
             alt.addWidget(d)
-        (self.tamam if son else self.sonraki).setObjectName("anaDugme")
+        stil_yenile(self.tamam if son else self.sonraki, ad="anaDugme")
         for d in (yap, vaz, self.tamam, self.sonraki, self.sirala):
             d.setCursor(Qt.PointingHandCursor)
             d.setAutoDefault(False)

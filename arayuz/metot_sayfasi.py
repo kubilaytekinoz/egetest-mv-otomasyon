@@ -25,6 +25,7 @@ from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
 from .ara_kesinlik_ekrani import AraKesinlikEkrani
 from .geri_kazanim_ekrani import GeriKazanimEkrani
+from .geri_kazanim_kisi import GeriKazanimKisiEkrani
 from .ornekleme_ekrani import OrneklemeEkrani
 from .toplam_ekrani import ToplamEkrani
 from .kk_ekrani import KKEkrani
@@ -316,6 +317,7 @@ class MetotSayfasi(QWidget):
                     self.belgeler[rol] = CalismaBelgesi(self.metot, self.ayarlar, rol)
                 sinif = {"form": FormEkrani, "matris": MatrisEkrani,
                          "ara_kesinlik": AraKesinlikEkrani, "geri_kazanim": GeriKazanimEkrani,
+                         "geri_kazanim_kisi": GeriKazanimKisiEkrani,
                          "ornekleme": OrneklemeEkrani, "toplam": ToplamEkrani, "kk": KKEkrani}.get(tanim.get("tur"), VeriEkrani)
                 w = WordEkrani(tanim, self.belgeler[rol], self) if tanim.get("tur") == "word" else sinif(tanim, self.belgeler[rol])
                 w.degisti.connect(self._degisti)
