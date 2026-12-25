@@ -585,6 +585,15 @@ class VeriEkrani(EkranIskeleti):
         # ---- ana tablo ----
         b = QLabel(tanim.get("tablo_baslik", "Ölçümler"))
         b.setObjectName("bolumBaslik")
+        if tanim.get("cihaz"):              # başlığın sağında "Cihazdan al"
+            from .cihaz_penceresi import cihaz_dugmesi
+            bw = QWidget()
+            bs = QHBoxLayout(bw)
+            bs.setContentsMargins(0, 0, 0, 0)
+            bs.addWidget(b)
+            bs.addStretch(1)
+            bs.addWidget(cihaz_dugmesi(self, tanim["cihaz"]))
+            b = bw
         ekle(b)
         kok.addSpacing(6)
         self.tablo = GirisTablosu()
@@ -926,7 +935,17 @@ class VeriEkrani(EkranIskeleti):
             self.secim_uyari.setText("Seçim için en az %d ölçüm girilmeli, şu an %d tane var." % (n, len(dolu)))
             self.secim_uyari.setVisible(True)
             return
-        secim = self._bagli_secim(dolu)
+        # birkaç denemeden, en çok kişinin ölçümünü içereni alınır: herkesten en az bir ölçüm olsun
+        per, secim, en = self._satir_personeli(), None, -1
+        for _ in range(60):
+            s = self._bagli_secim(dolu)
+            if s is None:
+                break
+            k = len({per[i] for i in s if per and per[i]})
+            if k > en:
+                secim, en = s, k
+            if not per or k >= min(n, len({per[i] for i in dolu if per[i]})):
+                break
         if secim is None:
             self.secim_uyari.setText("Excel'de bazı teyit satırları formülle yukarıdaki ölçümlere bağlı. Bu tarih ve kişilerle "
                                      "o satırlara uyan yeterli ölçüm yok.")
@@ -934,6 +953,72 @@ class VeriEkrani(EkranIskeleti):
             return
         self.secilenler = secim
         self.sonuclari_yenile()
+        self.degisti.emit()
+
+    # ---- cihazdan alma (cihaz_penceresi.py) ----
+    def olcum_kayitlari(self):
+        """Ana tablonun satırları: [{'x','tarih','kisa'}]"""
+        per, tar = self._satir_personeli(), self._satir_tarihleri()
+        return [{"x": v, "kisa": per[r] if per else None, "tarih": tar[r] if tar else None} for r, v in enumerate(self._ana_degerler())]
+
+    def bagli_satirlar(self):
+        """Excel'de formülle birbirine bağlı satır grupları (0'dan başlar): tarihi üstünden gelenler (=F5) ve
+        teyitte aynı ölçümün değeri, tarihi ve kişisi için başka satırlara bakılanlar (=D10, =F11, =G11)."""
+        f, s0, ilk = self.belge.hesap.formuller, self.tanim["sayfa"], self.tanim["ilk_satir"]
+        n = self.tablo.rowCount()
+        grup = list(range(n))
+
+        def birlestir(a, b):
+            if 0 <= a < n and 0 <= b < n:
+                x, y = grup[a], grup[b]
+                for i in range(n):
+                    if grup[i] == y:
+                        grup[i] = x
+
+        def hedef(hucre):
+            m = re.match(r"=\$?[A-Z]+\$?(\d+)$", f.get((s0, hucre), ""))
+            return int(m.group(1)) - ilk if m else None
+        tc = self._tarih_sutunu()
+        for r in range(n):
+            h = hedef(self._hucre(r, self.tanim["sutunlar"][tc])) if tc is not None else None
+            if h is not None:
+                birlestir(h, r)
+        if self.secim:
+            sut = [c for c in (self.secim["hedef_sutun"], self._secim_tarih_sutunu(), self._secim_personel_sutunu()) if c]
+            for r in range(self.secim["ilk_satir"], self.secim["son_satir"] + 1):
+                k = [h for h in (hedef("%s%d" % (c, r)) for c in sut) if h is not None]
+                if hedef("%s%d" % (sut[0], r)) is not None:
+                    for h in k[1:]:
+                        birlestir(k[0], h)
+        out = {}
+        for i, g in enumerate(grup):
+            out.setdefault(g, []).append(i)
+        # aradaki satırlar da gruba girsin ki aynı kişinin ölçümleri bölünmesin
+        return [list(range(x[0], x[-1] + 1)) for x in out.values() if len(x) > 1]
+
+    def olcumleri_yaz(self, kayitlar):
+        """Satırları verilen kayıtlarla doldurur (None: boş satır)"""
+        c = next(i for i, s in enumerate(self.tanim["sutunlar"]) if s.get("sutun") == self.secim["kaynak_sutun"])
+        tc = self._tarih_sutunu()
+        tarihler = {k["tarih"] for k in kayitlar if k}
+        self.tarih_hepsi.setChecked(len(tarihler) == 1)
+        self._yukleniyor = True
+        for r, k in enumerate(kayitlar):
+            self.tablo.item(r, c).setText(sayi_yazisi(k["x"], GIRIS_ONDALIK).strip() if k else "")
+            self.hatali.discard((r, c))
+            self._ilk[(r, c)] = (self.tablo.item(r, c).text(), k["x"] if k else None)
+            if k and k["tarih"] and tc is not None:
+                tarih_yaz(self.tablo.cellWidget(r, tc), k["tarih"])
+            if self.personel_sutunu is not None:
+                self._personel_doldur(self.tablo.cellWidget(r, self.personel_sutunu), k["kisa"] if k else None)
+        if len(tarihler) == 1:
+            tarih_yaz(self.bilgi_alanlari["tarih"], tarihler.pop())
+        self._yukleniyor = False
+        self._tarih_kilitleri(self.tarih_hepsi.isChecked())
+        self._ust_personeli_guncelle()
+        self.sonuclari_yenile()
+        if self.secim:
+            self.rastgele_sec()
         self.degisti.emit()
 
     def _bagli_secim(self, dolu):

@@ -500,6 +500,9 @@ class MatrisEkrani(EkranIskeleti):
         tablo_yap.setCursor(Qt.PointingHandCursor)
         tablo_yap.setToolTip(self.YAPISTIR_IPUCU)
         tablo_yap.clicked.connect(lambda: self.yapistir(QGuiApplication.clipboard().text()))
+        if tanim.get("cihaz"):
+            from .cihaz_penceresi import cihaz_dugmesi
+            bas.addWidget(cihaz_dugmesi(self, tanim["cihaz"]))
         bas.addWidget(tablo_yap)
         self.ekle(bw)
         self._kok.addSpacing(6)

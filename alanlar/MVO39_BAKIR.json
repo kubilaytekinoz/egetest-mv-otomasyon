@@ -279,7 +279,8 @@
           "_aciklama": "Seçilince bütün satırlara uygulanır; satır satır da değiştirilebilir.",
           "satir_sutunu": "G"
         }
-      ]
+      ],
+      "cihaz": "loq"
     },
     {
       "id": "loq_dogrulama",
@@ -529,7 +530,8 @@
           "analist_satiri": 3,
           "veri_ilk_satir": 4
         }
-      ]
+      ],
+      "cihaz": "ta"
     },
     {
       "id": "tu",
@@ -692,7 +694,8 @@
           "sayfa": "HAM VERİLER",
           "baslik_satiri": 2
         }
-      ]
+      ],
+      "cihaz": "tu"
     },
     {
       "id": "geri_kazanim",

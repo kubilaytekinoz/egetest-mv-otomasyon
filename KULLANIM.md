@@ -38,6 +38,13 @@ Daha önce doldurulmuş bir M.V. Excel'iniz varsa metodun **Dosyalar** adımınd
 Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez. Bir kişinin yerine başkasını yazmak için adının yanındaki
 **⋯ > Yerine başkasını yaz**'ı kullanın.
 
+## Cihazdan alma (bakır: LOQ, TA1, TÜ)
+1. İlgili adımda **Cihazdan al** düğmesine basın, cihazın verdiği .csv dosyasını seçin (TÜ'de birkaç günü birlikte seçebilirsiniz).
+2. Ölçümleri kimin yaptığını seçin. Tarih dosya adından gelir, yanlışsa değiştirin.
+3. Listeye bakıp **Yerleştir** deyin. Değerler ekrana yazılır; Excel'e **Kaydet** ile geçer.
+
+LOQ'da ekrandaki ölçümlerle yeniler karıştırılır, satır sayısından fazlası dışarıda kalır. Beğenmezseniz **Yeniden karıştır**.
+
 ## Kalite kontrol kartı
 
 Kart metodun son adımıdır. TÜ tamamlanınca ilk değerler (personel ve tarihiyle) kendiliğinden gelir, limitler onlardan hesaplanır.

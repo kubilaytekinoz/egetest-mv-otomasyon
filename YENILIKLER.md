@@ -2,6 +2,12 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.16.0
+- Bakırın LOQ, TA1 ve TÜ adımlarına "Cihazdan al" düğmesi geldi: cihazın .csv dosyası seçiliyor, değerler ve tarih okunuyor, yazmadan önce gösteriliyor. Elle giriş aynen duruyor.
+- LOQ'da ekrandaki eski ölçümlerle dosyadakiler birlikte alınıp rastgele dağıtılıyor, herkesten en az bir ölçüm kalıyor.
+- TÜ'de günde birden çok okuma varsa hangisinin yazılacağı soruluyor.
+- LOQ teyit seçimi de elverdiğince herkesten en az bir ölçüm alıyor.
+
 ## 3.15.1
 - Bakır TA1'e analist eklenince eski kişinin kalın-italik ölçüm işareti yeni kişiye geçmiyor.
 - ANOVA özetinde analist eklenince ortada kalan kalın çizgi artık en altta.

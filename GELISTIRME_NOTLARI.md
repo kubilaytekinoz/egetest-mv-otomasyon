@@ -160,6 +160,12 @@ değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri`
 
 Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine bir bölüm eklenir.
 
+### Cihaz dosyaları (3.16.0)
+- `cekirdek/cihaz.py` okur ve LOQ'yu dağıtır, `arayuz/cihaz_penceresi.py` gösterir. Ekranı açan ayar: JSON'da `"cihaz": "loq" | "ta" | "tu"`.
+- Değer `Concentration` sütunundan alınır; absorbans kullanılmaz (bazı dosyalarda ondalığı kaymış). Tarih dosya adındaki ay_gün_yıl.
+- LOQ dağıtımı Excel'de formülle bağlı satırlara uyar (`bagli_satirlar`): aynı gruba aynı kişinin aynı günkü ölçümleri konur, formüllere yazılmaz.
+- Geri kazanım ve kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
+
 ## Klasör düzeni
 
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)
