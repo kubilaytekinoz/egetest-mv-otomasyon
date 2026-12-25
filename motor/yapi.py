@@ -648,7 +648,7 @@ def anova_bloklari(paket, sayfa, sutun="B"):
     return bloklar
 
 
-def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",)):
+def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",), bant=None):
     """Her bloktaki 'Sütun i' satırlarını hedef sayıya getirir (satır ekler / siler). Alttan başlar."""
     for b in reversed(anova_bloklari(paket, sayfa, sutunlar[0])):
         n = len(b["ozet"])
@@ -656,9 +656,9 @@ def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",)):
             continue
         son = b["ozet"][-1]
         if hedef > n:
-            kaydir(paket, sayfa, Islem("satir", son + 1, hedef - n), kaynak=son)
+            kaydir(paket, sayfa, Islem("satir", son + 1, hedef - n, bant), kaynak=son)
         else:
-            kaydir(paket, sayfa, Islem("satir", b["ozet"][hedef], -(n - hedef)))
+            kaydir(paket, sayfa, Islem("satir", b["ozet"][hedef], -(n - hedef), bant))
     for sutun in sutunlar:                         # yan yana duran bloklar aynı satırlardadır; satırlar bir kez açıldı
         for b in anova_bloklari(paket, sayfa, sutun):
             for i, r in enumerate(b["ozet"]):

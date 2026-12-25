@@ -259,6 +259,16 @@ class XlsxPaket:
                 t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
         self.degisen.add(yol)
 
+    def formul_yaz(self, sayfa, ref, formul):
+        """Hücreye formül koyar. SADECE kullanıcının onayladığı düzeltmeler için (cekirdek/duzen.py duzelt); biçim aynı kalır."""
+        c, yol = self._hucre(sayfa, ref, olustur=True)
+        for ch in list(c):
+            c.remove(ch)
+        if "t" in c.attrib:
+            del c.attrib["t"]
+        etree.SubElement(c, N + "f").text = formul.lstrip("=")
+        self.degisen.add(yol)
+
     # Formül hücresinde ekranda görünen son sonucu günceller (formülün kendisine dokunmaz).
     # Excel dosyayı açınca zaten yeniden hesaplar; bu, dosya Excel'de açılmadan da doğru sonucun görünmesi için.
     def onbellek_yaz(self, sayfa, ref, deger):

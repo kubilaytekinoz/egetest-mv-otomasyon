@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.12.0
+- Havuz suyu bakıra TÜ adımı geldi: analist, gün ve ölçümler; TÜ-ANOVA ve HAM VERİLER kendiliğinden doluyor.
+- TÜ'de ORT, SD, Min ve Max artık girilen son ölçüm satırında bitiyor; analist ya da gün sayısı değişince aralık da değişiyor.
+- TÜ'de elle yazılmış Toplam(RSD2X(n-1)) yerine toplama formülü geldi. Düzeltmeler programın kopyasında yapılır, asıl Excel değişmez.
+
 ## 3.11.0
 - Havuz suyu bakırda yeni adımlar: geri kazanım, hacim ve cihaz, referans, kalibrasyon, örnekleme ve toplam belirsizlik.
 - Bakırda geri kazanım kişiye göre giriliyor: her analistin tarihi, numune no'su, numune sonucu ve okumaları ayrı.

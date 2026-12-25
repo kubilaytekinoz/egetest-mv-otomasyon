@@ -1056,7 +1056,8 @@ class MatrisEkrani(EkranIskeleti):
         for s, cols in enumerate(self.anova_kolonlar):
             for a, c in enumerate(cols):
                 sut = get_column_letter(c)
-                out[(sa, "%s%d" % (sut, an["analist_satiri"]))] = self.analistler[a] if a < len(self.analistler) else None
+                if an.get("analist_satiri"):
+                    out[(sa, "%s%d" % (sut, an["analist_satiri"]))] = self.analistler[a] if a < len(self.analistler) else None
                 if an.get("kisi_tarih_satiri"):
                     out[(sa, "%s%d" % (sut, an["kisi_tarih_satiri"]))] = \
                         self.kisi_tarih.get(self.analistler[a]) if a < len(self.analistler) else None

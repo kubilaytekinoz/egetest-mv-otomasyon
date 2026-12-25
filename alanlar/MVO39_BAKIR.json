@@ -1,8 +1,8 @@
 {
-  "_aciklama": "Havuz suyu bakır (MVÖ39-01) düzeni. TÜ, kart ve Word henüz yok; TÜ sayfası Excel'de olduğu gibi kalır.",
+  "_aciklama": "Havuz suyu bakır (MVÖ39-01) düzeni. Kalite kontrol kartı ve Word raporu henüz yok.",
   "metot": "MVÖ39-01 - Havuz Suyunda Bakır",
   "kategori": "Su",
-  "not": "Bu metotta tekrarüretilebilirlik (TÜ), kalite kontrol kartı ve Word raporu adımları henüz yok; güncellemeyle gelecek. TÜ sayfası Excel'de olduğu gibi kalır.",
+  "not": "Bu metotta kalite kontrol kartı ve Word raporu adımları henüz yok; güncellemeyle gelecek.",
   "derisim_sayfalari": [
     "TA1",
     "TÜ",
@@ -532,6 +532,169 @@
       ]
     },
     {
+      "id": "tu",
+      "tur": "ara_kesinlik_blok",
+      "baslik": "Tekrarüretilebilirlik (TÜ)",
+      "dosya": "mv",
+      "sayfa": "TÜ",
+      "aciklama": "Her analist farklı günlerde, her derişimde birer ölçüm yapar. Excel'deki satırlar analist ve gün sayısına göre artar ya da azalır.",
+      "_aciklama": "B analist (birleşik), C tarih, D:F derişimler. Özet satırları C sütununda 'ORT' yazan satıra göre bulunur. Sadece B:F kayar; H:J'deki tablolar yerinde kalır.",
+      "ilk_satir": 6,
+      "yapi": {
+        "seviye_sayisi": 3,
+        "baslik_satiri": 5,
+        "sutunlar": [
+          "D",
+          "E",
+          "F"
+        ],
+        "capa_sutunu": "C",
+        "capa": "ORT",
+        "bant": [
+          2,
+          6
+        ]
+      },
+      "grubbs": {
+        "ofsetler": [
+          5,
+          8,
+          10
+        ],
+        "n_ofsetleri": [
+          20
+        ],
+        "n_etiketleri": [
+          5,
+          8
+        ],
+        "_aciklama": "Grubbs tablo değeri (G 0,05) ve n, girilen ölçüm sayısına göre yazılır."
+      },
+      "istatistikler": [
+        {
+          "ad": "ORT",
+          "ofset": 0,
+          "ondalik": 3
+        },
+        {
+          "ad": "SD",
+          "ofset": 1,
+          "ondalik": 4
+        },
+        {
+          "ad": "%RSD",
+          "ofset": 12,
+          "ondalik": 2,
+          "karar": 13,
+          "limit_formulden": true
+        },
+        {
+          "ad": "Grubb low",
+          "ofset": 4,
+          "ondalik": 3,
+          "karar": 6,
+          "limit_ofset": 5
+        },
+        {
+          "ad": "Grubb High",
+          "ofset": 7,
+          "ondalik": 3,
+          "karar": 9,
+          "limit_ofset": 8
+        },
+        {
+          "ad": "Horrat r",
+          "ofset": 16,
+          "ondalik": 3,
+          "karar": 17,
+          "limit": "< 2"
+        },
+        {
+          "ad": "r",
+          "ofset": 19,
+          "ondalik": 4,
+          "aciklama": "Excel'de: Tekrarüretilebilirlik standart sapması (r) = SD × 2,8"
+        }
+      ],
+      "anova": {
+        "_aciklama": "Sağdaki yan yana sütunlar I'dan başlar, derişimler arasında bir boş sütun var; altında 'bosluk' kadar boş satır, sonra ANOVA çıktıları.",
+        "sayfa": "TÜ-ANOVA",
+        "ilk_sutun": "I",
+        "bant": [
+          8,
+          60
+        ],
+        "veri_ilk_satir": 3,
+        "bosluk": 4,
+        "blok_sutunlari": [
+          "I",
+          "Q",
+          "Y"
+        ]
+      },
+      "sonuclar": [
+        {
+          "tur": "baslik",
+          "ad": "TÜ"
+        },
+        {
+          "ad": "TU RSDPOOL",
+          "sayfa": "TÜ",
+          "sutun": "D",
+          "ofset": 28,
+          "yuzde": true,
+          "ondalik": 2,
+          "vurgu": true
+        },
+        {
+          "ad": "En kötü durum",
+          "sayfa": "TÜ",
+          "sutun": "D",
+          "ofset": 29,
+          "yuzde": true,
+          "ondalik": 2
+        },
+        {
+          "ad": "Toplam(n-1)",
+          "sayfa": "TÜ",
+          "sutun": "D",
+          "ofset": 25,
+          "ondalik": 0
+        },
+        {
+          "ad": "Uygunluk",
+          "tur": "matris_karar_ozet",
+          "aciklama": "Grubb low, Grubb High, %RSD ve Horrat r kontrolleri, üç derişimde."
+        },
+        {
+          "tur": "not",
+          "ad": "TU RSDPOOL iki belirsizlik bütçesine de gider. ORT, SD, Min ve Max son ölçüm satırına kadar alınır; Toplam(RSD2X(n-1)) elle değil formülle hesaplanır."
+        },
+        {
+          "tur": "baslik",
+          "ad": "TÜ-ANOVA"
+        },
+        {
+          "ad": "",
+          "tur": "anova_detay"
+        },
+        {
+          "tur": "not",
+          "ad": "Kaydedince TÜ-ANOVA ve HAM VERİLER sayfalarına yazılır."
+        }
+      ],
+      "tablo_kopyalari": [
+        {
+          "sayfa": "TÜ-ANOVA",
+          "baslik_satiri": 2
+        },
+        {
+          "sayfa": "HAM VERİLER",
+          "baslik_satiri": 2
+        }
+      ]
+    },
+    {
       "id": "geri_kazanim",
       "tur": "geri_kazanim_kisi",
       "baslik": "Geri kazanım",
@@ -948,7 +1111,8 @@
         "hacim belirsizliği": "hacim",
         "Referans Bel.": "referans",
         "KAL. BEL.": "kalibrasyon",
-        "havuz örn. gelen": "ornekleme"
+        "havuz örn. gelen": "ornekleme",
+        "TÜ": "tu"
       },
       "sonuclar": [
         {
@@ -971,11 +1135,45 @@
         {
           "tur": "not",
           "ad": "k = 2, %95 güven aralığında."
-        },
-        {
-          "tur": "not",
-          "ad": "Tekrarüretilebilirlik (TÜ) adımı programda henüz yok; değeri Excel'deki TÜ sayfasından gelir."
         }
+      ]
+    }
+  ],
+  "duzeltmeler": [
+    {
+      "_aciklama": "Kullanıcı onayı 25.12.2026: aralık D6:D63 yerine son ölçüm satırında biter (kendi hücresini kapsıyordu).",
+      "tur": "aralik_sonu",
+      "sayfa": "TÜ",
+      "capa": [
+        "C",
+        "ORT"
+      ],
+      "ilk": 6,
+      "sutunlar": "DEF",
+      "ofsetler": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "_aciklama": "Kullanıcı onayı 25.12.2026: elle yazılmış Toplam(RSD2X(n-1)) yerine toplama formülü.",
+      "tur": "toplam",
+      "sayfa": "TÜ",
+      "capa": [
+        "C",
+        "ORT"
+      ],
+      "ilk": 6,
+      "sutunlar": "D",
+      "ofsetler": [
+        26
+      ],
+      "toplanan_ofset": 23,
+      "aralik": [
+        "D",
+        "F"
       ]
     }
   ]

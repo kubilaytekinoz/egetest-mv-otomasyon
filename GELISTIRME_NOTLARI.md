@@ -118,8 +118,10 @@ değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri`
 - En az 2 analist (`ANALIST_EN_AZ`). Test: `testler/test_duzen.py`.
 
 **Havuz suyu bakır (3.10.0)** (`alanlar/MVO39_BAKIR.json`)
-- Hazır: LOQ, LOQ TEYİT HESABI, TA1 (3.10.0); geri kazanım, hacim, referans, kalibrasyon, örnekleme, toplam (3.11.0). Sırada TÜ, kart, Word.
-- TÜ bekliyor: ORT..Max formülleri kendi hücresini kapsıyor (D6:D63), Toplam(RSD2X(n-1)) elle yazılmış 0,203. İkisi için kullanıcı kararı gerekli.
+- Bütün Excel adımları hazır (3.12.0). Sırada kalite kontrol kartı ve Word.
+- TÜ: `arayuz/ara_kesinlik_blok.py`. JSON'daki `duzeltmeler` sadece kullanıcının onayladığı formül düzeltmeleridir (`duzen.duzelt`); belge açılırken
+  bellekte yapılır, Kaydet'te çalışma dosyasına geçer. Asıl Excel'e yazılmaz.
+- Şablondaki D50:F50'nin gösterilen değerleri 28 ölçümden (n-1 = 27) kalmaydı, 0,203 de oradan. Doğrusu 0,1501; TU RSDPOOL %5,82 yerine %5,00.
 - Geri kazanım kişiye göre: `arayuz/geri_kazanim_kisi.py`. JSON sütunlarında `satir_farki`, `kopya`, `kalici` (`VeriEkrani`).
 - JSON: `imza` (ekranı olmayan sayfalar da tanınsın), `bosalt` (boşaltılacak aralıklar), `kopyalar` (HAM VERİLER), `blok_sutunlari` (yan yana ANOVA).
 - Formül olan giriş hücresine yazılmaz (`VeriEkrani._formullu`). Döngüsel formülün (TÜ ORT..Max, D6:D63) dosyadaki son sonucu korunur.

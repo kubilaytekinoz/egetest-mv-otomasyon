@@ -113,6 +113,10 @@ class CalismaBelgesi:
         self._izi_al()
         sifre = metot.sifre(rol)
         self.paket = XlsxPaket(self.kaynak, [sifre] if sifre else None)
+        if rol == "mv" and metot.veri.get("tanim"):       # onaylı formül düzeltmeleri; dosyaya ancak Kaydet'te geçer
+            from . import duzen
+            if metot.veri["tanim"] in duzen.tanim_dosyalari():
+                duzen.duzelt(self.paket, duzen.tanim_oku(metot.veri["tanim"]))
         # Canlı hesap için formül hesaplayıcısı bir kez kurulur; sonra sadece girilen hücreler değişir
         self.hesap = Hesaplayici(self.paket.zip_bytes())
 

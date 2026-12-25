@@ -123,6 +123,37 @@ def _sayi(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+# ---------------------------------------------------------------------------
+# Onaylı formül düzeltmeleri: JSON'daki 'duzeltmeler'. Sadece programın kopyasında yapılır, asıl Excel'e dokunulmaz.
+# Buraya kullanıcının açıkça onaylamadığı hiçbir formül eklenmez.
+# ---------------------------------------------------------------------------
+def duzelt(p, tanim):
+    """Düzeltilen hücreleri döner. Zaten doğruysa hiçbir şey yapmaz."""
+    out = []
+    for d in tanim.get("duzeltmeler", []):
+        s = d["sayfa"]
+        ort = yapi.metin_satiri(p, s, d["capa"][0], d["capa"][1], d["ilk"]) if p.sayfa_var(s) else None
+        if ort is None:
+            continue
+        h = None
+        for c in d["sutunlar"]:
+            for of in d["ofsetler"]:
+                ref = "%s%d" % (c, ort + of)
+                if d["tur"] == "aralik_sonu":          # =AVERAGE(D6:D63) -> =AVERAGE(D6:D26): son ölçüm satırında bitsin
+                    if h is None:
+                        yapi.paylasimli_formulleri_ac(p, s)
+                        h = Hesaplayici(p.zip_bytes())
+                    m = re.match(r"=([A-Z.]+)\(%s%d:%s(\d+)\)$" % (c, d["ilk"], c), h.formuller.get((s, ref), ""))
+                    if m and int(m.group(2)) >= ort:
+                        p.formul_yaz(s, ref, "%s(%s%d:%s%d)" % (m.group(1), c, d["ilk"], c, ort - 1))
+                        out.append((s, ref))
+                elif d["tur"] == "toplam" and not p.formul_mu(s, ref):      # elle yazılmış 0,203 -> =SUM(D50:F50)
+                    r = ort + d["toplanan_ofset"]
+                    p.formul_yaz(s, ref, "SUM(%s%d:%s%d)" % (d["aralik"][0], r, d["aralik"][1], r))
+                    out.append((s, ref))
+    return out
+
+
 def _paketin_tanimi(paket):
     return tanim_oku(duzen_bul(paket)[0] or STANDART_TANIM)
 
@@ -205,7 +236,9 @@ def temiz_kopya(kaynak, sifre, hedef):
     h = Hesaplayici(p.zip_bytes())
     sil, yaz = [], []
     tanim = _paketin_tanimi(p)
-    e = {x["id"]: x for x in tanim["ekranlar"]}
+    # 'bosalt' listesi olan düzenlerde LOQ ve TA1 dışındaki sayfalar o listeden, AKM'de kendi kurallarından boşaltılır
+    ekranlar = [x for x in tanim["ekranlar"] if "bosalt" not in tanim or x["id"] in ("loq", "ta1")]
+    e = {x["id"]: x for x in ekranlar}
 
     # LOQ: okunanlar, gerçek değer, tarih, personel (teyit satırlarıyla birlikte)
     t = e["loq"]
@@ -232,7 +265,7 @@ def temiz_kopya(kaynak, sifre, hedef):
             p.yaz(sayfa, ref, None)
     for sayfa, ref, v in yaz:
         p.yaz(sayfa, ref, v)
-    analistleri_bosalt(p, tanim["ekranlar"])
+    analistleri_bosalt(p, ekranlar)
 
     # Formül hücrelerinde eski metodun sonuçları görünmesin
     _onbellegi_yenile(p)
