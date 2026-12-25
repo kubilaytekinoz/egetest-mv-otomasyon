@@ -155,6 +155,12 @@ for i, c in enumerate("BJR"):
 ham4 = [h.deger("HAM VERİLER", x) for x in ("C3", "F3", "F4", "N3", "Q3", "Q10", "Q17", "S23")]
 kontrol("4 analist: HAM VERİLER kopyası ve yanındaki TÜ kopyası", ham4[1] == "DK" and yakin(ham4[2], ta.veri[(0, 3)][0]) and ham4[4] == orj.deger("HAM VERİLER", "N3")
         and ham4[6] == orj.deger("HAM VERİLER", "N17") and ham4[7] == orj.deger("HAM VERİLER", "P23"), [x for x in ham4 if not isinstance(x, str)])
+import openpyxl
+wo = [openpyxl.load_workbook(x) for x in (BAKIR, yol)]
+isa = lambda w, s, c: bool(w[s][c].font.i and w[s][c].font.u)
+kontrol("kalın-italik işaret kişiyle birlikte: işaretli kişi aynı, eklenen değil", all(isa(wo[0], s_, "E%d" % r) == isa(wo[1], s_, "E%d" % r) and not isa(wo[1], s_, "F%d" % r)
+        for s_, a_ in (("TA1", 6), ("TA-ANOVA", 4), ("HAM VERİLER", 4)) for r in range(a_, a_ + 7)) and isa(wo[1], "TA1", "E8"))
+kontrol("ANOVA özetinin alt çizgisi sadece son satırda", [wo[1]["TA-ANOVA"]["B%d" % r].border.bottom.style for r in range(19, 23)] == [None, None, None, "medium"])
 kontrol("D2 çarpanı yerinde", h.formuller[("TA1", "D2")] == orj.formuller[("TA1", "D2")] and all(h.formuller[("TA1", c + "27")].replace("$", "") == "=%s13/D2" % c for c in "CDEFGHIJKLMN"))
 kontrol("geri kazanımda kimse kendiliğinden eklenmedi (ölçümü var)", len(gk.analistler) == 3)
 kontrol("belirsizlik sayfaları TA1 sonucunu alıyor", all(yakin(h.deger(x, "D6"), h.deger("TA1", "C40")) for x in ("BELİRSİZLİK", "BELİRSİZLİK-ÖRN YOK")))
@@ -184,7 +190,7 @@ from PySide6.QtCore import QDate
 p = KisiOkumaPenceresi(gk, 3, gk)
 p.numune.setText("abc")
 kontrol("hatalı numune kaydedilemiyor", not p.tamam.isEnabled())
-pencere_doldur(p, "26/HS-09", "0,01", QDate(2026, 1, 15), ["1,01", "0,99", "1,02", "0,98", "1", "1,03", "0,97"])
+pencere_doldur(p, '"DK 26/HS-09"', "0,01", QDate(2026, 1, 15), ["1,01", "0,99", "1,02", "0,98", "1", "1,03", "0,97"])
 p2 = KisiOkumaPenceresi(gk, 0, gk); p2.show(); bekle(4); p2.grab().save(os.path.join(G, "gkpencere.png")); p2.close()
 gk._degisti(); bekle(); s.kaydet(); bekle(); h = hs(yol); shutil.copy(yol, os.path.join(G, "gk4.xlsx"))
 bek_gk = lambda: [(v - gk.kisi[k]["numune"]) / gk.teorik() for a, k in enumerate(gk.analistler) for v in gk._liste(0, a)]

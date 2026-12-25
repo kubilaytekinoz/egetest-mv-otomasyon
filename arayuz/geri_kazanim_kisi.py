@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QPushButton, QLineEdit, QSpinBox, QAbstractSpinBox,
                                QDateEdit)
 
+from cekirdek.personel import personel_listesi
 from motor import yapi
 from .geri_kazanim_ekrani import GeriKazanimEkrani, OkumaPenceresi, ANALIST
 from .parcalar import ikon, stil_yenile
@@ -82,7 +83,11 @@ class KisiOkumaPenceresi(OkumaPenceresi):
         if not gecerli:
             return False
         kisa = self.ekran.analistler[self.a]
-        self.ekran.kisi[kisa].update(no=" ".join(self.no.text().split()), numune=n, yazi=self.numune.text().strip())
+        # Excel'den kopyalanınca  "XX 25/NO-1"  gibi tırnaklı ve kısaltmalı gelir; sadece numune no'su kalsın
+        no = self.no.text().replace('"', " ").split()
+        if len(no) > 1 and no[0] in {p["kisa"] for p in personel_listesi(self.ekran.ayarlar)} | set(self.ekran.analistler):
+            no = no[1:]
+        self.ekran.kisi[kisa].update(no=" ".join(no), numune=n, yazi=self.numune.text().strip())
         self.ekran.kisi_tarih[kisa] = tarih_oku(self.tarih)
         return True
 

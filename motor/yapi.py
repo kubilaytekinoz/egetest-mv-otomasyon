@@ -650,6 +650,10 @@ def anova_bloklari(paket, sayfa, sutun="B"):
 
 def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",), bant=None):
     """Her bloktaki 'Sütun i' satırlarını hedef sayıya getirir (satır ekler / siler). Alttan başlar."""
+    # tablonun alt çizgisi son 'Sütun' satırındadır; satır eklenip silinince yine en altta kalsın
+    harfler = {s: [sutun_harf(sutun_no(s) + i) for i in range(7)] for s in sutunlar}
+    bicim = {(s, i): [[stil_oku(paket, sayfa, "%s%d" % (c, r)) for c in harfler[s]] for r in (b["ozet"][0], b["ozet"][-1])]
+             for s in sutunlar for i, b in enumerate(anova_bloklari(paket, sayfa, s)) if len(b["ozet"]) > 1 and len(b["ozet"]) != hedef}
     for b in reversed(anova_bloklari(paket, sayfa, sutunlar[0])):
         n = len(b["ozet"])
         if n == hedef or n == 0:
@@ -660,9 +664,11 @@ def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",), bant=None):
         else:
             kaydir(paket, sayfa, Islem("satir", b["ozet"][hedef], -(n - hedef), bant))
     for sutun in sutunlar:                         # yan yana duran bloklar aynı satırlardadır; satırlar bir kez açıldı
-        for b in anova_bloklari(paket, sayfa, sutun):
+        for no, b in enumerate(anova_bloklari(paket, sayfa, sutun)):
             for i, r in enumerate(b["ozet"]):
                 paket.yaz(sayfa, "%s%d" % (sutun, r), "Sütun %d" % (i + 1))
+                if (sutun, no) in bicim:
+                    stil_yaz(paket, sayfa, {"%s%d" % (c, r): s for c, s in zip(harfler[sutun], bicim[(sutun, no)][i == len(b["ozet"]) - 1])})
 
 
 # ---------------------------------------------------------------------------

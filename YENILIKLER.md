@@ -2,6 +2,12 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.15.1
+- Bakır TA1'e analist eklenince eski kişinin kalın-italik ölçüm işareti yeni kişiye geçmiyor.
+- ANOVA özetinde analist eklenince ortada kalan kalın çizgi artık en altta.
+- Geri kazanımda Excel'den yapıştırılan numune no'daki tırnak ve kısaltma kendiliğinden temizleniyor.
+- Eski sürümle kaydedilmiş kalite kontrol kartının yazdırma alanı ilk Kaydet'te düzeliyor.
+
 ## 3.15.0
 - Havuz suyu bakıra Word raporu geldi: tablolar gerçek Word tablosu, grafikler Word grafiği; metindeki LOQ, RSDPOOL ve operatör sayıları Excel'den yazılıyor.
 - Yeni revizyon, işaretler, çalışmaya katılanlar ve içindekiler AKM'deki gibi otomatik.

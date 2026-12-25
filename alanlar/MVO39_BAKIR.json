@@ -379,7 +379,8 @@
         "tur": "metin"
       },
       "analist": {
-        "satir": 5
+        "satir": 5,
+        "olcum_bicimi": true
       },
       "istatistikler": [
         {

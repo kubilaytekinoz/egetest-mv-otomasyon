@@ -9,6 +9,7 @@
 # ---------------------------------------------------------------------------
 import datetime as dt
 import math
+import os
 import re
 
 from lxml import etree
@@ -441,6 +442,9 @@ class KKEkrani(EkranIskeleti):
         """Kart değişmediyse {} döner; metot sayfası o zaman dosyaya hiç dokunmaz."""
         self._esitle()
         if not self._dosyadan_farkli():
+            # önceki sürümün kaydettiği kartta yazdırma alanı / grafik işareti düzelmemişse bu kayıtta düzelsin
+            if os.path.exists(self.belge.calisma_dosyasi_yolu()) and self._gorunumu_duzelt():
+                return self._hucreler()
             return {}
         self._araligi_ayarla()
         self._personeli_birlestir()
@@ -454,13 +458,14 @@ class KKEkrani(EkranIskeleti):
 
     def _gorunumu_duzelt(self):
         """Şablonda yazdırma alanı 20. değerde bitiyor ve grafikte 21. nokta elle kırmızı çarpı yapılmış; ikisi de hesabı etkilemez."""
-        p = self.belge.paket
+        p, degisti = self.belge.paket, False
         son = self.ilk + len(self.referans) + len(self.sonraki) - 1
         for dn in p._xml("xl/workbook.xml").iter(yapi.N + "definedName"):
             m = re.match(r"^('?%s'?!\$A\$1:\$[A-Z]+\$)(\d+)$" % re.escape(self.sayfa), dn.text or "") if dn.get("name") == "_xlnm.Print_Area" else None
             if m and int(m.group(2)) < son:
                 dn.text = m.group(1) + str(son)
                 p.degisen.add("xl/workbook.xml")
+                degisti = True
         C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
         for yol in [a for a in p.parcalar if re.match(r"xl/charts/chart\d+\.xml$", a)]:
             kok = etree.fromstring(p.parcalar[yol])
@@ -469,6 +474,8 @@ class KKEkrani(EkranIskeleti):
                 x.getparent().remove(x)
             if nokta:
                 p.parca_yaz(yol, etree.tostring(kok, xml_declaration=True, encoding="UTF-8", standalone=True))
+                degisti = True
+        return degisti
 
     def onizleme_girisleri(self):
         self._araligi_ayarla()

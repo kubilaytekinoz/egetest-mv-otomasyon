@@ -660,6 +660,11 @@ class MatrisEkrani(EkranIskeleti):
                 out.append((a["sayfa"], a["kisi_tarih_satiri"], a["analist_satiri"], self.anova_kolonlar))
         for k, g in zip(self.kopyalar, self.kopya_kolonlar):
             out.append((k["sayfa"], k["analist_satiri"], k["analist_satiri"], g))
+        if an and an.get("olcum_bicimi"):      # son revizyonun kalın-italik işareti ölçümlerde de var: kişiyle birlikte taşınsın
+            yer = [(self.sayfa, self.tanim["ilk_satir"], an["satir"], self.kolonlar)]
+            yer += [(a["sayfa"], a["veri_ilk_satir"], a["analist_satiri"], self.anova_kolonlar)] if a else []
+            yer += [(k["sayfa"], k["veri_ilk_satir"], k["analist_satiri"], g) for k, g in zip(self.kopyalar, self.kopya_kolonlar)]
+            out += [(s, ilk + r, kisi, g) for s, ilk, kisi, g in yer for r in range(self.tekrar)]
         return out
 
     def _bicim_oku(self):
