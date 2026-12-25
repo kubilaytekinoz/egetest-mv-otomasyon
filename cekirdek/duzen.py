@@ -33,14 +33,17 @@ def tanim_dosyalari():
     return sorted(x for x in os.listdir(k) if x.endswith(".json"))
 
 
-def _ekranlar(tanim):
+def tanim_oku(tanim):
     with open(os.path.join(program_klasoru(), "alanlar", tanim), encoding="utf-8") as f:
-        return json.load(f).get("ekranlar", [])
+        return json.load(f)
 
 
-def _uymayan(paket, h, ekranlar):
+def _uymayan(paket, h, tanim):
     """Düzene uymayan sayfalar. Sayfa adı yetmez: programın okuduğu sonuç hücreleri formül, aradığı satırlar yerinde olmalı."""
-    out = []
+    out, ekranlar = [], tanim.get("ekranlar", [])
+    for s, sutun, yazi in (tanim.get("imza") or {}).get("yazilar", []):      # ekranı olmayan sayfalar da tanıdık mı?
+        if s not in out and (not paket.sayfa_var(s) or yapi.metin_satiri(paket, s, sutun, yazi) is None):
+            out.append(s)
     for e in ekranlar:
         s = e.get("sayfa")
         if e.get("dosya") != "mv" or not s or s in out:
@@ -62,7 +65,7 @@ def duzen_bul(paket):
     """(tanım dosyası, []) ya da hiçbirine uymuyorsa (None, en yakın düzene göre uymayan sayfalar)"""
     h, en_yakin = Hesaplayici(paket.zip_bytes()), None
     for t in tanim_dosyalari():
-        x = _uymayan(paket, h, _ekranlar(t))
+        x = _uymayan(paket, h, tanim_oku(t))
         if not x:
             return t, []
         en_yakin = x if en_yakin is None or len(x) < len(en_yakin) else en_yakin
@@ -120,34 +123,41 @@ def _sayi(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def _paketin_tanimi(paket):
+    return tanim_oku(duzen_bul(paket)[0] or STANDART_TANIM)
+
+
 def derisim_basliklari(paket, tanim=None):
     """TA1'deki derişim başlıkları: ['10 mg/L', '50 mg/L', '100 mg/L']"""
-    t = tanim or next(e for e in standart_ekranlar() if e.get("tur") == "matris")
+    t = next(e for e in (tanim or _paketin_tanimi(paket))["ekranlar"] if e.get("tur") == "matris")
     y = t["yapi"]
     g = yapi.gruplar(paket, t["sayfa"], y["baslik_satiri"], column_index_from_string(y["ilk_sutun"]), y["seviye_sayisi"])
     return [str(yapi.hucre_metni(paket, t["sayfa"], "%s%d" % (get_column_letter(k[0]), y["baslik_satiri"])) or "").strip() for k in g]
 
 
-def derisimleri_oku(paket):
+def derisimleri_oku(paket, tanim=None):
     """Başlıklardaki derişimler: [10.0, 50.0, 100.0]; okunamazsa None"""
-    d = [re.match(r"\s*(\d+(?:[.,]\d+)?)\s*mg/l", b, re.I) for b in derisim_basliklari(paket)]
+    d = [re.match(r"\s*(\d+(?:[.,]\d+)?)\s*mg/l", b, re.I) for b in derisim_basliklari(paket, tanim)]
     return [float(m.group(1).replace(",", ".")) for m in d] if len(d) == 3 and all(d) else None
 
 
 def derisimleri_yaz(paket, derisimler):
     """TA1, TÜ ve ANOVA sayfalarındaki derişim başlıklarını değiştirir. Başlıklar formüllerde kullanılmıyor."""
-    esle = dict(zip(derisim_basliklari(paket), map(derisim_yazisi, derisimler)))
+    tanim = _paketin_tanimi(paket)
+    esle = {}
+    for eski, d in zip(derisim_basliklari(paket, tanim), derisimler):       # 'mg/l' yazan dosyada yine 'mg/l' yazılır
+        esle[eski] = derisim_yazisi(d).replace("mg/L", "mg/l" if "mg/l" in eski else "mg/L")
     h = Hesaplayici(paket.zip_bytes())
-    for sayfa in ("TA1", "TÜ", "TA-ANOVA", "TÜ-ANOVA"):
+    for sayfa in tanim.get("derisim_sayfalari", ["TA1", "TÜ", "TA-ANOVA", "TÜ-ANOVA"]):
         for _c, _r, ref, v in list(_hucreler(h, sayfa)):
             if isinstance(v, str) and esle.get(v.strip(), v) != v:
                 paket.yaz(sayfa, ref, esle[v.strip()])
 
 
-def analistleri_bosalt(p):
+def analistleri_bosalt(p, ekranlar):
     """Şablondaki analist kısaltmalarını (ST, MA, RA ...) siler; metotta sadece programdan eklenenler görünsün.
     Hücrelerin biçimi ilk analistinki gibi olur: son revizyonda eklenen kişinin kalın-italik işareti yeni metoda geçmesin."""
-    e = {x["id"]: x for x in standart_ekranlar()}
+    e = {x["id"]: x for x in ekranlar}
     harf = get_column_letter
 
     def ayni_bicim(sayfa, esler):              # {hedef hücre: örnek hücre}
@@ -156,12 +166,15 @@ def analistleri_bosalt(p):
     # TA1 ve ANOVA sayfaları: her derişimin altında yan yana sütunlar
     for sayfa, satir, baslik, ilk in [
             (e["ta1"]["sayfa"], e["ta1"]["analist"]["satir"], e["ta1"]["yapi"]["baslik_satiri"], e["ta1"]["yapi"]["ilk_sutun"])] + [
-            (a["sayfa"], a["analist_satiri"], a["baslik_satiri"], a["ilk_sutun"]) for a in (e["ta1"]["anova"], e["tu"]["anova"])]:
+            (a["sayfa"], a["analist_satiri"], a["baslik_satiri"], a["ilk_sutun"])
+            for a in [e[x]["anova"] for x in ("ta1", "tu") if x in e] + e["ta1"].get("kopyalar", [])]:
         for g in yapi.gruplar(p, sayfa, baslik, column_index_from_string(ilk), 3):
             ayni_bicim(sayfa, {"%s%d" % (harf(c), satir): "%s%d" % (harf(g[0]), satir) for c in g})
             for c in g:
                 p.yaz(sayfa, "%s%d" % (harf(c), satir), None)
 
+    if "tu" not in e:
+        return
     # TÜ: analistler alt alta, her satırda kısaltma
     t = e["tu"]
     s, ilk = t["sayfa"], t["ilk_satir"]
@@ -190,8 +203,9 @@ def temiz_kopya(kaynak, sifre, hedef):
     """Yüklenen M.V. Excel'inin ölçümleri ve analistleri boşaltılmış halini 'hedef'e yazar."""
     p = XlsxPaket(kaynak, [sifre] if sifre else None)
     h = Hesaplayici(p.zip_bytes())
-    sil = []
-    e = {x["id"]: x for x in standart_ekranlar()}
+    sil, yaz = [], []
+    tanim = _paketin_tanimi(p)
+    e = {x["id"]: x for x in tanim["ekranlar"]}
 
     # LOQ: okunanlar, gerçek değer, tarih, personel (teyit satırlarıyla birlikte)
     t = e["loq"]
@@ -207,6 +221,39 @@ def temiz_kopya(kaynak, sifre, hedef):
                      t["yapi"]["seviye_sayisi"])
     sil += [(t["sayfa"], ref) for c, r, ref, v in _hucreler(h, t["sayfa"])
             if _sayi(v) and r <= t["son_satir"] and c <= g[-1][-1]]
+    sil += [(t["sayfa"], t["tarih"]["hucre"]), (t["anova"]["sayfa"], t["anova"]["tarih"])]
+    sil += [(t["anova"]["sayfa"], ref) for _c, _r, ref, v in _hucreler(h, t["anova"]["sayfa"]) if _sayi(v)]
+    if "tu" in e:
+        yaz = _akm_bosaltilacaklar(p, h, e, sil)
+    sil += _tanimdan_bosaltilacaklar(p, h, tanim.get("bosalt", []))
+
+    for sayfa, ref in dict.fromkeys(sil):
+        if not p.formul_mu(sayfa, ref):
+            p.yaz(sayfa, ref, None)
+    for sayfa, ref, v in yaz:
+        p.yaz(sayfa, ref, v)
+    analistleri_bosalt(p, tanim["ekranlar"])
+
+    # Formül hücrelerinde eski metodun sonuçları görünmesin
+    _onbellegi_yenile(p)
+    p.kaydet(hedef)
+
+
+def _tanimdan_bosaltilacaklar(p, h, bolumler):
+    """JSON'daki 'bosalt' listesi: programda henüz ekranı olmayan sayfaların ölçümleri"""
+    out = []
+    for b in bolumler:
+        son = b.get("son", 400)
+        if b.get("son_yazi"):
+            son = yapi.metin_satiri(p, b["sayfa"], b["son_yazi"][0], b["son_yazi"][1], b["ilk"]) - 1
+        out += [(b["sayfa"], ref) for c, r, ref, v in _hucreler(h, b["sayfa"])
+                if b["ilk"] <= r <= son and get_column_letter(c) in b.get("sutunlar", get_column_letter(c))
+                and (_sayi(v) or not b.get("sadece_sayi"))]
+    return out
+
+
+def _akm_bosaltilacaklar(p, h, e, sil):
+    """AKM düzenindeki diğer sayfalar. 'sil' listesine ekler; yerine yazılacakları döner."""
 
     # TÜ: tarihler ve ölçümler; başlığın üstündeki tarih aralığı yazısı
     t = e["tu"]
@@ -216,9 +263,8 @@ def temiz_kopya(kaynak, sifre, hedef):
                                           or (r < t["ilk_satir"] and isinstance(v, str) and re.search(r"\d\.\d{2}\.\d{4}", v))):
             sil.append((t["sayfa"], ref))
 
-    # ANOVA sayfaları: ölçümlerin kopyası ve sonuçlar (program kaydederken yeniden yazar)
-    for sayfa in (e["ta1"]["anova"]["sayfa"], e["tu"]["anova"]["sayfa"]):
-        sil += [(sayfa, ref) for _c, _r, ref, v in _hucreler(h, sayfa) if _sayi(v)]
+    # TÜ-ANOVA: ölçümlerin kopyası ve sonuçlar (program kaydederken yeniden yazar)
+    sil += [(e["tu"]["anova"]["sayfa"], ref) for _c, _r, ref, v in _hucreler(h, e["tu"]["anova"]["sayfa"]) if _sayi(v)]
 
     # Geri kazanım: tarih, numune, spike, okunan; 'RA/09.03.2026' -> 'RA'
     t, yaz = e["geri_kazanim"], []
@@ -246,17 +292,7 @@ def temiz_kopya(kaynak, sifre, hedef):
         for c0, r0, _ref, v in hepsi:
             if isinstance(v, str) and v.strip().lower().startswith("ilk tartım"):
                 sil += [(sayfa, ref) for c, r, ref, x in hepsi if _sayi(x) and r > r0 and c in (c0, c0 + 1)]
-
-    for sayfa, ref in dict.fromkeys(sil):
-        if not p.formul_mu(sayfa, ref):
-            p.yaz(sayfa, ref, None)
-    for sayfa, ref, v in yaz:
-        p.yaz(sayfa, ref, v)
-    analistleri_bosalt(p)
-
-    # Formül hücrelerinde eski metodun sonuçları görünmesin
-    _onbellegi_yenile(p)
-    p.kaydet(hedef)
+    return yaz
 
 
 def _onbellegi_yenile(p):

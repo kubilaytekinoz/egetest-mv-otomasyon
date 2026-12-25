@@ -294,7 +294,7 @@ class XlsxPaket:
     # Bu yüzden Excel kapatırken 'kaydedilsin mi?' diye sorabilir, normaldir.
     def kaydet(self, yol, sifre="__ayni__", tam_hesapla=True):
         # Excel açılışta her şeyi yeniden hesaplasın
-        if tam_hesapla:
+        if tam_hesapla and getattr(self, "tam_hesapla", True):
             wb = self._xml("xl/workbook.xml")
             cp = wb.find(N + "calcPr")
             if cp is None:

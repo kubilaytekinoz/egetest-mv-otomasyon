@@ -635,7 +635,7 @@ def anova_bloklari(paket, sayfa, sutun="B"):
     for r in satirlar:
         m = metin[r]
         if m == "Gruplar":
-            b = {"gruplar": r, "ozet": []}
+            b = {"gruplar": r, "ozet": [], "sutun": sutun}
             bloklar.append(b)
         elif b is not None and m.startswith("Sütun") and "ara" not in b:
             b["ozet"].append(r)
@@ -648,9 +648,9 @@ def anova_bloklari(paket, sayfa, sutun="B"):
     return bloklar
 
 
-def anova_bloklarini_ayarla(paket, sayfa, hedef):
+def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",)):
     """Her bloktaki 'Sütun i' satırlarını hedef sayıya getirir (satır ekler / siler). Alttan başlar."""
-    for b in reversed(anova_bloklari(paket, sayfa)):
+    for b in reversed(anova_bloklari(paket, sayfa, sutunlar[0])):
         n = len(b["ozet"])
         if n == hedef or n == 0:
             continue
@@ -659,9 +659,10 @@ def anova_bloklarini_ayarla(paket, sayfa, hedef):
             kaydir(paket, sayfa, Islem("satir", son + 1, hedef - n), kaynak=son)
         else:
             kaydir(paket, sayfa, Islem("satir", b["ozet"][hedef], -(n - hedef)))
-    for b in anova_bloklari(paket, sayfa):
-        for i, r in enumerate(b["ozet"]):
-            paket.yaz(sayfa, "B%d" % r, "Sütun %d" % (i + 1))
+    for sutun in sutunlar:                         # yan yana duran bloklar aynı satırlardadır; satırlar bir kez açıldı
+        for b in anova_bloklari(paket, sayfa, sutun):
+            for i, r in enumerate(b["ozet"]):
+                paket.yaz(sayfa, "%s%d" % (sutun, r), "Sütun %d" % (i + 1))
 
 
 # ---------------------------------------------------------------------------

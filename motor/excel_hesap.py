@@ -18,6 +18,7 @@ kendisi yeniden hesaplar (fullCalcOnLoad).
 # ---------------------------------------------------------------------------
 import io
 import math
+import re
 
 import datetime as dt
 import warnings
@@ -25,7 +26,7 @@ import statistics
 
 from openpyxl import load_workbook
 from openpyxl.formula import Tokenizer
-from openpyxl.utils import range_boundaries, get_column_letter
+from openpyxl.utils import range_boundaries, get_column_letter, column_index_from_string
 
 from .xlsx_paket import HataDeger
 
@@ -143,6 +144,24 @@ def _ROUND(x, n):
     return math.floor(abs(v) * f + 0.5) / f * (1 if v >= 0 else -1)
 
 
+# SLOPE / INTERCEPT = EĞİM / KESMENOKTASI (y'ler; x'ler): kalibrasyon doğrusunun b ve a katsayıları
+def _dogru(ys, xs):
+    y, x = ys(), xs()
+    for v in y + x:
+        if isinstance(v, HataDeger):
+            raise ExcelHata(str(v))
+    if len(y) != len(x):
+        raise ExcelHata("#N/A")
+    sayi = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)      # noqa: E731
+    c = [(a, b) for a, b in zip(x, y) if sayi(a) and sayi(b)]
+    xo, yo = (sum(p[i] for p in c) / len(c) for i in (0, 1)) if c else (0, 0)
+    sxx = sum((a - xo) ** 2 for a, _ in c)
+    if not sxx:
+        raise ExcelHata("#DIV/0!")
+    b = sum((a - xo) * (k - yo) for a, k in c) / sxx
+    return b, yo - b * xo
+
+
 # Excel'deki fonksiyon adı -> Python karşılığı.
 # Excel dosyasında burada olmayan bir fonksiyon geçerse o formül hesaplanmaz ve
 # olduğu gibi bırakılır (Excel açılınca kendisi hesaplar). Yeni fonksiyon gerekirse buraya eklenir.
@@ -160,6 +179,8 @@ FONKSIYONLAR = {
     "ABS": lambda x: abs(_tek(x)),
     "IF": _IF, "AND": _AND, "OR": _OR,
     "ROUND": _ROUND,
+    "SLOPE": lambda y, x: _dogru(y, x)[0],
+    "INTERCEPT": lambda y, x: _dogru(y, x)[1],
     "POWER": lambda x, y: _tek(x) ** _tek(y),
 }
 
@@ -225,7 +246,10 @@ class Hesaplayici:
         out = []
         for r in range(r1, r2 + 1):
             for c in range(c1, c2 + 1):
-                out.append(self.hucre(sayfa, "%s%d" % (get_column_letter(c), r)))
+                v = self.hucre(sayfa, "%s%d" % (get_column_letter(c), r))
+                if v is DESTEKSIZ:          # hesaplanamayan hücre toplamda 0 sayılmasın; sonuç da dosyadaki haliyle kalsın
+                    raise DesteklenmeyenFormul(ref)
+                out.append(v)
         return out
 
     # Formülü hesaplar ve sonucu hafızada tutar (aynı formül iki kez hesaplanmaz).
@@ -385,12 +409,31 @@ def _hata_firlat(kod):
 
 
 # Tüm formülleri hesaplayıp sonuçlarını dosyaya 'görünen değer' olarak yazar.
+def kendini_kapsayanlar(h):
+    """Aralığı kendi hücresini de içine alan formüller (ör. D27'de =AVERAGE(D6:D63)): [(sayfa, hücre, formül)].
+    Excel bunlarda 'döngüsel başvuru' uyarısı verir; program düzeltmez, kullanıcıya söyler."""
+    out = []
+    for (s, ref), f in h.formuller.items():
+        m = re.match(r"([A-Z]+)(\d+)$", ref)
+        c, r = column_index_from_string(m.group(1)), int(m.group(2))
+        for a in re.findall(r"(?<![!A-Z$0-9'])\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+", f.upper()):
+            c1, r1, c2, r2 = range_boundaries(a.replace("$", ""))
+            if c1 <= c <= c2 and r1 <= r <= r2:
+                out.append((s, ref, f))
+                break
+    return out
+
+
 def onbellekleri_guncelle(paket):
     """Paketteki tüm formül hücrelerini hesaplar ve gösterilen değerlerini yazar.
     Hesaplanamayanlar olduğu gibi bırakılır. (Hesaplayici, desteklenmeyen_sayisi) döner."""
     h = Hesaplayici(paket.zip_bytes())
     sonuc = h.hepsini_hesapla()
+    # döngüsel formüllü dosyada Excel'i açılışta baştan hesaplamaya zorlama: ORT gibi hücreler 0'a düşer
+    paket.tam_hesapla = not any(v == "#CIRC!" for v in sonuc.values() if isinstance(v, HataDeger))
     for (s, ref), v in sonuc.items():
+        if isinstance(v, HataDeger) and v == "#CIRC!":
+            continue            # kendi hücresini de kapsayan formül hesaplanamaz; dosyadaki son sonuç kalsın
         paket.onbellek_yaz(s, ref, v)
     desteksiz = [k for k, v in h.sonuc.items() if v is DESTEKSIZ]
     return h, desteksiz

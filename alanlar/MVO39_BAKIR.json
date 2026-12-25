@@ -1,0 +1,528 @@
+{
+  "_aciklama": "Havuz suyu bakır (MVÖ39-01) düzeni. Şimdilik LOQ, LOQ teyit ve TA1 programdan girilir; diğer sayfalar Excel'de olduğu gibi kalır.",
+  "metot": "MVÖ39-01 - Havuz Suyunda Bakır",
+  "kategori": "Su",
+  "not": "Bu metotta şimdilik LOQ, LOQ doğrulaması ve TA1 programdan giriliyor. Diğer Excel sayfaları olduğu gibi kalır; TÜ, geri kazanım, kart ve Word adımları güncellemeyle gelecek.",
+  "derisim_sayfalari": [
+    "TA1",
+    "TÜ",
+    "TA-ANOVA",
+    "TÜ-ANOVA",
+    "HAM VERİLER"
+  ],
+  "imza": {
+    "_aciklama": "Düzenin tanınması için bu sütunlarda bu yazılar aranır (satırı değişebilir).",
+    "yazilar": [
+      [
+        "TÜ",
+        "C",
+        "ORT"
+      ],
+      [
+        "TÜ-ANOVA",
+        "I",
+        "Gruplar"
+      ],
+      [
+        "GERİ KAZANIM",
+        "E",
+        "ORT"
+      ],
+      [
+        "KAL. BEL.",
+        "C",
+        "Absorbans"
+      ],
+      [
+        "Referans Bel.",
+        "B",
+        "Referans Saflığı"
+      ],
+      [
+        "havuz örn. gelen",
+        "I",
+        "ORTALAMA"
+      ],
+      [
+        "TA-ANOVA",
+        "J",
+        "Gruplar"
+      ],
+      [
+        "TA-ANOVA",
+        "R",
+        "Gruplar"
+      ]
+    ]
+  },
+  "bosalt": [
+    {
+      "_aciklama": "'Ölçümler boşaltılsın' denince silinenler (formüllere dokunulmaz). son_yazi: bu yazının olduğu satıra kadar.",
+      "sayfa": "HAM VERİLER",
+      "ilk": 3
+    },
+    {
+      "sayfa": "TÜ",
+      "ilk": 6,
+      "son_yazi": [
+        "C",
+        "ORT"
+      ],
+      "sutunlar": "BCDEF"
+    },
+    {
+      "sayfa": "TÜ-ANOVA",
+      "ilk": 3,
+      "sadece_sayi": true
+    },
+    {
+      "sayfa": "TÜ-ANOVA",
+      "ilk": 3,
+      "son": 200,
+      "sutunlar": "B"
+    },
+    {
+      "sayfa": "GERİ KAZANIM",
+      "ilk": 3,
+      "son": 3,
+      "sutunlar": "E"
+    },
+    {
+      "sayfa": "GERİ KAZANIM",
+      "ilk": 4,
+      "son_yazi": [
+        "E",
+        "ORT"
+      ],
+      "sutunlar": "BDEFH"
+    },
+    {
+      "sayfa": "KAL. BEL.",
+      "ilk": 5,
+      "son_yazi": [
+        "B",
+        "n="
+      ],
+      "sutunlar": "C"
+    },
+    {
+      "sayfa": "havuz örn. gelen",
+      "ilk": 2,
+      "son": 2,
+      "sutunlar": "F"
+    },
+    {
+      "sayfa": "havuz örn. gelen",
+      "ilk": 6,
+      "son_yazi": [
+        "I",
+        "ORTALAMA"
+      ],
+      "sutunlar": "ABCEFGHI"
+    }
+  ],
+  "ekranlar": [
+    {
+      "id": "loq",
+      "baslik": "LOQ tayini",
+      "aciklama": "Gerçek değer, tarih ve analizi yapan bir kez girilir. LOQ teyit için 10 ölçümden 5'i rastgele seçilir.",
+      "dosya": "mv",
+      "sayfa": "LOQ",
+      "ilk_satir": 5,
+      "son_satir": 14,
+      "sutunlar": [
+        {
+          "baslik": "No",
+          "sutun": "B",
+          "tur": "salt"
+        },
+        {
+          "baslik": "Okunan (mg/L)",
+          "sutun": "D",
+          "tur": "giris"
+        },
+        {
+          "baslik": "% Geri kazanım",
+          "sutun": "E",
+          "tur": "hesap",
+          "carpan": 100
+        },
+        {
+          "baslik": "Tarih",
+          "sutun": "F",
+          "tur": "tarih"
+        },
+        {
+          "baslik": "Analizi yapan",
+          "sutun": "G",
+          "tur": "personel"
+        }
+      ],
+      "sonuclar": [
+        {
+          "ad": "Ortalama",
+          "sayfa": "LOQ",
+          "hucre": "D16",
+          "ondalik": 4
+        },
+        {
+          "ad": "Standart sapma",
+          "sayfa": "LOQ",
+          "hucre": "D15",
+          "ondalik": 5
+        },
+        {
+          "ad": "LOD",
+          "sayfa": "LOQ",
+          "hucre": "D17",
+          "ondalik": 4,
+          "birim": "mg/L"
+        },
+        {
+          "ad": "LOQ",
+          "sayfa": "LOQ",
+          "hucre": "D18",
+          "ondalik": 4,
+          "birim": "mg/L",
+          "vurgu": true
+        },
+        {
+          "ad": "LOQ doğrulaması",
+          "sayfa": "LOQ TEYİT HESABI",
+          "hucre": "D18",
+          "tur": "karar",
+          "aciklama": "LOQ standart sapması, izin verilen en büyük S değerinden küçük olmalı."
+        },
+        {
+          "ad": "Teyit ortalaması",
+          "sayfa": "LOQ",
+          "hucre": "D28",
+          "ondalik": 4
+        },
+        {
+          "ad": "Teyit standart sapması",
+          "sayfa": "LOQ",
+          "hucre": "D29",
+          "ondalik": 5
+        }
+      ],
+      "secim": {
+        "_aciklama": "LOQ teyit: yukarıdaki ölçümlerden rastgele seçilen satırların değerleri bu hücrelere yazılır.",
+        "baslik": "LOQ teyit",
+        "aciklama": "Yukarıdaki 10 ölçümden rastgele seçilen 5 ölçüm. Excel'de 3. satır formülle 6. ölçüme bağlı, o satır hep 6. ölçümü gösterir.",
+        "ilk_satir": 23,
+        "son_satir": 27,
+        "hedef_sutun": "D",
+        "kaynak_sutun": "D",
+        "sutunlar": [
+          {
+            "baslik": "No",
+            "sutun": "B",
+            "tur": "salt"
+          },
+          {
+            "baslik": "Seçilen ölçüm",
+            "tur": "kaynak"
+          },
+          {
+            "baslik": "Okunan (mg/L)",
+            "sutun": "D",
+            "tur": "secim"
+          },
+          {
+            "baslik": "% Geri kazanım",
+            "sutun": "E",
+            "tur": "hesap",
+            "carpan": 100
+          },
+          {
+            "baslik": "Tarih",
+            "sutun": "F",
+            "tur": "secim_tarih"
+          },
+          {
+            "baslik": "Analizi yapan",
+            "sutun": "G",
+            "tur": "secim_personel"
+          }
+        ]
+      },
+      "bilgiler": [
+        {
+          "id": "gercek",
+          "ad": "Gerçek değer",
+          "birim": "mg/L",
+          "tur": "sayi",
+          "_aciklama": "Bir kez girilir. C6:C13 gibi formülle bağlı hücrelere yazılmaz, onlar Excel'de kendiliğinden değişir.",
+          "hucreler": [
+            "C5:C14",
+            "C23:C27"
+          ]
+        },
+        {
+          "id": "tarih",
+          "ad": "Tarih",
+          "tur": "tarih",
+          "_aciklama": "'Hepsi aynı' işaretliyse bütün satırlara uygulanır; değilse satır satır değiştirilir.",
+          "satir_sutunu": "F"
+        },
+        {
+          "id": "personel",
+          "ad": "Analizi yapan",
+          "tur": "personel",
+          "_aciklama": "Seçilince bütün satırlara uygulanır; satır satır da değiştirilebilir.",
+          "satir_sutunu": "G"
+        }
+      ]
+    },
+    {
+      "id": "loq_dogrulama",
+      "tur": "form",
+      "baslik": "LOQ doğrulaması",
+      "dosya": "mv",
+      "sayfa": "LOQ TEYİT HESABI",
+      "aciklama": "LOQ çalışmasının standart sapması (s), izin verilen en büyük standart sapmadan (S) küçük olmalı. Sadece n girilir.",
+      "formul": "S = X(LOQ) · √n / (k · t)",
+      "alanlar": [
+        {
+          "id": "n",
+          "ad": "Spike örnek sayısı (n)",
+          "tur": "tam_sayi",
+          "hucre": "D8",
+          "en_az": 2,
+          "en_cok": 22,
+          "aciklama": "Genellikle 3 ile 5 arası."
+        },
+        {
+          "id": "t",
+          "ad": "t tablo değeri",
+          "tur": "tablo",
+          "hucre": "C5",
+          "tablo": "t_tablosu",
+          "sutun": "97.5%",
+          "satir_kaynagi": "n",
+          "satir_farki": -1,
+          "aciklama": "t tablosundan: f = n − 1, α = 0,05 (iki yönlü, %97,5 sütunu)"
+        },
+        {
+          "id": "k",
+          "ad": "k katsayısı",
+          "tur": "salt",
+          "hucre": "C11",
+          "aciklama": "%33 kabul edilebilir bağıl belirsizlik karşılığı (Excel'deki sabit)."
+        }
+      ],
+      "sonuclar": [
+        {
+          "ad": "X(LOQ)",
+          "sayfa": "LOQ TEYİT HESABI",
+          "hucre": "D7",
+          "ondalik": 5,
+          "birim": "mg/L",
+          "aciklama": "LOQ tayini ekranında hesaplanan LOQ."
+        },
+        {
+          "ad": "√n",
+          "sayfa": "LOQ TEYİT HESABI",
+          "hucre": "D9",
+          "ondalik": 4
+        },
+        {
+          "ad": "İzin verilen en büyük std sapma (S)",
+          "sayfa": "LOQ TEYİT HESABI",
+          "hucre": "D13",
+          "ondalik": 5,
+          "vurgu": true,
+          "kisa_ad": "En büyük S"
+        },
+        {
+          "ad": "LOQ çalışmasının std sapması (s)",
+          "sayfa": "LOQ TEYİT HESABI",
+          "hucre": "D16",
+          "ondalik": 5,
+          "aciklama": "LOQ tayini ekranındaki 10 ölçümün standart sapması."
+        },
+        {
+          "ad": "Sonuç (s < S)",
+          "sayfa": "LOQ TEYİT HESABI",
+          "hucre": "D18",
+          "tur": "karar"
+        }
+      ],
+      "formul_hucreleri": [
+        "D7",
+        "D9",
+        "C11",
+        "D10",
+        "D13"
+      ]
+    },
+    {
+      "id": "ta1",
+      "tur": "matris",
+      "baslik": "Tekrarlanabilirlik (TA1)",
+      "dosya": "mv",
+      "sayfa": "TA1",
+      "aciklama": "Her analist her derişimde tekrarlı ölçüm yapar. Excel'deki tablo analist sayısına göre genişler ya da daralır.",
+      "_aciklama": "C6:K12 ölçümler (3 derişim x 3 analist x 7 tekrar). B6 tarih yazısı (B6:B12 birleşik). C5:K5 analist kısaltmaları.",
+      "ilk_satir": 6,
+      "son_satir": 12,
+      "tarih": {
+        "ad": "Analiz tarihi",
+        "hucre": "B6",
+        "tur": "metin"
+      },
+      "analist": {
+        "satir": 5
+      },
+      "istatistikler": [
+        {
+          "ad": "ORT",
+          "satir": 13,
+          "ondalik": 3
+        },
+        {
+          "ad": "SD",
+          "satir": 14,
+          "ondalik": 4
+        },
+        {
+          "ad": "%RSD",
+          "satir": 25,
+          "ondalik": 2,
+          "karar_satiri": 26,
+          "aciklama": "Sınır, Excel'deki Uygunluk formülünden okunur.",
+          "limit_formulden": true
+        },
+        {
+          "ad": "Grubb low",
+          "satir": 17,
+          "ondalik": 3,
+          "karar_satiri": 19,
+          "limit_hucresi": "C18",
+          "aciklama": "(Ortalama − En küçük) / SD; Grubbs tablo değerinden küçük olmalı."
+        },
+        {
+          "ad": "Grubb High",
+          "satir": 20,
+          "ondalik": 3,
+          "karar_satiri": 22,
+          "limit_hucresi": "C21",
+          "aciklama": "(En büyük − Ortalama) / SD; Grubbs tablo değerinden küçük olmalı."
+        },
+        {
+          "ad": "Horrat r",
+          "satir": 29,
+          "ondalik": 3,
+          "karar_satiri": 30,
+          "limit": "< 2",
+          "aciklama": "%RSD / Horwitz RSDr; 2'den küçük olmalı."
+        },
+        {
+          "ad": "r = Sr × 2,80",
+          "satir": 32,
+          "ondalik": 4,
+          "aciklama": "Excel'de: Tekrarlanabilirllik standart sapması (r) = SD × 2,8 (r = Sr × 2,80)",
+          "baslik": "r"
+        }
+      ],
+      "sonuclar": [
+        {
+          "tur": "baslik",
+          "ad": "TA1"
+        },
+        {
+          "ad": "TU RSDPOOL",
+          "sayfa": "TA1",
+          "hucre": "C40",
+          "yuzde": true,
+          "ondalik": 2,
+          "vurgu": true,
+          "aciklama": "Bütün sütunların serbestlik derecesiyle ağırlıklı birleşik RSD'si. Tekrarüretilebilirlikte kullanılır."
+        },
+        {
+          "ad": "En kötü durum",
+          "sayfa": "TA1",
+          "hucre": "C41",
+          "yuzde": true,
+          "ondalik": 2,
+          "aciklama": "Bütün sütunların en büyük RSD değeri."
+        },
+        {
+          "ad": "Toplam(n-1)",
+          "sayfa": "TA1",
+          "hucre": "C37",
+          "ondalik": 0
+        },
+        {
+          "ad": "Uygunluk",
+          "tur": "matris_karar_ozet",
+          "satirlar": [
+            19,
+            22,
+            26,
+            30
+          ],
+          "aciklama": "Grubb low, Grubb High, %RSD ve Horrat r kontrolleri, bütün analist sütunlarında."
+        },
+        {
+          "tur": "not",
+          "ad": "TU RSDPOOL, BELİRSİZLİK ve BELİRSİZLİK-ÖRN YOK sayfalarına gider."
+        },
+        {
+          "tur": "baslik",
+          "ad": "TA-ANOVA"
+        },
+        {
+          "ad": "",
+          "tur": "anova_detay"
+        },
+        {
+          "tur": "not",
+          "ad": "Kaydedince TA-ANOVA ve HAM VERİLER sayfalarına yazılır."
+        }
+      ],
+      "anova": {
+        "_aciklama": "TA-ANOVA formül değil: ölçümlerin kopyası ve Anova: Tek Etken çıktısı sabit sayı olarak yazılır. Üç blok yan yana (B, J, R).",
+        "sayfa": "TA-ANOVA",
+        "baslik_satiri": 2,
+        "ilk_sutun": "C",
+        "bant": [
+          2,
+          10
+        ],
+        "tarih": "B4",
+        "analist_satiri": 3,
+        "veri_ilk_satir": 4,
+        "blok_sutunlari": [
+          "B",
+          "J",
+          "R"
+        ]
+      },
+      "yapi": {
+        "_aciklama": "Derişim başlıkları birleşik (C4:E4, F4:H4, I4:K4). Üstteki D2 çarpanı yerinde kalır.",
+        "baslik_satiri": 4,
+        "ilk_sutun": "C",
+        "seviye_sayisi": 3,
+        "tablo_son_satir": 36,
+        "bant_ilk": 4
+      },
+      "kopyalar": [
+        {
+          "_aciklama": "Ölçümlerin formülsüz kopyası. Yanındaki TÜ kopyası sütun eklenince bütünüyle kayar.",
+          "sayfa": "HAM VERİLER",
+          "baslik_satiri": 2,
+          "ilk_sutun": "C",
+          "bant": [
+            1,
+            100000
+          ],
+          "tarih": "B4",
+          "analist_satiri": 3,
+          "veri_ilk_satir": 4
+        }
+      ]
+    }
+  ]
+}

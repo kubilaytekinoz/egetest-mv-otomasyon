@@ -84,10 +84,16 @@ class Metot:
                     return self._derisim_yazilari(json.load(f).get("ekranlar", []))
         return self.veri.get("ekranlar") or []
 
+    @property
+    def tanim_notu(self):
+        """Düzenin bütün adımları programda yoksa Dosyalar'da gösterilen açıklama"""
+        t = self.veri.get("tanim")
+        return duzen.tanim_oku(t).get("not", "") if t and t in duzen.tanim_dosyalari() else ""
+
     def _derisim_yazilari(self, ekranlar):
         """Paneldeki '50 mg/L' gibi notlar bu metodun derişimleriyle yazılsın."""
         d = self.veri.get("derisimler")
-        if not d or d == duzen.VARSAYILAN_DERISIM:
+        if not d or d == duzen.VARSAYILAN_DERISIM or self.veri.get("tanim") != duzen.STANDART_TANIM:
             return ekranlar
         yeni = {"10 ve 50 mg/L": "%s ve %s" % (duzen.derisim_yazisi(d[0]).replace(" mg/L", ""), duzen.derisim_yazisi(d[1])),
                 "100 mg/L": duzen.derisim_yazisi(d[2]), "50 mg/L": duzen.derisim_yazisi(d[1])}
@@ -189,7 +195,7 @@ class Metot:
         if rol == "mv" and (self.veri.get("tanim") or not self.ekranlar):
             tanim, pk = duzeni_denetle(kaynak_yol, kullanilan)
             self.veri["tanim"], self.veri["ekranlar"] = tanim, []
-            self.veri["derisimler"] = duzen.derisimleri_oku(pk)
+            self.veri["derisimler"] = duzen.derisimleri_oku(pk, duzen.tanim_oku(tanim))
 
         # Bu metodun veri ekranları belli sayfaları istiyorsa, dosyada o sayfalar var mı?
         if rol in ("mv", "kk"):

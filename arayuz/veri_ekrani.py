@@ -270,6 +270,11 @@ def tablo_hazirla(tablo, sutunlar, satir_sayisi):
     tablo.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
 
+def carp(v, sutun):
+    """Excel'de 0,86 duran % geri kazanım ekranda 86,0 görünsün ("carpan": 100)"""
+    return v * sutun["carpan"] if "carpan" in sutun and isinstance(v, (int, float)) else v
+
+
 class TarihHucresi(QDateEdit):
     """Tablo içindeki tarih seçimi (takvimli)."""
 
@@ -676,6 +681,10 @@ class VeriEkrani(EkranIskeleti):
         personel_doldur(kutu, self.ayarlar, secili, ilk_yazi)
 
     # ------------------------------------------------------------------
+    def _formullu(self, hucre):
+        """Excel'de formül olan hücreye hiç yazılmaz; değeri bağlı olduğu hücreden gelir."""
+        return (self.tanim["sayfa"], hucre) in self.belge.hesap.formuller
+
     def _hucre(self, satir_no, sutun, bolum=None):
         bolum = bolum or self.tanim
         return "%s%d" % (sutun["sutun"], bolum["ilk_satir"] + satir_no)
@@ -698,12 +707,15 @@ class VeriEkrani(EkranIskeleti):
                 if s["tur"] == "tarih":
                     t = TarihHucresi(excel_tarihinden(v))
                     t.dateChanged.connect(lambda _d: self._satir_tarihi_degisti())
+                    if self._formullu(self._hucre(r, s)):
+                        t.setToolTip("Excel'de formülle bağlı (%s); bağlı olduğu satırın tarihiyle değişir."
+                                     % self.belge.hesap.formuller[(sayfa, self._hucre(r, s))].lstrip("="))
                     self.tablo.setCellWidget(r, c, t)
                     continue
                 if s["baslik"] == "No":
                     metin = sayi_yazisi(v, 0)
                 elif s["tur"] == "hesap":
-                    metin = sayi_yazisi(v, s.get("ondalik", 1), sade=False)   # % geri kazanım tek ondalık: 52,0
+                    metin = sayi_yazisi(carp(v, s), s.get("ondalik", 1), sade=False)   # % geri kazanım tek ondalık: 52,0
                 else:
                     metin = sayi_yazisi(v, s.get("ondalik", GIRIS_ONDALIK)).strip()
                 if s["tur"] == "giris":
@@ -795,7 +807,7 @@ class VeriEkrani(EkranIskeleti):
         c = self._tarih_sutunu()
         if c is not None:
             for r in range(self.tablo.rowCount()):
-                self.tablo.cellWidget(r, c).setEnabled(not hepsi_ayni)
+                self.tablo.cellWidget(r, c).setEnabled(not hepsi_ayni and not self._formullu(self._hucre(r, self.tanim["sutunlar"][c])))
         if "tarih" in self.bilgi_alanlari:
             self.bilgi_alanlari["tarih"].setEnabled(hepsi_ayni)
 
@@ -914,9 +926,54 @@ class VeriEkrani(EkranIskeleti):
             self.secim_uyari.setText("Seçim için en az %d ölçüm girilmeli, şu an %d tane var." % (n, len(dolu)))
             self.secim_uyari.setVisible(True)
             return
-        self.secilenler = sorted(random.sample(dolu, n))
+        secim = self._bagli_secim(dolu)
+        if secim is None:
+            self.secim_uyari.setText("Excel'de bazı teyit satırları formülle yukarıdaki ölçümlere bağlı. Bu tarih ve kişilerle "
+                                     "o satırlara uyan yeterli ölçüm yok.")
+            self.secim_uyari.setVisible(True)
+            return
+        self.secilenler = secim
         self.sonuclari_yenile()
         self.degisti.emit()
+
+    def _bagli_secim(self, dolu):
+        """Rastgele seçim. Teyit satırında formül varsa ona uyulur: okunan değer '=D10' ise hep o ölçüm,
+        tarih ya da kişi formüllüyse o tarihteki / o kişinin ölçümlerinden biri seçilir."""
+        n, sec, sayfa = self._secim_satir_sayisi(), self.secim, self.tanim["sayfa"]
+        psut, tsut = self._secim_personel_sutunu(), self._secim_tarih_sutunu()
+        per, tar, aday, bagli = self._satir_personeli(), self._satir_tarihleri(), [], False
+        for i in range(n):
+            r = sec["ilk_satir"] + i
+            f = self.belge.hesap.formuller.get((sayfa, "%s%d" % (sec["hedef_sutun"], r)))
+            x = list(dolu)
+            if f:
+                m = re.match(r"=\$?%s\$?(\d+)$" % sec["kaynak_sutun"], f)
+                x = [k for k in x if m and k == int(m.group(1)) - self.tanim["ilk_satir"]]
+            if tsut and tar and self._formullu("%s%d" % (tsut, r)):
+                d = excel_tarihinden(self.belge.deger(sayfa, "%s%d" % (tsut, r)))
+                x, f = [k for k in x if tar[k] == d], True
+            if psut and per and self._formullu("%s%d" % (psut, r)):
+                kisi = str(self.belge.deger(sayfa, "%s%d" % (psut, r)) or "")
+                x, f = [k for k in x if per[k] == kisi], True
+            random.shuffle(x)
+            aday.append(x)
+            bagli = bagli or bool(f)
+        if not bagli:
+            return sorted(random.sample(dolu, n))
+        out = [None] * n
+
+        def yerlestir(kalan):
+            if not kalan:
+                return True
+            i = min(kalan, key=lambda j: sum(k not in out for k in aday[j]))      # en az seçeneği olan satırdan başla
+            for k in aday[i]:
+                if k not in out:
+                    out[i] = k
+                    if yerlestir([j for j in kalan if j != i]):
+                        return True
+                    out[i] = None
+            return False
+        return out if yerlestir(list(range(n))) else None
 
     def _secim_ciz(self):
         sec, sayfa = self.secim, self.tanim["sayfa"]
@@ -937,7 +994,7 @@ class VeriEkrani(EkranIskeleti):
                 elif s["baslik"] == "No":
                     metin = sayi_yazisi(self.belge.deger(sayfa, self._hucre(r, s, sec)), 0)
                 else:
-                    metin = sayi_yazisi(self.belge.deger(sayfa, self._hucre(r, s, sec)), 1, sade=False)
+                    metin = sayi_yazisi(carp(self.belge.deger(sayfa, self._hucre(r, s, sec)), s), 1, sade=False)
                 sola = tur in ("kaynak", "secim_personel", "secim_tarih") or s["baslik"] == "No"
                 self.secim_tablo.setItem(r, c, hucre_ogesi(metin, "secim" if tur == "secim" else "salt", sola=sola))
         if self.secilenler:
@@ -967,7 +1024,7 @@ class VeriEkrani(EkranIskeleti):
             if tsut and self.secilenler and tar:
                 d = tar[self.secilenler[i]]
                 out[(sayfa, "%s%d" % (tsut, satir))] = excel_tarihine(d) if sadece_gecerli else d
-        return out
+        return {k: v for k, v in out.items() if not self._formullu(k[1])}
 
     # ------------------------------------------------------------------
     # Girişleri toplama
@@ -988,7 +1045,8 @@ class VeriEkrani(EkranIskeleti):
                 continue   # tarih ve personel satır satır yazılır
             for aralik in b["hucreler"]:
                 for h in aralik_hucreleri(aralik):
-                    out[(sayfa, h)] = deger
+                    if not self._formullu(h):
+                        out[(sayfa, h)] = deger
         return out
 
     def _tam_deger(self, anahtar, yazi):
@@ -1027,7 +1085,7 @@ class VeriEkrani(EkranIskeleti):
             if tc is not None:
                 d = tarih_oku(self.tablo.cellWidget(r, tc))
                 out[(sayfa, self._hucre(r, self.tanim["sutunlar"][tc]))] = excel_tarihine(d) if sadece_gecerli else d
-        return out
+        return {k: v for k, v in out.items() if not self._formullu(k[1])}
 
     def girisler(self):
         """Kaydedilecek tüm değerler: {(sayfa, hücre): değer}."""
@@ -1079,6 +1137,13 @@ class VeriEkrani(EkranIskeleti):
         QTimer.singleShot(60, self.sonuclari_yenile)   # kısa bekleyip hesapla (akıcı olsun)
         self.degisti.emit()
 
+    def _sonuclari_goster(self):
+        super()._sonuclari_goster()
+        if self.secim and not any(v is not None for v in self._ana_degerler()):   # ölçüm yokken anlamsız 0,0000 görünmesin
+            for s, etiket in self.sonuc_etiketleri:
+                if not s.get("tur"):
+                    etiket.setText("–")
+
     def sonuclari_yenile(self):
         """Girilen değerlerle formülleri yeniden hesaplar; hesaplanan sütunları ve sağ paneli günceller."""
         self.belge.onizle(self.gecerli_girisler())
@@ -1089,7 +1154,13 @@ class VeriEkrani(EkranIskeleti):
                     v = self.belge.deger(self.tanim["sayfa"], self._hucre(r, s))
                     if self.giris_sutunlari and not any(self.tablo.item(r, g).text().strip() for g in self.giris_sutunlari):
                         v = None                  # ölçüm girilmeden %0,0 görünmesin
-                    self.tablo.item(r, c).setText(sayi_yazisi(v, s.get("ondalik", 1), sade=False))
+                    self.tablo.item(r, c).setText(sayi_yazisi(carp(v, s), s.get("ondalik", 1), sade=False))
+            elif s["tur"] == "tarih":
+                for r in range(self.tablo.rowCount()):      # formülle bağlı tarihler
+                    if self._formullu(self._hucre(r, s)):
+                        d = excel_tarihinden(self.belge.deger(self.tanim["sayfa"], self._hucre(r, s)))
+                        if d:
+                            tarih_yaz(self.tablo.cellWidget(r, c), d)
         self._yukleniyor = False
         if self.secim:
             self._secim_ciz()

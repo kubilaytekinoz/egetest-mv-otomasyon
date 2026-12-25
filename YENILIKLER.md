@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.10.0
+- Havuz suyu bakır (MVÖ39-01) Excel'i artık açılıyor. İlk adımda LOQ, LOQ doğrulaması ve TA1 (TA-ANOVA ve HAM VERİLER ile birlikte) var; diğer sayfalar olduğu gibi kalıyor.
+- Excel'de formülle bağlı olan giriş hücrelerine dokunulmuyor; LOQ teyit seçimi de bu formüllere uyuyor.
+- TA1'de sınırı aşan değer, Excel yanlışlıkla UYGUN yazsa bile kırmızı görünüyor.
+
 ## 3.9.0
 - Ortak Excel kalktı: her metot kendi Excel'i, kartı ve Word'üyle açılıyor. Dosyalar "Yeni metot" penceresinde seçiliyor.
 - Yeni metotta Excel'deki ölçümler kalabiliyor ya da analistlerle birlikte boşaltılabiliyor.

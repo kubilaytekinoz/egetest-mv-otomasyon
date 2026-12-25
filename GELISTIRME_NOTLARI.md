@@ -117,6 +117,12 @@ değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri`
 - Yeni metot penceresinde ölçümler kalır ya da boşaltılır (`Metot.olcumleri_bosalt`). Eski metotlar olduğu gibi çalışır.
 - En az 2 analist (`ANALIST_EN_AZ`). Test: `testler/test_duzen.py`.
 
+**Havuz suyu bakır (3.10.0)** (`alanlar/MVO39_BAKIR.json`)
+- 1. adım: LOQ, LOQ TEYİT HESABI, TA1. Sırada TÜ, geri kazanım, hacim/referans/kalibrasyon, örnekleme, toplam, kart, Word.
+- JSON: `imza` (ekranı olmayan sayfalar da tanınsın), `bosalt` (boşaltılacak aralıklar), `kopyalar` (HAM VERİLER), `blok_sutunlari` (yan yana ANOVA).
+- Formül olan giriş hücresine yazılmaz (`VeriEkrani._formullu`). Döngüsel formülün (TÜ ORT..Max, D6:D63) dosyadaki son sonucu korunur.
+- Test: `testler/test_bakir.py` (MV_BAKIR).
+
 **Pencere ve dosya güvenliği (3.4.0)**
 - arayuz/pencere.py: ana ekranda açılış, boyut hatırlama, tek pencere (QLocalServer), tekerlek süzgeci, hata yakalama.
 - Beklenmeyen hatalar `AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.

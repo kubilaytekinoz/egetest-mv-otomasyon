@@ -473,6 +473,7 @@ class MatrisEkrani(EkranIskeleti):
         self.tekrar = tanim["son_satir"] - tanim["ilk_satir"] + 1 if "son_satir" in tanim else 0
         self.istatistikler = tanim.get("istatistikler", [])
         self.anova = tanim.get("anova")
+        self.kopyalar, self.kopya_kolonlar = tanim.get("kopyalar", []), []     # ölçümlerin aynısının yazıldığı başka sayfalar (HAM VERİLER)
         self.analistler = []    # ['ST', 'MA', ...] — sayısı serbest
         self.kisi_tarih = {}    # kısaltma -> kişinin kendi analiz tarihi (ortak tarihten farklıysa; başlığın üstünde yazar)
         self.veri = {}          # (derişim no, analist no) -> [tekrar değerleri]
@@ -577,11 +578,18 @@ class MatrisEkrani(EkranIskeleti):
         et = QLabel(self.tanim["tarih"]["ad"])
         et.setObjectName("alanEtiket")
         g.addWidget(et, 0, 0)
-        self.tarih = QDateEdit()
-        self.tarih.setCalendarPopup(True)
-        self.tarih.setDisplayFormat("dd.MM.yyyy")
-        self.tarih.setFixedSize(150, 34)
-        self.tarih.dateChanged.connect(lambda _d: self._degisti())
+        self.tarih_metin = self.tanim["tarih"].get("tur") == "metin"
+        if self.tarih_metin:               # Excel'de tarih yerine '11.06.2024- 18.02.2025' gibi bir aralık yazıyor
+            self.tarih = QLineEdit()
+            self.tarih.setFixedSize(210, 34)
+            self.tarih.setPlaceholderText("ör. 11.06.2024 - 18.02.2025")
+            self.tarih.textEdited.connect(lambda _t: self._degisti())
+        else:
+            self.tarih = QDateEdit()
+            self.tarih.setCalendarPopup(True)
+            self.tarih.setDisplayFormat("dd.MM.yyyy")
+            self.tarih.setFixedSize(150, 34)
+            self.tarih.dateChanged.connect(lambda _d: self._degisti())
         g.addWidget(self.tarih, 1, 0)
         et2 = QLabel("Analistler")
         et2.setObjectName("alanEtiket")
@@ -623,8 +631,14 @@ class MatrisEkrani(EkranIskeleti):
             a = self.anova
             self.anova_kolonlar = yapi.gruplar(p, a["sayfa"], a["baslik_satiri"],
                                                column_index_from_string(a["ilk_sutun"]), self.seviye_sayisi)
-            self.anova_bloklar = yapi.anova_bloklari(p, a["sayfa"])
+            self.anova_bloklar = [b for c in self._blok_sutunlari() for b in yapi.anova_bloklari(p, a["sayfa"], c)]
+        self.kopya_kolonlar = [yapi.gruplar(p, k["sayfa"], k["baslik_satiri"], column_index_from_string(k["ilk_sutun"]), self.seviye_sayisi)
+                               for k in self.kopyalar]
         self._bicimi_sakla()
+
+    def _blok_sutunlari(self):
+        """ANOVA çıktıları alt alta (hepsi B'de) ya da yan yana (B, J, R) olabilir."""
+        return tuple(self.anova.get("blok_sutunlari", ["B"]))
 
     # ---- hücre biçimi: her analistin kendi biçimi (ör. RA kalın) kendisiyle gelsin ----
     def _bicimi_sakla(self):
@@ -644,6 +658,8 @@ class MatrisEkrani(EkranIskeleti):
             out.append((a["sayfa"], a["analist_satiri"], a["analist_satiri"], self.anova_kolonlar))
             if a.get("kisi_tarih_satiri"):
                 out.append((a["sayfa"], a["kisi_tarih_satiri"], a["analist_satiri"], self.anova_kolonlar))
+        for k, g in zip(self.kopyalar, self.kopya_kolonlar):
+            out.append((k["sayfa"], k["analist_satiri"], k["analist_satiri"], g))
         return out
 
     def _bicim_oku(self):
@@ -673,6 +689,7 @@ class MatrisEkrani(EkranIskeleti):
         ok = n > 0 and all(len(g) == n for g in self.kolonlar)
         if ok and self.anova:
             ok = all(len(g) == n for g in self.anova_kolonlar) and all(len(b["ozet"]) == n for b in self.anova_bloklar)
+        ok = ok and all(len(g) == n for k in self.kopya_kolonlar for g in k)
         return ok
 
     def _yapiyi_esitle(self):
@@ -691,15 +708,24 @@ class MatrisEkrani(EkranIskeleti):
             if a:
                 yapi.gruplari_ayarla(paket, a["sayfa"], a["baslik_satiri"], column_index_from_string(a["ilk_sutun"]),
                                      self.seviye_sayisi, n, bant=tuple(a["bant"]), kopya_bandi=tuple(a["bant"]))
-                yapi.anova_bloklarini_ayarla(paket, a["sayfa"], n)
+                yapi.anova_bloklarini_ayarla(paket, a["sayfa"], n, self._blok_sutunlari())
+            for k in self.kopyalar:
+                yapi.gruplari_ayarla(paket, k["sayfa"], k["baslik_satiri"], column_index_from_string(k["ilk_sutun"]),
+                                     self.seviye_sayisi, n, bant=tuple(k["bant"]),
+                                     kopya_bandi=(k["baslik_satiri"], k["veri_ilk_satir"] + self.tekrar - 1))
         self.belge.yapi_degistir(islem)
         self._yerlesim()
 
     def yukle(self):
         self._yukleniyor = True
         s = self.sayfa
-        d = excel_tarihinden(self.belge.deger(s, self.tanim["tarih"]["hucre"]))
-        tarih_yaz(self.tarih, d or dt.date.today())
+        d = self.belge.deger(s, self.tanim["tarih"]["hucre"])
+        if self.tarih_metin:
+            self._ilk_tarih = d
+            self.tarih.setText(re.sub(r"\s+", " ", str(d or "")).strip())
+            self._ilk_tarih_yazi = self.tarih.text()
+        else:
+            tarih_yaz(self.tarih, excel_tarihinden(d) or dt.date.today())
         self._yerlesim()
         self.seviye_adlari = [str(self.belge.deger(s, "%s%d" % (get_column_letter(g[0]), self.yapi["baslik_satiri"]))
                                   or "Derişim %d" % (i + 1)).strip() for i, g in enumerate(self.kolonlar)]
@@ -888,7 +914,7 @@ class MatrisEkrani(EkranIskeleti):
         if not n:
             bos = QLabel("Henüz analist yok. Yukarıdan  “Analist ekle”  ile başlayın; "
                          "her analist için derişim başına bir kart açılır. "
-                         "Eklediğiniz kişi, ölçüm girilmemiş TA1, TÜ ve geri kazanım adımlarına da gelir.")
+                         "Eklediğiniz kişi, ölçüm girilmemiş diğer adımlara da gelir.")
             bos.setObjectName("bosDurum")
             bos.setWordWrap(True)
             bos.setAlignment(Qt.AlignCenter)
@@ -973,8 +999,12 @@ class MatrisEkrani(EkranIskeleti):
     def _girisler(self, onizleme):
         s0 = self.sayfa
         out = {}
-        d = tarih_oku(self.tarih)
-        out[(s0, self.tanim["tarih"]["hucre"])] = excel_tarihine(d) if onizleme else d
+        if self.tarih_metin:                    # dokunulmadıysa Excel'deki yazı (satır sonları vb.) aynen kalır
+            t = self.tarih.text().strip()
+            d = self._ilk_tarih if t == self._ilk_tarih_yazi else t or None
+        else:
+            d = tarih_oku(self.tarih)
+        out[(s0, self.tanim["tarih"]["hucre"])] = excel_tarihine(d) if onizleme and not self.tarih_metin else d
         satir = self.tanim["analist"]["satir"]
         if not self.analistler:                 # herkes çıkarıldıysa eski kısaltmalar Excel'de kalmasın
             for g in self.kolonlar:
@@ -982,8 +1012,9 @@ class MatrisEkrani(EkranIskeleti):
                     ek = [self.tanim["analist"]["tarih_satiri"]] if self.tanim["analist"].get("tarih_satiri") else []
                     for r in [satir] + ek + [self.tanim["ilk_satir"] + i for i in range(self.tekrar)]:
                         out[(s0, "%s%d" % (get_column_letter(c), r))] = None
-            if not onizleme and self.anova:
-                out.update(self._anova_girisleri(d))
+            if not onizleme:
+                out.update(self._anova_girisleri(d) if self.anova else {})
+                out.update(self._kopya_girisleri(d))
             return out
         if not self._uyumlu():
             return out
@@ -997,8 +1028,23 @@ class MatrisEkrani(EkranIskeleti):
                 degerler = self._analist_degerleri(s, a)
                 for r in range(self.tekrar):
                     out[(s0, self._hucre(sut, r))] = degerler[r]
-        if not onizleme and self.anova:
-            out.update(self._anova_girisleri(d))
+        if not onizleme:
+            out.update(self._anova_girisleri(d) if self.anova else {})
+            out.update(self._kopya_girisleri(d))
+        return out
+
+    def _kopya_girisleri(self, tarih):
+        """HAM VERİLER gibi sayfalar: ölçümler formülle bağlı değil, program aynısını yazar."""
+        out = {}
+        for k, gruplar in zip(self.kopyalar, self.kopya_kolonlar):
+            if k.get("tarih"):
+                out[(k["sayfa"], k["tarih"])] = tarih
+            for s, cols in enumerate(gruplar):
+                for a, c in enumerate(cols):
+                    sut = get_column_letter(c)
+                    out[(k["sayfa"], "%s%d" % (sut, k["analist_satiri"]))] = self.analistler[a] if a < len(self.analistler) else None
+                    for r, v in enumerate(self._analist_degerleri(s, a)):
+                        out[(k["sayfa"], "%s%d" % (sut, k["veri_ilk_satir"] + r))] = v
         return out
 
     def _anova_girisleri(self, tarih):
@@ -1019,15 +1065,16 @@ class MatrisEkrani(EkranIskeleti):
                     out[(sa, "%s%d" % (sut, an["veri_ilk_satir"] + r))] = degerler[r]
         for s, blok in enumerate(self.anova_bloklar):
             res = self.anova_sonuclari[s] if s < len(self.anova_sonuclari) else None
+            h = lambda i, c0=column_index_from_string(blok["sutun"]): get_column_letter(c0 + i)      # noqa: E731
             for i, r in enumerate(blok["ozet"]):
                 o = res["ozet"][i] if res and i < len(res["ozet"]) else None
-                for col, key in zip("CDEF", ("say", "toplam", "ortalama", "varyans")):
+                for col, key in zip((h(1), h(2), h(3), h(4)), ("say", "toplam", "ortalama", "varyans")):
                     out[(sa, "%s%d" % (col, r))] = o[key] if o else None
-            for col, key in zip("CDEFGH", ("ss_ara", "df_ara", "ms_ara", "F", "p", "F_kritik")):
+            for col, key in zip([h(i) for i in range(1, 7)], ("ss_ara", "df_ara", "ms_ara", "F", "p", "F_kritik")):
                 out[(sa, "%s%d" % (col, blok["ara"]))] = res[key] if res else None
-            for col, key in zip("CDE", ("ss_ic", "df_ic", "ms_ic")):
+            for col, key in zip((h(1), h(2), h(3)), ("ss_ic", "df_ic", "ms_ic")):
                 out[(sa, "%s%d" % (col, blok["ic"]))] = res[key] if res else None
-            for col, key in zip("CD", ("ss_top", "df_top")):
+            for col, key in zip((h(1), h(2)), ("ss_top", "df_top")):
                 out[(sa, "%s%d" % (col, blok["toplam"]))] = res[key] if res else None
         return out
 
@@ -1063,6 +1110,8 @@ class MatrisEkrani(EkranIskeleti):
 
     def rsd_limiti(self):
         for ist in self.istatistikler:
+            if ist.get("limit_formulden") and "RSD" in ist["ad"]:
+                return self._formul_siniri(ist) or 7.3
             if ist.get("limit_degeri") is not None:
                 return ist["limit_degeri"]
         return 7.3
@@ -1104,11 +1153,20 @@ class MatrisEkrani(EkranIskeleti):
             sut = self._sutun(s, a)
             kararlar = [str(self.belge.deger(self.sayfa, "%s%d" % (sut, ist["karar_satiri"])) or "")
                         for ist in self.istatistikler if ist.get("karar_satiri")]
+            if any(self._asiyor(sut, ist) for ist in self.istatistikler):
+                return "degil"
             return "degil" if any("DEĞİL" in k.upper() or not k for k in kararlar) else "uygun"
         ist = yerel_istatistik(degerler)       # Excel sütunu yoksa ekranda aynı sınırlarla kontrol
         lim = self.grubbs_limiti() or 99
         iyi = (ist.get("rsd") or 0) < self.rsd_limiti() and (ist.get("glow") or 0) < lim and (ist.get("ghigh") or 0) < lim
         return "uygun" if iyi else "degil"
+
+    def _asiyor(self, sut, ist):
+        """Değer, Excel'deki sınır hücresini aşıyor mu? Karar formülü yanlış satıra bakıyorsa Excel yine UYGUN yazabilir."""
+        if not ist.get("limit_hucresi") or not ist.get("karar_satiri"):
+            return False
+        v, lim = self.belge.deger(self.sayfa, "%s%d" % (sut, ist["satir"])), self.belge.deger(self.sayfa, ist["limit_hucresi"])
+        return isinstance(v, (int, float)) and isinstance(lim, (int, float)) and v >= lim
 
     def _kartlari_yaz(self):
         for (s, a), kart in self.kartlar.items():
@@ -1172,7 +1230,16 @@ class MatrisEkrani(EkranIskeleti):
     def _sinir(self, ist):
         if ist.get("limit_hucresi"):
             return "< " + sayi_yazisi(self.belge.deger(self.sayfa, ist["limit_hucresi"]), 2)
+        if ist.get("limit_formulden"):
+            x = self._formul_siniri(ist)
+            return "< " + sayi_yazisi(x, 2) if x is not None else ""
         return ist.get("limit", "")
+
+    def _formul_siniri(self, ist):
+        """=IF(AND(C25<11,C25),...) -> 11: her metodun sınırı kendi Excel'inden"""
+        f = self.belge.hesap.formuller.get((self.sayfa, "%s%d" % (self._sutun(0, 0), ist["karar_satiri"])), "") if self.kolonlar else ""
+        m = re.search(r"<\s*(\d+(?:\.\d+)?)", f)
+        return float(m.group(1)) if m else None
 
     def _istatistikleri_yaz(self):
         t = self.ist_tablo
@@ -1190,10 +1257,11 @@ class MatrisEkrani(EkranIskeleti):
                 it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 if ist.get("karar_satiri") and sut is not None:
                     k = str(self.belge.deger(self.sayfa, "%s%d" % (sut, ist["karar_satiri"])) or "")
-                    if "DEĞİL" in k.upper():
+                    if "DEĞİL" in k.upper() or self._asiyor(sut, ist):
                         it.setForeground(QBrush(QColor(RENK["hata"])))
                         it.setBackground(QBrush(QColor(RENK["hata_acik"])))
-                        it.setToolTip("UYGUN DEĞİL  ·  sınır %s" % self._sinir(ist))
+                        it.setToolTip(("UYGUN DEĞİL, sınır %s" if "DEĞİL" in k.upper() else
+                                       "Sınırı (%s) aşıyor. Excel UYGUN yazıyor; karar formülü başka hücreye bakıyor olabilir.") % self._sinir(ist))
                 t.setItem(r, c + 1, it)
             durum = self._kart_durumu(s, a)
             it = QTableWidgetItem({"uygun": "UYGUN", "degil": "DEĞİL", "eksik": "eksik", "bos": "–"}[durum])
@@ -1270,7 +1338,9 @@ class MatrisEkrani(EkranIskeleti):
             if s.get("tur") == "matris_karar_ozet":
                 # her analist sütununun UYGUN / UYGUN DEĞİL hücreleri (sütun sayısı değişken)
                 hucreler = self._karar_hucreleri(s) if uyumlu else []
-                kotu = [h for h in hucreler if "DEĞİL" in str(self.belge.deger(self.sayfa, h) or "").upper()]
+                asan = {"%s%d" % (self._sutun(sv, a), i["karar_satiri"]) for sv in range(self.seviye_sayisi)
+                        for a in range(len(self.analistler)) for i in self.istatistikler if self._asiyor(self._sutun(sv, a), i)}
+                kotu = [h for h in hucreler if h in asan or "DEĞİL" in str(self.belge.deger(self.sayfa, h) or "").upper()]
                 if not hucreler:
                     etiket.setText("–")
                     etiket.setObjectName("sonucDeger")

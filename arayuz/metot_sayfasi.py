@@ -103,7 +103,7 @@ class DosyalarSekmesi(QWidget):
         if not self.metot.ekranlar:
             self.ekran_notu.setText("Metot validasyon Excel'i eklenince veri giriş adımları (LOQ, TA1, TÜ ...) solda açılır.")
         else:
-            self.ekran_notu.setText("")
+            self.ekran_notu.setText(self.metot.tanim_notu)
 
     def _satir(self, rol):
         w = QFrame()
@@ -630,7 +630,7 @@ class MetotSayfasi(QWidget):
             return
         simdi = []
         for x in derisim_basliklari(b.paket):
-            m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*mg/L\s*$", x)
+            m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*mg/L\s*$", x, re.I)
             simdi.append(float(m.group(1).replace(",", ".")) if m else None)
         if None in simdi or len(simdi) != 3:
             uyar(self, "Derişimleri değiştir", "Excel'deki derişim başlıkları '10 mg/L' gibi yazılmamış; Excel'den değiştirin.")
