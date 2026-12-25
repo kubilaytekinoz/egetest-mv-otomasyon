@@ -84,12 +84,46 @@ r = wr.revizyonlar(wd)[-1]
 kontrol("revizyon 07 eklendi", r[0] == "07" and r[1] == "05-17" and any("07" in metin(wd.x(k)) and r[2] in metin(wd.x(k)) for k in wd.parcalar if re.match(r"word/header\d+\.xml", k)), (r, uyarilar))
 kontrol("dört kişilik tablolar", len(tablo(wd, "ta1")[2]) == 13 and any("DB" in c for sat in tablo(wd, "tu") for c in sat) and any("26/YENI-1" in c for sat in tablo(wd, "gk") for c in sat))
 kontrol("operatör sayısı 4", sum(d[2] == "4" for d in o["degisen"]) == 2, o["degisen"])
-kontrol("anlatımda olmayan numune uyarıldı", any("26/YENI-1" in u for u in o["uyarilar"]), o["uyarilar"])
+gkp = next(metin(p) for b, p in wb.bolumler(wd)[0] if b == "gk" and "spike yapılarak" in metin(p))
+kontrol("geri kazanım cümlesine yeni kişi ve numunesi girdi", "26/YENI-1 numunesinin bilinen hedef değeri üzerine 1 ppm spike yapılarak Deniz BİR personelleri tarafından 7 adet ölçüm yapılmıştır." in gkp
+        and gkp.count("spike yapılarak") == 3 and "olarak bulunan" in gkp and not any("26/YENI-1" in u for u in o["uyarilar"]), (gkp[:420], o["uyarilar"]))
 kat = [metin(p) for p in wd.govde.iter(W + "p") if re.search(r"\(OPERATÖR \d\)", metin(p))]
 kontrol("katılanlar", len(kat) == 4 and kat[3] == "DENİZ BİR (OPERATÖR 4)", len(kat))
 wd.sifre = None; wd.kaydet(os.path.join(G, "dort.docx"))
 e._don(); bekle()
 kontrol("önceki hale döndü", wr.revizyonlar(ac(yol))[-1][0] == "06")
 kontrol("asıl Word değişmedi", open(WORD, "rb").read() == ham)
+
+# ---- CRM, revizyon açıklaması, çıkarılan kişi, mavi boya ----
+from lxml import etree
+wd = ac(yol); yer = wr.crm_yerleri(wd)
+for r in [r for p, _m, _l in yer for r in p.iter(W + "r")]:
+    rp = r.find(W + "rPr")
+    if rp is None: rp = etree.SubElement(r, W + "rPr"); r.insert(0, rp)
+    etree.SubElement(rp, W + "highlight").set(W + "val", "cyan")
+wd.kaydet(yol); s._goster(e); e.yukle(); bekle()
+kontrol("CRM okundu", e.marka.text() == yer[0][1] and e.lot.text() == yer[0][2] and "4 yerde" in e.crm_not.text(), e.crm_not.text())
+eski_gk = E["geri_kazanim"].analistler[0]
+for k in ("ta1", "tu", "geri_kazanim"):
+    x = E[k]; x._kisi_cikar(x.analistler.index(eski_gk)); x._yeniden_diz(); x._degisti()
+E["geri_kazanim"].kisi["DB"]["no"] = ""
+s.kaydet(); bekle(); s._goster(e); bekle()
+kontrol("çıkan ve eklenen söyleniyor", e.fark_not.isVisible() and "Deniz Bir eklendi" in e.fark_not.text() and "çıkarıldı" in e.fark_not.text(), e.fark_not.text()[:40])
+e.marka.setText("YENİ MARKA"); e.lot.setText("LOT-1"); e.ayni_neden.setPlainText("Birinci madde.\nİkinci madde."); bekle(); s.grab().save(os.path.join(G, "word_ayni.png"))
+e.hazirla(); bekle(); wd = ac(yol); o = e._son_ozet
+kontrol("CRM dört yerde ve 6.3'te değişti, mavi kalktı", [x[1:] for x in wr.crm_yerleri(wd)] == [("YENİ MARKA", "LOT-1")] * 4 and sum("YENİ MARKA marka" in metin(p) for p in wd.govde.findall(W + "p")) == 5
+        and not any(h.get(W + "val") == "cyan" for p, _m, _l in wr.crm_yerleri(wd) for h in p.iter(W + "highlight")), o["degisen"])
+kontrol("açıklama değişti, satır eklenmedi", wr.revizyonlar(wd)[-1][0] == "06" and wr.revizyonlar(wd)[-1][3] == "Birinci madde.\nİkinci madde.")
+gkp = next(metin(p) for b, p in wb.bolumler(wd)[0] if b == "gk" and "spike yapılarak" in metin(p))
+kontrol("çıkan kişi cümleden çıktı, numunesiz kişi uyarıldı", "Havuz suyu numunesinin" in gkp and gkp.count("spike yapılarak") == 2 and any("numune no yazılmamış: DB" in u for u in o["uyarilar"]), (gkp[:300], o["uyarilar"]))
+once = metin(wd.govde); e.hazirla(); bekle(); kontrol("tekrar hazırlanınca aynı", metin(ac(yol).govde) == once)
+s._goster(e); e.yeni.setChecked(True); bekle()
+kontrol("yeni revizyonda neden hazır", e.kutular["DB"].isChecked() and "Deniz BİR" in e.neden.toPlainText() and "çıkarılmıştır" in e.neden.toPlainText(), len(e.neden.toPlainText()))
+s.grab().save(os.path.join(G, "word_yeni.png"))
+e.sayfa_no.setText("01-16"); e.lot.setText("LOT-2"); e.hazirla(); bekle(); wd = ac(yol)
+p = wr.crm_yerleri(wd)[0][0]
+kontrol("yeni revizyonda değişen lot işaretli", [metin(r) for r in p.iter(W + "r") if metin(r).strip() and wr._isaretli_run(r)] == ["LOT-2"], [metin(r) for r in p.iter(W + "r") if wr._isaretli_run(r)])
+kontrol("revizyondan sonra fark sıfırlandı", not e.fark_not.isVisible(), e.fark_not.text())
+wd.sifre = None; wd.kaydet(os.path.join(G, "crm.docx"))
 kontrol("beklenmeyen hata yok", not hatalar)
 print("\nSONUÇ:", "hepsi tamam" if all(sonuc) else "%d HATA" % sonuc.count(False)); print("ekranlar:", G)

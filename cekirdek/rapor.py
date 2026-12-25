@@ -53,7 +53,7 @@ def excel_hali(belge, girisler):
     return p.zip_bytes()
 
 
-def hazirla(metot, ayarlar, mv, kk, isaretli, ornekleme, revizyon, eski_isaretler):
+def hazirla(metot, ayarlar, mv, kk, isaretli, ornekleme, revizyon, eski_isaretler, ek=None):
     """mv, kk: Excel içerikleri (bytes; kk None olabilir). Raporu yenileyip kaydeder; yapılanların özetini döner."""
     mod = modul(metot)
     v = mod.Veri(mv, kk)
@@ -62,7 +62,7 @@ def hazirla(metot, ayarlar, mv, kk, isaretli, ornekleme, revizyon, eski_isaretle
         raise ValueError("Excel'de henüz hesaplanmamış sonuçlar var: %s. Önce bu adımları doldurun." % ", ".join(eksik))
     wd = rapor_ac(metot, ayarlar)
     kisiler = [(k, ad_bul(ayarlar, k)) for k in v.analistler()]
-    sonuc = mod.rapor_yenile(wd, v, kisiler, isaretli, ornekleme, revizyon, eski_isaretler)
+    sonuc = mod.rapor_yenile(wd, v, kisiler, isaretli, ornekleme, revizyon, eski_isaretler, ek)
     if not sonuc["tablolar"]:
         raise ValueError("Word'de tabloların yerleri bulunamadı. Dosyalar'dan doğru Word raporunu yüklediğinizden emin olun.")
     yol = rapor_yolu(metot, ayarlar)
@@ -76,10 +76,37 @@ def hazirla(metot, ayarlar, mv, kk, isaretli, ornekleme, revizyon, eski_isaretle
         raise PermissionError("%s açık olduğu için yazılamadı. Word'de kapatıp yeniden deneyin." % os.path.basename(yol))
     except OSError as h:
         raise OSError("%s yazılamadı (%s)." % (os.path.basename(yol), h.strerror or h))
-    metot.veri["rapor"] = {"zaman": dt.datetime.now().strftime("%d.%m.%Y %H:%M"), "excel": _excel_izi(metot, ayarlar),
+    kisi_izi = (metot.veri.get("rapor") or {}).get("revizyon_kisileri")
+    if revizyon:                                 # sonraki revizyonda kimin eklenip çıktığını söyleyebilmek için
+        kisi_izi = {"no": revizyon["no"], "kisiler": word_rapor.katilan_adlari(wd)}
+    metot.veri["rapor"] = {"revizyon_kisileri": kisi_izi, "zaman": dt.datetime.now().strftime("%d.%m.%Y %H:%M"), "excel": _excel_izi(metot, ayarlar),
                            "isaretli": sorted(isaretli), "ornekleme": bool(ornekleme)}
     metot.kaydet()
     return yol, sonuc
+
+
+def kisi_farki(metot, ayarlar, wd, analistler):
+    """Son revizyondan bu yana kimler değişti: (eklenen kısaltmalar, çıkanların adları). Revizyondaki kişiler, programın eklediği
+    revizyonda saklanır; ilk seferde yüklenen Word'ün 'Çalışmaya katılanlar'ından okunur."""
+    r = word_rapor.revizyonlar(wd)
+    iz = (metot.veri.get("rapor") or {}).get("revizyon_kisileri")
+    if iz and r and iz["no"] == r[-1][0]:
+        eski = iz["kisiler"]
+    else:
+        s = metot.sifre("word")
+        ilk = WordPaket(metot.sablon_yolu("word"), [s] if s else None)
+        ayni = r and [x[0] for x in word_rapor.revizyonlar(ilk)][-1:] == [r[-1][0]]
+        eski = word_rapor.katilan_adlari(ilk if ayni else wd)
+    if not eski or not analistler:
+        return [], []
+    kalan, eklenen = list(eski), []
+    for k in analistler:
+        x = word_rapor.ad_esle(k, ad_bul(ayarlar, k), kalan)
+        if x:
+            kalan.remove(x)
+        else:
+            eklenen.append(k)
+    return eklenen, [word_rapor.ad_bicimle(x) for x in kalan]
 
 
 def _excel_izi(metot, ayarlar):

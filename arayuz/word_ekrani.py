@@ -14,11 +14,12 @@ from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QVBoxLa
 from cekirdek import rapor
 from cekirdek.gunluk import hata_yaz
 from cekirdek.personel import ad_bul, tr_buyuk
-from motor.word_rapor import revizyonlar, sonraki_revizyon
+from motor.word_rapor import crm_yerleri, revizyonlar, sonraki_revizyon
 from .parcalar import uyar, sor
 from .veri_ekrani import EkranIskeleti
 
 ONERI_SONU = "personeline ait metot verifikasyon çalışmaları eklenmiştir."
+CIKAN_SONU = "personeline ait çalışma verileri çıkarılmıştır."
 
 
 class WordEkrani(EkranIskeleti):
@@ -38,13 +39,29 @@ class WordEkrani(EkranIskeleti):
         gr.addButton(self.ayni)
         gr.addButton(self.yeni)
         self.ayni.setChecked(True)
-        self.ayni_not = self._not("Revizyon tablosuna dokunulmaz. Taslağı düzeltirken bunu seçin.", 26)
+        self.ayni_not = self._not("Yeni satır eklenmez; açıklama kutusunu değiştirirseniz tablodaki yazı da değişir.", 26)
+        self.fark_not = self._not("")
+        k.addWidget(self.fark_not)
+        k.addSpacing(6)
         self.yeni_not = self._not("Revizyon tablosuna satır eklenir, sayfa üstündeki revizyon no ve tarih değişir.", 26)
         for r, n in ((self.ayni, self.ayni_not), (self.yeni, self.yeni_not)):
             r.setCursor(Qt.PointingHandCursor)
             k.addWidget(r)
             k.addWidget(n)
             k.addSpacing(6)
+        self.ayni_form = QWidget()
+        a = QVBoxLayout(self.ayni_form)
+        a.setContentsMargins(26, 6, 0, 0)
+        a.setSpacing(6)
+        self.ayni_etiket = QLabel("Yapılan revizyon ve nedeni")
+        self.ayni_etiket.setObjectName("alanEtiket")
+        self.ayni_neden = QPlainTextEdit()
+        self.ayni_neden.setFixedHeight(84)
+        self.ayni_neden.setTabChangesFocus(True)
+        a.addWidget(self.ayni_etiket)
+        a.addWidget(self.ayni_neden)
+        a.addWidget(self._not("Her satır ayrı madde olur."))
+        k.addWidget(self.ayni_form)
         self.form = QWidget()
         g = QGridLayout(self.form)
         g.setContentsMargins(26, 6, 0, 0)
@@ -79,6 +96,27 @@ class WordEkrani(EkranIskeleti):
         k.addWidget(self.form)
         self.ekle(kart)
         self._kok.addSpacing(18)
+
+        # ---- CRM ----
+        self.crm_kart, k = self._kart("CRM (referans malzeme)")
+        g = QGridLayout()
+        g.setHorizontalSpacing(16)
+        g.setVerticalSpacing(6)
+        self.marka, self.lot = QLineEdit(), QLineEdit()
+        for i, (ad, x) in enumerate((("Marka", self.marka), ("Lot numarası", self.lot))):
+            e = QLabel(ad)
+            e.setObjectName("alanEtiket")
+            g.addWidget(e, 0, i)
+            g.addWidget(x, 1, i)
+            g.setColumnStretch(i, 1)
+        k.addLayout(g)
+        k.addSpacing(4)
+        self.crm_not = self._not("")
+        k.addWidget(self.crm_not)
+        self.ekle(self.crm_kart)
+        self.crm_ara = QWidget()
+        self.crm_ara.setFixedHeight(11)
+        self.ekle(self.crm_ara)
 
         # ---- işaretler ----
         kart, k = self._kart("Bu revizyonda eklenen ya da yenilenenler")
@@ -153,8 +191,20 @@ class WordEkrani(EkranIskeleti):
             r = revizyonlar(wd)
             self._son_no = r[-1][0] if r else None
             sonraki = sonraki_revizyon(wd)
+            self._wd, self._crm = wd, [(m, l) for _p, m, l in crm_yerleri(wd)]
+            self._son_aciklama, son_sayfa = (r[-1][3], r[-1][1]) if r else ("", "")
         except Exception as h:
             self._oku_hatasi, self._son_no, sonraki = str(h), None, "00"
+            self._wd, self._crm, self._son_aciklama, son_sayfa = None, [], "", ""
+        self.ayni_neden.setPlainText(self._son_aciklama)
+        self.sayfa_no.setPlaceholderText("ör. %s" % (son_sayfa or "06-17"))
+        self.crm_kart.setVisible(bool(self._crm))
+        self.crm_ara.setVisible(bool(self._crm))
+        if self._crm:
+            self.marka.setText(self._crm[0][0])
+            self.lot.setText(self._crm[0][1])
+            self.crm_not.setText("Raporda %d yerde geçiyor; değiştirirseniz hepsine yazılır." % len(self._crm) if len(set(self._crm)) == 1 else
+                                 "Raporda farklı yazılmış: %s. Değiştirirseniz hepsine aynısı yazılır." % ", ".join(sorted({"%s %s" % x for x in self._crm})))
         self._revizyon_var = self._son_no is not None
         self.ayni.setText("Rev. %s güncellensin" % self._son_no if self._son_no else "Rapor güncellensin")
         self.yeni.setText("Yeni revizyon eklensin (Rev. %s)" % sonraki)
@@ -181,8 +231,22 @@ class WordEkrani(EkranIskeleti):
         except Exception:
             return set(), False
 
+    def _farki_yaz(self, an):
+        """Son revizyondan sonra eklenen / çıkan analistler: hem kullanıcıya söylenir hem revizyon nedeni önerisinde kullanılır"""
+        try:
+            self._eklenen, self._cikan = rapor.kisi_farki(self.metot, self.ayarlar, self._wd, an) if self._wd is not None else ([], [])
+        except Exception:
+            self._eklenen, self._cikan = [], []
+        m = [", ".join(ad_bul(self.ayarlar, k) or k for k in self._eklenen) + " eklendi"] if self._eklenen else []
+        m += [", ".join(self._cikan) + " çıkarıldı"] if self._cikan else []
+        self.fark_not.setText("Rev. %s'dan bu yana %s. Yeni revizyon eklemek isterseniz nedeni hazır gelir." % (self._son_no, ", ".join(m)) if m else "")
+        self.fark_not.setVisible(bool(m))
+
     def _kisileri_kur(self):
         an = self._analistler()
+        if an != getattr(self, "_fark_an", None):
+            self._fark_an = an
+            self._farki_yaz(an)
         if self.kutular and list(self.kutular) == an + ["*orn"]:
             return
         if self.kutular:
@@ -208,11 +272,12 @@ class WordEkrani(EkranIskeleti):
 
     def _revizyon_secildi(self, *_):
         self.form.setVisible(self.yeni.isChecked())
+        self.ayni_form.setVisible(self._revizyon_var and not self.yeni.isChecked())
         # yeni revizyonda eski revizyonun kişileri seçili gelmesin; vazgeçilirse seçimler geri gelir
         if self.yeni.isChecked():
             self._onceki_secim = {k for k, x in self.kutular.items() if x.isChecked()}
-            for x in self.kutular.values():
-                x.setChecked(False)
+            for k, x in self.kutular.items():
+                x.setChecked(k in self._eklenen)          # son revizyondan sonra eklenenler
         elif getattr(self, "_onceki_secim", None) is not None:
             for k, x in self.kutular.items():
                 x.setChecked(k in self._onceki_secim)
@@ -232,16 +297,21 @@ class WordEkrani(EkranIskeleti):
             else:
                 p = (ad_bul(self.ayarlar, k) or k).split()
                 satir.append("%s %s" % (" ".join(p[:-1] + [tr_buyuk(p[-1])]), ONERI_SONU))
+        satir += ["%s %s" % (ad, CIKAN_SONU) for ad in self._cikan]
         self._oneri = "\n".join(satir)
         self.neden.setPlainText(self._oneri)
 
     # ---- hazırlama ---------------------------------------------------------
+    @staticmethod
+    def _maddeler(kutu):
+        return [s.strip(" •-\t") for s in kutu.toPlainText().splitlines() if s.strip(" •-\t")]
+
     def _revizyon(self):
         """Yeni revizyon bilgisi, None (seçilmedi) ya da ValueError (eksik)"""
         if not self.yeni.isChecked():
             return None
         no = self.no.text().strip()
-        neden = [s.strip(" •-\t") for s in self.neden.toPlainText().splitlines() if s.strip(" •-\t")]
+        neden = self._maddeler(self.neden)
         if not no:
             raise ValueError("Revizyon numarasını yazın.")
         if not self.sayfa_no.text().strip():
@@ -261,13 +331,22 @@ class WordEkrani(EkranIskeleti):
         except ValueError as h:
             uyar(self, "Eksik bilgi", str(h))
             return
+        ek, crm = {}, (self.marka.text().strip(), self.lot.text().strip())
+        if self._crm and crm != self._crm[0]:
+            if not all(crm) or set("()") & set("".join(crm)):
+                uyar(self, "Eksik bilgi", "CRM markasını ve lot numarasını yazın; parantez kullanmayın.")
+                return
+            ek["crm"] = crm
+        aciklama = self._maddeler(self.ayni_neden)
+        if not rev and self._son_no and aciklama and "\n".join(aciklama) != self._son_aciklama:
+            ek["aciklama"] = (self._son_no, aciklama)
         secili = {k for k, x in self.kutular.items() if x.isChecked()}
         QApplication.setOverrideCursor(Qt.WaitCursor)
         hata = None
         try:
             mv, kk = self.sayfa.excel_icerikleri()
             _yol, self._son_ozet = rapor.hazirla(self.metot, self.ayarlar, mv, kk, secili - {"*orn"}, "*orn" in secili, rev,
-                                                 bool(rev) and self.eski.isChecked())
+                                                 bool(rev) and self.eski.isChecked(), ek)
         except Exception as h:
             hata = h
         finally:
@@ -283,6 +362,7 @@ class WordEkrani(EkranIskeleti):
         self.neden.setPlainText("")
         self.sayfa_no.clear()
         self._ozeti_yaz(rev)
+        self._fark_an = None               # yeni revizyondan sonra fark sıfırlanır
         self.yukle()
         self.sayfa._durumlari_yenile()
 
@@ -298,6 +378,7 @@ class WordEkrani(EkranIskeleti):
             satir.append(("tamam", "Rev. %s eklendi, sayfa üstündeki revizyon no ve tarih değişti." % rev["no"]))
         for ad, eski, yeni in s["degisen"]:
             satir.append(("tamam", "%s %s iken %s yapıldı." % (ad, eski, yeni)))
+        satir += [("tamam", x) for x in s.get("notlar", [])]
         if s["kaldirilan"]:
             satir.append(("tamam", "%d yerde eski revizyon işareti kaldırıldı." % s["kaldirilan"]))
         for ad in s["bulunamayan"]:
@@ -325,7 +406,7 @@ class WordEkrani(EkranIskeleti):
         except OSError as h:
             uyar(self, "Geri dönülemedi", str(h))
             return
-        self._son_ozet = None
+        self._son_ozet = self._fark_an = None
         self.yukle()
         self.sayfa._durumlari_yenile()
 

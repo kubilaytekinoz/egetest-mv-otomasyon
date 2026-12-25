@@ -662,6 +662,74 @@ def metni_yaz(wd, v, isaret):
     return degisen, uyari
 
 
+# ---------------------------------------------------------------------------
+# CRM (referans malzeme): "... CRM olarak MERCK marka (Lot numarası: HC...) kullanılmıştır" raporda birkaç yerde geçer
+# ---------------------------------------------------------------------------
+_CRM = re.compile(r"CRM\s+olarak\s+(\S.*?)\s+marka\s*\(\s*Lot\s*(?:numarası|no)\s*:\s*([^)]*?)\s*\)", re.I)
+
+
+def crm_yerleri(wd):
+    """[(paragraf, marka, lot)] raporda geçtiği sırayla"""
+    return [(p, m.group(1), m.group(2)) for p in wd.govde.findall(w + "p") for m in [_CRM.search(metin(p))] if m]
+
+
+def crm_yaz(wd, marka, lot, isaret):
+    """Marka ve lot numarasını geçtiği her yerde değiştirir. 6.3 Referans materyal'deki 'MERCK marka 1000 mg/l ...' cümlesinde de marka
+    değişir (eski marka aynıysa). Döner: [(ne, eski, yeni)]"""
+    yer, degisen = crm_yerleri(wd), []
+    eskiler = {m for _p, m, _l in yer}
+    for p, _m, _l in yer:
+        m = _CRM.search(metin(p))
+        for i, yeni in ((2, lot), (1, marka)):                    # sondan başa ki yerler kaymasın
+            if yeni and m.group(i) != yeni:
+                aralik_yaz(p, m.start(i), m.end(i), yeni, isaret)
+        ad = "CRM lot numarası" if m.group(1) == marka else "CRM"
+        eski, son = (m.group(2), lot) if m.group(1) == marka else ("%s (%s)" % m.groups(), "%s (%s)" % (marka, lot))
+        if eski != son and (ad, eski, son) not in degisen:
+            degisen.append((ad, eski, son))
+    for p in wd.govde.findall(w + "p"):
+        m = re.match(r"\s*(\S+(?:\s\S+)?)\s+marka\s.*Standart", metin(p))
+        if m and m.group(1) in eskiler and m.group(1) != marka:
+            aralik_yaz(p, m.start(1), m.end(1), marka, isaret)
+            degisen.append(("Referans materyal markası", m.group(1), marka))
+    return degisen
+
+
+def vurguyu_kaldir(p):
+    """'Burası değişecek' diye maviye boyanmış yazının boyasını kaldırır (sadece programın yazdığı yerlerde çağrılır)"""
+    for rp in p.iter(w + "rPr"):
+        for h in rp.findall(w + "highlight"):
+            if h.get(w + "val") == "cyan":
+                rp.remove(h)
+
+
+# ---------------------------------------------------------------------------
+# Kişi adları
+# ---------------------------------------------------------------------------
+_KATILAN = re.compile(r"^\s*(.+?)\s*\(Operatör\s*\d+\)\s*$", re.I)
+
+
+def katilan_adlari(wd):
+    """'Çalışmaya katılanlar'da yazan adlar"""
+    return [_KATILAN.match(metin(p)).group(1) for p in wd.govde.iter(w + "p") if _KATILAN.match(metin(p))]
+
+
+def bas_harfler(ad):
+    return "".join(k[0] for k in ad.translate(_BUYUK).upper().split())
+
+
+def ad_esle(kisa, ad, adlar):
+    """adlar içinde bu kişinin yazılışı: önce ad soyad, yoksa baş harfler; bulunamazsa None"""
+    return next((x for x in adlar if ad and sade(x) == sade(ad)), None) or next((x for x in adlar if bas_harfler(x).startswith(kisa)), None)
+
+
+def ad_bicimle(ad):
+    """'MERT ALİ KAYA' / 'mert ali kaya' -> 'Mert Ali KAYA'"""
+    k = ad.split()
+    kucuk = lambda x: x[:1].translate(_BUYUK).upper() + x[1:].replace("I", "ı").replace("İ", "i").lower()     # noqa: E731
+    return " ".join([kucuk(x) for x in k[:-1]] + [x.translate(_BUYUK).upper() for x in k[-1:]])
+
+
 def katilanlari_yaz(wd, kisiler, isaretli):   # "Ad SOYAD (Operatör 1)" ya da "AD SOYAD (OPERATÖR 1)"
     """kisiler: [(kısaltma, ad soyad ya da None)], Excel'deki sırayla. Word'de yazılı ad korunur."""
     rx = re.compile(r"^\s*(.+?)\s*\(Operatör\s*\d+\)\s*$", re.I)
@@ -683,6 +751,12 @@ def katilanlari_yaz(wd, kisiler, isaretli):   # "Ad SOYAD (Operatör 1)" ya da "
             satirlar.append((k, " ".join(parca[:-1] + [parca[-1].translate(_BUYUK).upper()]) if ad else k))
     sablon = copy.deepcopy(next((p for p, _ in var if not any(_isaretli_run(r) for r in p.iter(w + "r"))), var[0][0]))
     ilk = var[0][0]
+    ust = ilk.getprevious()                          # 'ÇALIŞMAYA KATILANLAR' başlığı da maviye boyanmış olabilir
+    while ust is not None and ust.tag == w + "p":
+        vurguyu_kaldir(ust)
+        if metin(ust).strip():
+            break
+        ust = ust.getprevious()
     for i, (k, ad) in enumerate(satirlar, 1):
         p = copy.deepcopy(sablon)
         yeni = "%s (Operatör %d)" % (ad, i)
@@ -690,6 +764,7 @@ def katilanlari_yaz(wd, kisiler, isaretli):   # "Ad SOYAD (Operatör 1)" ya da "
         for r in p.iter(w + "r"):
             if metin(r):
                 isaretle(r, k in isaretli, _acik(r.find(w + "rPr"), "b") and not _isaretli_run(r))
+        vurguyu_kaldir(p)
         ilk.addprevious(p)
     for p, _ in var:
         p.getparent().remove(p)
@@ -717,6 +792,38 @@ def revizyonlar(wd):
             out.append((metin(h[0]).strip(), metin(h[1]).strip(), metin(h[2]).strip(),
                         "\n".join(metin(p).strip() for p in h[3].findall(w + "p") if metin(p).strip())))
     return out
+
+
+def aciklama_degistir(wd, no, satirlar):
+    """Var olan revizyonun açıklamasını değiştirir; hücrenin yazı biçimi kalır"""
+    _, t = _revizyon_tablosu(wd)
+    for tr in t.findall(w + "tr")[1:] if t is not None else []:
+        h = tr.findall(w + "tc")
+        if len(h) >= 4 and metin(h[0]).strip() == no:
+            ps = h[3].findall(w + "p")
+            sablon = copy.deepcopy(next((p for p in ps if metin(p).strip()), ps[0]))
+            for i, a in enumerate(satirlar):
+                p = copy.deepcopy(sablon)
+                paragraf_metni_yaz(p, a)
+                ps[0].addprevious(p)
+            for p in ps:
+                h[3].remove(p)
+            return True
+    return False
+
+
+def ekleri_yaz(wd, ek, revizyon):
+    """Word ekranında elle girilenler: CRM markası / lotu ve son revizyonun açıklaması. Döner: (değişenler, notlar)"""
+    ek, degisen, notlar = ek or {}, [], []
+    if ek.get("crm"):
+        degisen += crm_yaz(wd, *ek["crm"], isaret=bool(revizyon))
+    for p, _m, _l in crm_yerleri(wd):
+        vurguyu_kaldir(p)
+    if ek.get("aciklama"):
+        no, satirlar = ek["aciklama"]
+        if aciklama_degistir(wd, no, satirlar):
+            notlar.append("Rev. %s açıklaması değişti." % no)
+    return degisen, notlar
 
 
 def sonraki_revizyon(wd):
@@ -809,7 +916,7 @@ def toplami_yeni_sayfaya_al(wd):
 # ---------------------------------------------------------------------------
 # Hepsi
 # ---------------------------------------------------------------------------
-def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon=None, eski_isaretler_kalksin=False):
+def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon=None, eski_isaretler_kalksin=False, ek=None):
     """wd: WordPaket (açık rapor), v: Veri. revizyon: None ya da {'no','sayfa','tarih','aciklama': [satır, ...]}
     Döner: {'tablolar': [...], 'bulunamayan': [...], 'degisen': [...], 'uyarilar': [...], 'kaldirilan': n, 'icindekiler': n}"""
     isaretli = set(isaretli)
@@ -822,6 +929,8 @@ def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon
     kaldirilan = eski_isaretleri_kaldir(wd) if eski_isaretler_kalksin else 0
     yazilan, yok = tablolari_yaz(wd, v, isaretli, ornekleme_isaretli, eski_isaretler_kalksin)
     degisen, uyari = metni_yaz(wd, v, isaret=bool(revizyon))
+    ek_degisen, notlar = ekleri_yaz(wd, ek, revizyon)
+    degisen += ek_degisen
     uyari += katilanlari_yaz(wd, kisiler, isaretli)
     if revizyon:
         i, t = _revizyon_tablosu(wd)
@@ -834,4 +943,4 @@ def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon
         uyari.append("Kalite kontrol kartı boş ya da yüklenmemiş; Word'deki kart tablosu ve grafiği olduğu gibi bırakıldı.")
         yok = [x for x in yok if x not in (TABLO_ADLARI["kk"], TABLO_ADLARI["kk_grafik"])]
     uyari += v.uygunsuzlar()
-    return {"tablolar": yazilan, "bulunamayan": yok, "degisen": degisen, "uyarilar": uyari, "kaldirilan": kaldirilan, "icindekiler": ic}
+    return {"tablolar": yazilan, "bulunamayan": yok, "degisen": degisen, "uyarilar": uyari, "kaldirilan": kaldirilan, "icindekiler": ic, "notlar": notlar}

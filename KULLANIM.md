@@ -69,6 +69,9 @@ Metodun **Dosyalar** adımından Word raporunu bir kez yükleyin; **Word raporu*
 - **Önceki hale dön** son hazırlamayı geri alır.
 - İçindekiler'deki sayfa numaraları eski görünürse Word'de Ctrl+A, sonra F9.
 
+**Revizyon nedeni ve CRM:** Kişi eklenip çıkarıldıysa ekranda yazar; "Yeni revizyon eklensin" deyince neden kutusu dolu gelir, düzeltebilirsiniz.
+CRM markası ve lot numarası kutulardan değiştirilir, raporda geçtiği her yere yazılır.
+
 ## Sorun olursa
 
 Beklenmeyen hatalar `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.

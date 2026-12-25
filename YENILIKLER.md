@@ -2,6 +2,13 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.20.0
+- Word raporu: CRM markası ve lot numarası programdan giriliyor, raporda geçtiği her yere yazılıyor.
+- Revizyon nedeni hazır geliyor: son revizyondan bu yana kimin eklenip çıktığını program buluyor. Var olan revizyonun açıklaması da programdan düzeltilebiliyor.
+- Bakır geri kazanım cümlesindeki kişiler ve numune no'lar Excel'e göre yazılıyor, çıkarılan kişi cümleden de çıkıyor.
+- Geri kazanımda numune no'su yazılmamış kişi varsa program uyarıyor.
+- Programın yazdığı yerlerdeki mavi boya kalkıyor.
+
 ## 3.19.0
 - LOQ ölçümleri cihazdan alınınca ya da kişi seçilince tarihe göre diziliyor. Elle girilenler için "Tarihe göre sırala" düğmesi eklendi.
 - LOQ'da bütün tarihler değiştirilebiliyor. Excel'de üst satıra formülle bağlı olanlar önceden kilitliydi.

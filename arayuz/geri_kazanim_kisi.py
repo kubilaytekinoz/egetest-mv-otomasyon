@@ -345,6 +345,9 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
             m.append("Excel'de bazı satırların spiked teorik ya da numune değeri boş. Kaydederseniz diğer satırlardaki değer yazılır.")
         if any(v is not None for x in self.veri.values() for v in x or []) and not self._tam():
             m.append("Eksik giriş var. Sonuçlar spike, numune ve bütün okumalar girilince gösterilir.")
+        nosuz = [k for a, k in enumerate(self.analistler) if not self.kisi[k]["no"] and any(v is not None for v in self._liste(0, a))]
+        if nosuz:
+            m.append("Numune no yazılmamış: %s. Word raporundaki geri kazanım cümlesinde geçiyor; karta tıklayıp yazın." % ", ".join(nosuz))
         self.uyari.setText("\n".join(m))
         self.uyari.setVisible(bool(m))
 

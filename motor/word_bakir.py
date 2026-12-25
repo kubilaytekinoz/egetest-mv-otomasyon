@@ -471,6 +471,58 @@ def metni_yaz(wd, v, isaret):
     return degisen, uyari
 
 
+# "NO numunesinin ... spike yapılarak AD, NO ... AD personelleri tarafından 7 adet ölçüm yapılmıştır."
+_GK_CUMLE = re.compile(r"^\s*.*?spike yapılarak.*?personel\w*\s+tarafından\s+\d+\s+adet ölçüm yapılmıştır\.", re.S)
+# "AD personeli sonucu 1 mg/L olarak bulunan NO numunesine 7 adet ölçüm yapmıştır."  (elle yazılmış ayrı cümle)
+_GK_OZEL = re.compile(r"\s*[^.]*?\s+personeli sonucu\s+[\d.,]+\s*mg/L\s+olarak bulunan\s+(\S+)\s+numunesine\s+\d+\s+adet ölçüm yapmıştır\.", re.I)
+
+
+def gk_cumlesi(wd, v, kisiler, isaret):
+    """Geri kazanım anlatımının ilk cümlesini Excel'deki kişi, numune no, spike ve okuma sayısıyla yazar. Numunesi hâlâ Excel'de olan elle
+    yazılmış 'personeli sonucu ... olarak bulunan' cümlesi olduğu gibi kalır; kişi çıkarıldıysa silinir. Döner: (notlar, uyarılar)"""
+    p, m = next(((p, m) for b, p in bolumler(wd)[0] if b == "gk" and p.tag == w + "p" for m in [_GK_CUMLE.match(metin(p))] if m), (None, None))
+    if p is None:
+        return [], ["Geri kazanım anlatımındaki 'spike yapılarak ... personelleri tarafından' cümlesi bulunamadı; kişileri ve numuneleri elle düzeltin."]
+    metni, d = metin(p), v.g.deger
+    ozel = _GK_OZEL.match(metni, m.end())
+    kalan_ozel = ozel and ozel.group(1) in v.gk_numune
+    eski_adlar = re.findall(r"spike yapılarak\s+(.+?)(?=,\s|\s+personel)", m.group(0))
+    ad_listesi, katilan, uyari, nosuz, parca = dict(kisiler), wr.katilan_adlari(wd), [], [], []
+    for i, (k, r1, _r2) in enumerate(v.gk_blok):
+        no = str(d(GK, "E3") or "").strip() if i == 0 else (str(d(GK, "B%d" % r1) or "").split(None, 1) + [""])[1].strip()
+        if kalan_ozel and no == ozel.group(1):
+            continue
+        ad = ad_listesi.get(k)
+        yazi = wr.ad_esle(k, ad, eski_adlar) or wr.ad_bicimle(ad or wr.ad_esle(k, None, katilan) or k)
+        spike = d(GK, "D%d" % r1)
+        if not no:
+            nosuz.append(k)
+        parca.append("%s numunesinin bilinen hedef değeri üzerine %s ppm spike yapılarak %s" % (
+            no or "Havuz suyu", ("%g" % spike).replace(".", ",") if isinstance(spike, (int, float)) else "1", yazi))
+    sayi = {r2 - r1 + 1 for _k, r1, r2 in v.gk_blok}
+    yeni = "%s %s tarafından %d adet ölçüm yapılmıştır." % (", ".join(parca), "personelleri" if len(parca) > 1 else "personeli", max(sayi)) if parca else ""
+    son = ozel.end() if ozel and not kalan_ozel else m.end()
+    if nosuz:
+        uyari.append("Geri kazanımda numune no yazılmamış: %s. Geri kazanım adımında kişinin kartına girip yazın, raporu yeniden hazırlayın." % ", ".join(nosuz))
+    eski, notlar = metni[:son], []
+    if eski.strip() != yeni:
+        # sadece değişen kısım yazılır ki değişmeyen yerlerin biçimi kalsın, işaret bütün cümleye yayılmasın
+        a = 0
+        while a < min(len(eski), len(yeni)) and eski[a] == yeni[a]:
+            a += 1
+        while a and not eski[a - 1].isspace():
+            a -= 1
+        b = 0
+        while b < min(len(eski), len(yeni)) - a and eski[-1 - b] == yeni[-1 - b]:
+            b += 1
+        while b and not eski[len(eski) - b].isspace():
+            b -= 1
+        wr.aralik_yaz(p, a, len(eski) - b, yeni[a:len(yeni) - b], isaret)
+        notlar.append("Geri kazanım cümlesindeki kişiler ve numuneler Excel'e göre yazıldı.")
+    wr.vurguyu_kaldir(p)
+    return notlar, uyari
+
+
 def basliklari_birlikte_tut(wd):
     """Bölüm başlığı ve tablo üstündeki açıklama sayfanın sonunda tek başına kalmasın (Word'ün 'sonrakiyle birlikte tut' özelliği)"""
     def tut(p):
@@ -498,7 +550,7 @@ def basliklari_birlikte_tut(wd):
 
 
 # ---------------------------------------------------------------------------
-def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon=None, eski_isaretler_kalksin=False):
+def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon=None, eski_isaretler_kalksin=False, ek=None):
     isaretli = set(isaretli)
     if revizyon:
         if wr._revizyon_tablosu(wd)[1] is None:
@@ -507,7 +559,10 @@ def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon
             raise ValueError("Revizyon %s zaten tabloda var." % revizyon["no"])
     kaldirilan = wr.eski_isaretleri_kaldir(wd) if eski_isaretler_kalksin else 0
     yazilan, yok = tablolari_yaz(wd, v, isaretli, ornekleme_isaretli, eski_isaretler_kalksin)
+    gk_not, gk_uyari = gk_cumlesi(wd, v, kisiler, isaret=bool(revizyon))
     degisen, uyari = metni_yaz(wd, v, isaret=bool(revizyon))
+    ek_degisen, notlar = wr.ekleri_yaz(wd, ek, revizyon)
+    degisen, notlar, uyari = degisen + ek_degisen, notlar + gk_not, gk_uyari + uyari
     uyari += wr.katilanlari_yaz(wd, kisiler, isaretli)
     if revizyon:
         wd.revizyon_ekle(wr._revizyon_tablosu(wd)[0], revizyon["no"], revizyon["sayfa"], revizyon["tarih"], revizyon["aciklama"] or [""])
@@ -518,4 +573,4 @@ def rapor_yenile(wd, v, kisiler, isaretli=(), ornekleme_isaretli=False, revizyon
     if not v.kk_son:
         uyari.append("Kalite kontrol kartı boş ya da yüklenmemiş; Word'deki kart tablosu ve grafiği olduğu gibi bırakıldı.")
     uyari += v.uygunsuzlar()
-    return {"tablolar": yazilan, "bulunamayan": yok, "degisen": degisen, "uyarilar": uyari, "kaldirilan": kaldirilan, "icindekiler": ic}
+    return {"tablolar": yazilan, "bulunamayan": yok, "degisen": degisen, "uyarilar": uyari, "kaldirilan": kaldirilan, "icindekiler": ic, "notlar": notlar}

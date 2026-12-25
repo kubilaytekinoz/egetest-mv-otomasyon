@@ -202,5 +202,7 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - `motor/word_rapor.py`: raporun tamamı. Tablo yerleri bölüm başlıklarından bulunur; koyduğumuz tablonun `tblCaption` özelliğinde
   "EMV <kod> <genişlik>x<yükseklik>" yazar, ikinci yenilemede oradan tanınır. Aynı girdiyle ikinci kez çalışınca sonuç birebir aynıdır.
   Belirsizlik grafikleri Excel'deki grafikten Word grafiği olarak üretilir. İşaret kuralı: kalın + italik + altı çizili = son revizyon
+- Rapor ekranındaki ek girişler (`ek`: CRM, açıklama) `word_rapor.ekleri_yaz`'da; bakırın geri kazanım cümlesi `word_bakir.gk_cumlesi`'nde.
+  Elle yazılmış "personeli sonucu ... olarak bulunan" cümlesi, numunesi Excel'de durdukça korunur. Kişi farkı: `rapor.kisi_farki`
 - `cekirdek/rapor.py`: raporun dosya işleri (kayıt klasöründeki tek dosya, bir önceki hal metodun klasöründe `word_onceki.docx`)
 - `motor/word_guncelle.py`: Word raporunda sayı, revizyon, personel ve grafik güncelleme
