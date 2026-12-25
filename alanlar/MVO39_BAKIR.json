@@ -1,8 +1,8 @@
 {
-  "_aciklama": "Havuz suyu bakır (MVÖ39-01) düzeni. Kalite kontrol kartı ve Word raporu henüz yok.",
+  "_aciklama": "Havuz suyu bakır (MVÖ39-01) düzeni. Word raporu henüz yok.",
   "metot": "MVÖ39-01 - Havuz Suyunda Bakır",
   "kategori": "Su",
-  "not": "Bu metotta kalite kontrol kartı ve Word raporu adımları henüz yok; güncellemeyle gelecek.",
+  "not": "Bu metotta Word raporu adımı henüz yok; güncellemeyle gelecek.",
   "derisim_sayfalari": [
     "TA1",
     "TÜ",
@@ -680,7 +680,7 @@
         },
         {
           "tur": "not",
-          "ad": "Kaydedince TÜ-ANOVA ve HAM VERİLER sayfalarına yazılır."
+          "ad": "Kaydedince TÜ-ANOVA ve HAM VERİLER sayfalarına, kart yüklüyse 1 mg/L değerleri karta da yazılır."
         }
       ],
       "tablo_kopyalari": [
@@ -1137,6 +1137,75 @@
           "ad": "k = 2, %95 güven aralığında."
         }
       ]
+    },
+    {
+      "id": "kk",
+      "tur": "kk",
+      "baslik": "Kalite kontrol kartı",
+      "dosya": "kk",
+      "sayfa": "veriler",
+      "aciklama": "İlk değerler TÜ'nün orta derişiminden kendiliğinden gelir. Sonraki kontrol ölçümlerini buraya eklersiniz.",
+      "_aciklama": "B gözlem, C gerçek değer, L personel (ilk değerlerde kişi başına birleşik), M tarih, N açıklama. 9-99: 91 satır.",
+      "ilk_satir": 9,
+      "son_satir": 99,
+      "seviye": 1,
+      "aralik_hucreleri": [
+        "D9",
+        "E9"
+      ],
+      "basliklar": {
+        "deney": "D3",
+        "metod": "D4",
+        "madde": "F5"
+      },
+      "sonuclar": [
+        {
+          "ad": "Xort",
+          "sayfa": "veriler",
+          "hucre": "D9",
+          "ondalik": 2,
+          "vurgu": true,
+          "ek_ondalik": 0
+        },
+        {
+          "ad": "s",
+          "sayfa": "veriler",
+          "hucre": "E9",
+          "ondalik": 3,
+          "ek_ondalik": 1
+        },
+        {
+          "tur": "ozel",
+          "id": "uyari",
+          "ad": "Uyarı limitleri (AUL – ÜUL)"
+        },
+        {
+          "tur": "ozel",
+          "id": "kontrol",
+          "ad": "Kontrol limitleri (AKL – ÜKL)"
+        },
+        {
+          "ad": "Ort. hata",
+          "sayfa": "veriler",
+          "hucre": "J9",
+          "ondalik": 3,
+          "ek_ondalik": 1
+        },
+        {
+          "ad": "R",
+          "sayfa": "veriler",
+          "hucre": "K9",
+          "ondalik": 1,
+          "yuzde": true,
+          "carpan": 1
+        },
+        {
+          "tur": "not",
+          "ad": "Hepsi sadece validasyondan gelen ilk değerlerden hesaplanır."
+        }
+      ],
+      "birlesik_personel": true,
+      "ondalik": 3
     }
   ],
   "duzeltmeler": [

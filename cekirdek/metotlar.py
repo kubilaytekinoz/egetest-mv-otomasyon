@@ -132,7 +132,9 @@ class Metot:
 
     def olcumleri_bosalt(self):
         """Yüklenen Excel'in ve kartın bu metottaki kopyasını boşaltır: ölçümler ve analistler silinir, formüller kalır."""
-        for rol, islem in (("mv", duzen.temiz_kopya), ("kk", duzen.temiz_kart)):
+        t = self.veri.get("tanim")
+        tanim = duzen.tanim_oku(t) if t in duzen.tanim_dosyalari() else None
+        for rol, islem in (("mv", duzen.temiz_kopya), ("kk", lambda a, s, b: duzen.temiz_kart(a, s, b, tanim))):
             yol = self.sablon_yolu(rol)
             if yol:
                 islem(yol, self.sifre(rol), yol)

@@ -2,6 +2,10 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.14.0
+- Havuz suyu bakıra kalite kontrol kartı geldi: ilk değerler TÜ'nün 1 mg/L ölçümlerinden kendiliğinden yazılıyor, sonraki gözlemler buradan ekleniyor.
+- Karttaki birleşik personel hücreleri kişi ve gün sayısına göre ayarlanıyor.
+
 ## 3.13.0
 - Bakır Excel'i baştan sona denetlendi; programın kopyasında üç yazım hatası düzeltildi: TA1 Grubb High uygunluğu, hacimde atlanan cihaz satırı, kalibrasyonda x(ci). Sonuçlar değişmedi.
 - TA1'de sürüklenince 3,02, 4,02 diye giden Grubbs tablo değeri satırı düzeldi.

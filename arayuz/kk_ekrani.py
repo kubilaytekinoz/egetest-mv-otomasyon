@@ -38,6 +38,9 @@ def guzel_eksen(lo, hi):
     return (max(a, 0.0) if lo >= 0 else a), b, adim
 
 
+PERSONEL = 12      # L sütunu
+
+
 class KontrolGrafigi(QWidget):
     """Kontrol kartı: gözlemler, ortalama, uyarı (±2s) ve kontrol (±3s) çizgileri. Noktanın üstüne gelince ayrıntı."""
     SOL, SAG, UST, ALT = 56, 92, 26, 30
@@ -358,6 +361,10 @@ class KKEkrani(EkranIskeleti):
         kayit = lambda r: {"x": d("B%d" % r), "kisa": str(d("L%d" % r) or "").strip() or None,     # noqa: E731
                            "tarih": excel_tarihinden(d("M%d" % r)), "aciklama": str(d("N%d" % r) or "").strip() or None}
         hepsi = [kayit(r) for r in range(self.ilk, self.ilk + self.kapasite)]
+        if self.tanim.get("birlesik_personel"):        # kısaltma birleşik hücrenin sadece ilk satırında durur
+            for a, b in yapi.dikey_birlesimler(self.belge.paket, self.sayfa, PERSONEL, self.ilk, self.ilk + self.kapasite - 1):
+                for r in range(a + 1, b + 1):
+                    hepsi[r - self.ilk]["kisa"] = hepsi[a - self.ilk]["kisa"]
         n = son - self.ilk + 1
         self.referans = hepsi[:n] if all(k["x"] is not None for k in hepsi[:n]) else []
         kalan = hepsi[n:]
@@ -387,10 +394,26 @@ class KKEkrani(EkranIskeleti):
                 continue
             k = satirlar[i] if i < len(satirlar) else {"x": None, "kisa": None, "tarih": None, "aciklama": None}
             out.update({(s, "B%d" % r): k["x"], (s, "C%d" % r): v, (s, "L%d" % r): k["kisa"], (s, "M%d" % r): k["tarih"]})
+            if self.tanim.get("birlesik_personel") and 0 < i < len(self.referans) and k["kisa"] == satirlar[i - 1]["kisa"]:
+                out[(s, "L%d" % r)] = None
             # N sütununda ilk satırlarda kısaltma açıklamaları var; sadece sonraki gözlemlerin satırları bizim
             if i >= len(self.referans) and i < len(satirlar):
                 out[(s, "N%d" % r)] = k["aciklama"]
         return out
+
+    def _personeli_birlestir(self):
+        """Aynı kişinin art arda gelen ilk değerleri L sütununda tek birleşik hücre olur (TÜ'deki kişi ve gün sayısına göre)."""
+        if not self.tanim.get("birlesik_personel") or not self.referans:
+            return
+        bloklar, bas, kisi = [], 0, [k["kisa"] for k in self.referans]
+        for i in range(1, len(kisi) + 1):
+            if i == len(kisi) or kisi[i] != kisi[bas]:
+                if i - bas > 1:
+                    bloklar.append((self.ilk + bas, self.ilk + i - 1))
+                bas = i
+        p, son = self.belge.paket, self.ilk + self.kapasite - 1
+        if bloklar != yapi.dikey_birlesimler(p, self.sayfa, PERSONEL, self.ilk, son):
+            yapi.dikey_birlestir(p, self.sayfa, PERSONEL, self.ilk, son, bloklar)
 
     def _araligi_ayarla(self):
         """Xort ve s, validasyondan gelen değerlerin tamamını kapsasın (Excel'de satır eklenince olacağı gibi)."""
@@ -420,6 +443,7 @@ class KKEkrani(EkranIskeleti):
         if not self._dosyadan_farkli():
             return {}
         self._araligi_ayarla()
+        self._personeli_birlestir()
         h = self._hucreler()
         # eskiden gözlem olan satır artık değilse açıklaması da silinsin
         h.update({k: None for k in self._dosyada if k not in h})
@@ -547,7 +571,7 @@ class KKEkrani(EkranIskeleti):
         tablo_hazirla(rt, [{"baslik": "No", "tur": "salt"}, {"baslik": "Gözlem (X)", "tur": "salt"}, {"baslik": "Personel", "tur": "personel"},
                            {"baslik": "Tarih", "tur": "tarih"}, {"baslik": "Durum", "tur": "metin", "genislik": 140}], len(self.referans))
         for r, k in enumerate(self.referans):
-            for c, (m, sola) in enumerate(((str(r + 1), True), (sayi_yazisi(k["x"], 2, sade=False), False), (k["kisa"] or "", True),
+            for c, (m, sola) in enumerate(((str(r + 1), True), (sayi_yazisi(k["x"], self.tanim.get("ondalik", 2), sade=False), False), (k["kisa"] or "", True),
                                            (k["tarih"].strftime("%d.%m.%Y") if k["tarih"] else "", True), ("", True))):
                 rt.setItem(r, c, hucre_ogesi(m, "salt", sola=sola))
         self._ref_yazisi()

@@ -80,9 +80,9 @@ def _kart_tanimi():
     return next(e for e in standart_ekranlar() if e["id"] == "kk")
 
 
-def temiz_kart(kaynak, sifre, hedef):
+def temiz_kart(kaynak, sifre, hedef, tanim=None):
     """Yüklenen kalite kontrol kartının boşaltılmış halini üretir. Formüller ve limit hesabı aynı kalır."""
-    t = _kart_tanimi()
+    t = next((e for e in (tanim or {}).get("ekranlar", []) if e["id"] == "kk"), None) or _kart_tanimi()
     p = XlsxPaket(kaynak, [sifre] if sifre else None)
     for r in range(t["ilk_satir"], t["son_satir"] + 1):
         for c in "BLM":
