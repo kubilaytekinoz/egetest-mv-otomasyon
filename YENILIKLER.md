@@ -2,15 +2,8 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
-## 3.23.0
-- Ortak çalışmada program giriş ekranıyla açılıyor: kullanıcı adı ve şifre. İsteyen oturumunu açık bırakabiliyor.
-- Admin, Personel sayfasından kişilere kullanıcı adı ve şifre veriyor, değiştiriyor, admin yapıyor.
-- Ortak klasör seçmeyenlerde giriş yok, program eskisi gibi açılıyor.
-
-## 3.22.0
-- Ortak çalışma: admin LOQ görevi açıyor, analist kendi bilgisayarından cihaz dosyasını gönderiyor, admin inceleyip alıyor ya da geri gönderiyor. Ortak bir OneDrive klasörüyle çalışır, Ayarlar'dan açılır.
-- Yeni görev ve gelen ölçüm için Windows bildirimi. Pencere kapatılınca program saatin yanında bekleyebilir.
-- Ortak klasör seçmeyenler için hiçbir şey değişmedi.
+## 3.24.0
+- OneDrive ile ortak çalışma (görevler, giriş ekranı) kaldırıldı; program 3.21.0'daki gibi tek başına çalışıyor. Metotlar ve kayıtlar aynen duruyor.
 
 ## 3.21.0
 - Hacim ve cihaz belirsizliğinde cihaz adları değiştirilebiliyor (ör. "Kalibrasyon (1 mL pipet)").

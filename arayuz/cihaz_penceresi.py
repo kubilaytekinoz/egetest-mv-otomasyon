@@ -566,8 +566,7 @@ class LoqPenceresi(CihazPenceresi):
     Tabloya sığmayan ve çıkarılan kişilere ait ölçümler atılmaz, ekran.yedek'te saklanır (veri_ekrani.py)."""
     BASLIK = "Cihazdan al: LOQ"
 
-    def __init__(self, ekran, dosyalar=(), kisi=None):
-        """kisi: görevden gelen ölçümlerde gönderen kişinin kısaltması"""
+    def __init__(self, ekran, dosyalar=()):
         if not dosyalar:
             self.BASLIK = "LOQ'daki kişiler"
         self.eski = [dict(x, ekranda=True) for x in ekran.olcum_kayitlari() if x["x"] is not None]
@@ -575,12 +574,6 @@ class LoqPenceresi(CihazPenceresi):
         self.kutular, self.koru = {}, not dosyalar
         self.ilk_secim = {x["kisa"] for x in self.eski}
         super().__init__(ekran, list(dosyalar))
-        if kisi:
-            if self.kisi.findData(kisi) < 0:
-                self.kisi.addItem(kisi, kisi)
-            self.kisi.setCurrentIndex(self.kisi.findData(kisi))
-            self.kisi.setEnabled(False)
-            self.hazirla()
 
     def ek_secenek(self):
         self.karistir = QPushButton("Yeniden karıştır")

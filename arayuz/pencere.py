@@ -62,8 +62,6 @@ def boyut_bilgisi(pencere):
 
 
 def one_getir(pencere):
-    if pencere.isHidden():                    # saatin yanında bekliyordu
-        pencere.show()
     if pencere.isMinimized():
         pencere.setWindowState(pencere.windowState() & ~Qt.WindowMinimized)
     pencere.raise_()

@@ -94,8 +94,6 @@ QToolTip {{ background: {murekkep}; color: #FFFFFF; border: none; padding: 6px 8
 /* ---------- kartlar ---------- */
 #bilgiKart, #izgara, #sonucPanel, #kart {{ background: {yuzey}; border: 1px solid {cizgi}; border-radius: 8px; }}
 
-#birakAlani {{ background: {vurgu_acik}; border: 1px dashed {vurgu}; border-radius: 8px; }}
-
 /* ---------- giriş kutuları ---------- */
 QLineEdit, QComboBox, QDateEdit, QSpinBox {{
     border: 1px solid {kutu_cizgi}; border-radius: 6px; padding: 0 10px; background: #FFFFFF; min-height: 32px;

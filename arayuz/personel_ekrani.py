@@ -19,8 +19,6 @@ class PersonelEkrani(QWidget):
     def __init__(self, ayarlar, parent=None):
         super().__init__(parent)
         self.ayarlar = ayarlar
-        self.girisler = lambda: None       # ana pencere verir: ortak çalışmada {kısaltma: kişi}, yoksa None
-        self.giris_ver = None              # admin "Giriş bilgisi" deyince çağrılır
         self._kisa_elle = False   # kullanıcı kısaltmayı elle değiştirdi mi
 
         dis = QVBoxLayout(self)
@@ -146,7 +144,6 @@ class PersonelEkrani(QWidget):
             bos.setContentsMargins(0, 12, 0, 12)
             self.liste.addWidget(bos)
             return
-        girisler = self.girisler()               # admin ise kişilerin kullanıcı adları da görünür
         for i, p in enumerate(kisiler):
             if i:
                 c = QFrame()
@@ -162,16 +159,6 @@ class PersonelEkrani(QWidget):
             l.addWidget(kisa)
             l.addSpacing(10)
             l.addWidget(QLabel(p["ad"]), 1)
-            k = (girisler or {}).get(p["kisa"])
-            if k is not None:
-                e = QLabel("%s%s" % (k["kullanici"], ", admin" if k.get("admin") else "") if k.get("sifre") else "Şifresi yok")
-                e.setObjectName("ipucu" if k.get("sifre") else "uyariYazi")
-                l.addWidget(e)
-                l.addSpacing(8)
-                d = QPushButton("Giriş bilgisi" if k.get("sifre") else "Şifre ver")
-                d.setObjectName("metinDugme")
-                d.clicked.connect(lambda _=False, x=k: self.giris_ver(x))
-                l.addWidget(d)
             sil = QPushButton("Sil")
             sil.setObjectName("metinDugmeTehlike")
             sil.clicked.connect(lambda _=False, x=p: self._sil(x))

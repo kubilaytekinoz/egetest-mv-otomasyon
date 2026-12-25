@@ -172,12 +172,8 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - Numune adları elle yazılıyor ve hatalı olabiliyor ("ppm" yerine "pp", TÜ2 dosyasında "TU1"). Anlaşılmayan okuma sessizce atlanmaz, sorulur; sıra tarihe göredir.
 - Kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
 
-### Ortak çalışma (3.22.0)
-- `cekirdek/ortak.py` dosya düzeni ve durumlar, `arayuz/gorevler.py` ekranlar, `ana_pencere.py` nöbet (20 sn), bildirim ve saatin yanındaki simge.
-- Her dosya bir kez, tek kişi tarafından yazılır; değiştirilmez, silinmez. Bu yüzden OneDrive'da çakışma olmaz. Sunucuya geçilirse sadece `Ortak` sınıfı değişir.
-- Yeni adım eklemek: `ortak.ADIMLAR` + `metot_sayfasi.gorevden_al` + `cihaz_dosyalari` (şimdilik sadece LOQ).
-- Giriş `arayuz/giris_ekrani.py`. `kisiler.json`'da şifrenin özeti durur (PBKDF2), kendisi durmaz; koda hazır kullanıcı / şifre yazılmaz (depo herkese açık).
-  Kimin ne gönderdiği belli olsun diyedir, dosyaları korumaz: klasörü açabilen görebilir.
+### Ortak çalışma (kaldırıldı)
+- 3.22.0 ve 3.23.0'daki OneDrive'lı görev sistemi geri alındı; sunucuyla yapılacak. Kodu `ortak-calisma` dalında: görev ve giriş ekranları oradan alınabilir.
 
 ## Klasör düzeni
 
