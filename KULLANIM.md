@@ -44,6 +44,7 @@ Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez
 3. Listeye bakıp **Yerleştir** deyin. Değerler ekrana yazılır; Excel'e **Kaydet** ile geçer.
 
 LOQ'da işaretli kişilerin ölçümleri karıştırılır, herkesten en az bir ölçüm kalır. Tabloya sığmayanlar silinmez, bu bilgisayarda saklanır.
+Satırlar tarihe göre dizilir; elle girdiklerinizi **Tarihe göre sırala** ile dizebilirsiniz.
 Bir kişiyi çıkarmak ya da geri eklemek için LOQ'daki **Kişiler** düğmesine basıp işaretini kaldırın / koyun.
 
 TÜ'de seçtiğiniz dosyalardaki bütün okumalar alınır; bir günde iki okuma varsa aynı tarihle iki satır olur.

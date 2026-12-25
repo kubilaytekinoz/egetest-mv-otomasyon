@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.19.0
+- LOQ ölçümleri cihazdan alınınca ya da kişi seçilince tarihe göre diziliyor. Elle girilenler için "Tarihe göre sırala" düğmesi eklendi.
+- LOQ'da bütün tarihler değiştirilebiliyor. Excel'de üst satıra formülle bağlı olanlar önceden kilitliydi.
+- Bağlı bir satıra farklı tarih yazılırsa Excel'de o hücreye formül yerine tarihin kendisi yazılıyor; hangi hücreler olduğu tablonun altında gösteriliyor.
+
 ## 3.18.1
 - Cihaz dosyasında "ppm" yerine "pp" yazılmış okumalar da alınıyor; önceden atlanıyordu.
 - TA1 ve TÜ'de derişimi anlaşılamayan okuma artık atlanmıyor, hangi derişim olduğu soruluyor.

@@ -119,6 +119,7 @@ class XlsxPaket:
             self.sira.append(info)
         self._agaclar = {}
         self.degisen = set()
+        self.cozulebilir = set()        # (sayfa, hücre): üstüne tarih / kişi yazılmasına izin verilen "=F5" gibi bağlar (LOQ)
         self._sayfa_yollari()
 
     @classmethod
@@ -231,7 +232,11 @@ class XlsxPaket:
         c, yol = self._hucre(sayfa, ref, olustur=deger is not None)
         if c is None:
             return
-        if c.find(N + "f") is not None:
+        if c.find(N + "f") is not None and (sayfa, ref) in self.cozulebilir:
+            from . import yapi                   # paylaşımlı formülse komşu hücrelerin formülü bozulmasın diye önce ayrılır
+            yapi._calcchain_kaldir(self)
+            yapi.paylasimli_formulleri_ac(self, sayfa)
+        elif c.find(N + "f") is not None:
             raise FormulHucresiHatasi(
                 "%s!%s formül içeriyor, üzerine yazılmadı." % (sayfa, ref))
         for ch in list(c):

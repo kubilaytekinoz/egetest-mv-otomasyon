@@ -6,6 +6,7 @@ G = tempfile.mkdtemp()
 os.environ["EGETEST_MV_VERI"] = os.path.join(G, "veri")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QDate
 from arayuz import cihaz_penceresi as cp, metot_sayfasi as ms
 from arayuz.parcalar import fontlari_yukle
 from arayuz.stil import QSS
@@ -50,13 +51,14 @@ kontrol("virgüllü ve okunamayan satır", d["okumalar"][0]["sonuc"] == .098 and
 
 # ---- LOQ dağıtımı: her tohumda kurallara uyuyor ----
 t = lambda g: dt.date(2026, 1, g)
+BAG = [(1, 0, False), (2, 1, False), (3, 2, False), (5, 6, True)]
 havuz = [{"x": i, "kisa": k, "tarih": t(g)} for i, (k, g) in enumerate([("A", 1)] * 4 + [("B", 2)] * 3 + [("C", 3)] * 3 + [("D", 4)] * 5)]
 ok = True
 for s in range(40):
-    x = cihaz.loq_dagit(havuz, 10, [[0, 1, 2, 3], [5, 6]], [5], rastgele=random.Random(s))
+    x = cihaz.loq_dagit(havuz, 10, BAG, rastgele=random.Random(s))
     say = {k: sum(q["kisa"] == k for q in x) for k in "ABCD"}
-    ok &= min(say.values()) >= 1 and sum(say.values()) == 10 and len({q["x"] for q in x}) == 10 and len({q["tarih"] for q in x[:4]}) == 1 and x[5]["tarih"] == x[6]["tarih"] and max(say.values()) == 4
-kontrol("LOQ dağıtımı: herkesten en az 1, bağlı satırlar aynı gün", ok, say)
+    ok &= min(say.values()) >= 1 and sum(say.values()) == 10 and len({q["x"] for q in x}) == 10 and len({q["tarih"] for q in x[:4]}) == 1 and x[5]["tarih"] == x[6]["tarih"] and [q["tarih"] for q in x] == sorted(q["tarih"] for q in x)
+kontrol("LOQ dağıtımı: herkesten en az 1, tarih sırasında, bağlı satırlar aynı gün", ok, say)
 
 ay = Ayarlar(); ay["kayit_klasoru"] = os.path.join(G, "kayit")
 for ad, k in (("Yeni Biri", "YB"), ("Diğer Kişi", "DK")):
@@ -89,7 +91,7 @@ cp.dosyalari_sec = lambda _u: [TA]
 cp.cihazdan_al(loq, "loq"); kontrol("yanlış adımın dosyası alınmıyor", uyarilar and "TA1" in uyarilar[-1], uyarilar[-1:])
 
 eski = loq.olcum_kayitlari()
-kontrol("Excel'deki bağlı satırlar bulundu", loq.bagli_satirlar() == [[0, 1, 2, 3], [5, 6]], loq.bagli_satirlar())
+kontrol("Excel'deki bağlı satırlar bulundu", loq.baglar() == BAG, loq.baglar())
 p, ilk, _ = al(loq, "loq", [LOQ], "YB", resim="p_loq.png")
 kontrol("kişi seçilmeden yerleştirilmiyor", not ilk)
 yeni = loq.olcum_kayitlari(); kisi = {k["kisa"] for k in yeni}
@@ -181,7 +183,7 @@ kontrol("kişi çıkarıldı, yerine eldekiler geldi", not ilk and ok and "YB" n
         and len(loq.secilenler) == 5 and all(k["x"] is not None for k in loq.olcum_kayitlari()))
 p, _, ok = kisiler({cikan[0]: False}, "p_kisi2.png")
 son = loq.olcum_kayitlari()
-kontrol("dört ölçümlü kişi de çıkıyor, boş satır kalıyor", ok and cikan[0] not in {k["kisa"] for k in son} and sum(k["x"] is not None for k in son) == 6 and son[5]["x"] is not None and son[6]["x"] is not None
+kontrol("dört ölçümlü kişi de çıkıyor, boş satırlar sonda", ok and cikan[0] not in {k["kisa"] for k in son} and [k["x"] is not None for k in son] == [True] * 6 + [False] * 4
         and hepsi() == h0, [k["kisa"] for k in son])
 s.grab().save(os.path.join(G, "loq2.png"))
 s.kaydet(); bekle(); h = Hesaplayici(XlsxPaket(s.belgeler["mv"].calisma_dosyasi_yolu()).zip_bytes())
@@ -194,11 +196,42 @@ kisiler({cikan[0]: True, "YB": True})
 kontrol("çıkarılan kişiler geri geldi", {k["kisa"] for k in loq.olcum_kayitlari()} == {"YB", *cikan} and hepsi() == h0)
 s.kaydet(); bekle()
 h = Hesaplayici(XlsxPaket(s.belgeler["mv"].calisma_dosyasi_yolu()).zip_bytes())
-kontrol("Excel'e yazıldı, LOQ formülleri aynı", {k: v for k, v in h.formuller.items() if k[0] == "LOQ"} == {k: v for k, v in f0.items() if k[0] == "LOQ"} and h.deger("TA1", "F6") == .3
+BAGLI = {"F6", "F7", "F8", "F23", "F24", "F25", "G25"}
+fark = {k[1] for k in f0 if k[0] == "LOQ" and h.formuller.get(k) != f0[k]}
+sirali = [k["tarih"] for k in loq.olcum_kayitlari()]
+kontrol("LOQ tarihe göre sıralı", sirali == sorted(sirali), sirali)
+kontrol("Excel'e yazıldı, sadece tarih / kişi bağları çözülmüş olabilir", fark <= BAGLI and h.deger("TA1", "F6") == .3
         and all(h.deger("LOQ", "D%d" % (5 + r)) == k["x"] and h.deger("LOQ", "G%d" % (5 + r)) == k["kisa"] and h.deger("LOQ", "F%d" % (5 + r)) == (k["tarih"] - dt.date(1899, 12, 30)).days for r, k in enumerate(loq.olcum_kayitlari())))
 kontrol("GK: Excel'e yazıldı, formüller duruyor", [h.deger("GERİ KAZANIM", c + "25") for c in "DEF"] == [1, .007, .99] and h.deger("GERİ KAZANIM", "B25") == "YB\n26/HS-001"
         and abs(h.deger("GERİ KAZANIM", "G25") - .983) < 1e-9 and h.formuller[("GERİ KAZANIM", "G25")].replace("$", "") == "=(F25-E25)/D25" and h.deger("GERİ KAZANIM", "G34") == 28, h.deger("GERİ KAZANIM", "G34"))
 kontrol("teyit satırları ölçümlerle aynı", all(h.deger("LOQ", "%s%d" % (c, 23 + i)) == h.deger("LOQ", "%s%d" % (c, 5 + k)) for i, k in enumerate(loq.secilenler) for c in "DFG"))
+
+# ---- bağlı tarihler elle değişiyor ----
+m2 = M.metot_olustur("Tarih", None, "Su"); m2.sablon_yukle("mv", os.environ["MV_BAKIR"]); s3 = ms.MetotSayfasi(m2, ay); s3.resize(1366, 940); s3.show(); bekle(); l3 = s3.veri_ekranlari[0]
+tc = l3._tarih_sutunu(); hucre = lambda r: l3.tablo.cellWidget(r, tc)
+QD = lambda *a: QDate(*a)
+kontrol("bütün tarihler açık", all(hucre(r).isEnabled() for r in range(10)) and not l3.bag_notu.isVisibleTo(l3))
+hucre(0).setDate(QD(2024, 6, 12)); bekle(5)
+kontrol("ilk satır değişince bağlı üç satır da değişti", [hucre(r).date() for r in range(4)] == [QD(2024, 6, 12)] * 4 and not l3.bag_notu.isVisibleTo(l3))
+s3.kaydet(); bekle(); y3 = s3.belgeler["mv"].calisma_dosyasi_yolu(); h = Hesaplayici(XlsxPaket(y3).zip_bytes())
+kontrol("bağa uyan tarihte formüller duruyor", h.formuller == f0)
+hucre(2).setDate(QD(2024, 1, 5)); bekle(5)
+kontrol("tek satır değişti, ötekiler kaldı, not görünüyor", [hucre(r).date() for r in (1, 2, 3)] == [QD(2024, 6, 12), QD(2024, 1, 5), QD(2024, 6, 12)] and l3.bag_notu.isVisibleTo(l3), l3.bag_notu.text())
+s3._goster(l3); bekle(3); s3.grab().save(os.path.join(G, "loq_bag.png"))
+from cekirdek.rapor import excel_hali
+w = Hesaplayici(excel_hali(s3.belgeler["mv"], l3.girisler())); gun = lambda *a: (dt.date(*a) - dt.date(1899, 12, 30)).days
+kontrol("Word için hazırlanan Excel'de de aynı", w.deger("LOQ", "F7") == gun(2024, 1, 5))
+s3.kaydet(); bekle(); pk = XlsxPaket(y3); h = Hesaplayici(pk.zip_bytes())
+kontrol("sadece o hücreler düz tarih oldu, başka formül değişmedi", {k for k in f0 if h.formuller.get(k) != f0[k]} == {("LOQ", "F7"), ("LOQ", "F8"), ("LOQ", "F24")} and h.deger("LOQ", "F24") == gun(2024, 1, 5) and set(h.formuller) <= set(f0)
+        and [h.deger("LOQ", "F%d" % r) for r in (5, 6, 7, 8)] == [gun(2024, 6, 12), gun(2024, 6, 12), gun(2024, 1, 5), gun(2024, 6, 12)] and "xl/calcChain.xml" not in pk.parcalar,
+        {k for k in f0 if h.formuller.get(k) != f0[k]})
+hucre(2).setDate(QD(2024, 6, 12)); bekle(5); s3.kaydet(); bekle(); kontrol("sonradan geri değiştirilen tarih de yazılıyor", Hesaplayici(XlsxPaket(y3).zip_bytes()).deger("LOQ", "F7") == gun(2024, 6, 12))
+hucre(8).setDate(QD(2023, 5, 1)); bekle(5); ilk = l3.olcum_kayitlari()[8]; l3.tarihe_gore_sirala(); bekle(5); k3 = l3.olcum_kayitlari()
+kontrol("Tarihe göre sırala: ölçüm, tarih, kişi birlikte taşındı", k3[0] == ilk and [k["tarih"] for k in k3] == sorted(k["tarih"] for k in k3) and len(set(l3.secilenler)) == 5)
+s3.kaydet(); bekle(); h = Hesaplayici(XlsxPaket(y3).zip_bytes())
+kontrol("sıralanan kaydedildi, teyit doğru", all(h.deger("LOQ", "F%d" % (5 + r)) == gun(*k["tarih"].timetuple()[:3]) and h.deger("LOQ", "G%d" % (5 + r)) == k["kisa"] for r, k in enumerate(k3))
+        and all(h.deger("LOQ", "%s%d" % (c, 23 + i)) == h.deger("LOQ", "%s%d" % (c, 5 + k)) for i, k in enumerate(l3.secilenler) for c in "DFG"))
+s3._goster(l3); bekle(3); s3.grab().save(os.path.join(G, "loq_sirali.png"))
 b = M.metot_olustur("Boş", None, "Su"); b.sablon_yukle("mv", os.environ["MV_BAKIR"]); b.olcumleri_bosalt()
 s2 = ms.MetotSayfasi(b, ay); s2.show(); bekle(); lb = s2.veri_ekranlari[0]; s = s2
 al(lb, "loq", [LOQ], "DK")

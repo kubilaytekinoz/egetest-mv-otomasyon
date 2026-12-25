@@ -46,6 +46,7 @@ def rapor_ac(metot, ayarlar):
 def excel_hali(belge, girisler):
     """Excel'in ekrandaki değerlerle hesaplanmış hali (bytes). Dosyaya yazmaz."""
     p = XlsxPaket.bytes_ile(belge.paket.zip_bytes())
+    p.cozulebilir = set(belge.paket.cozulebilir)
     for (sayfa, hucre), v in girisler.items():
         p.yaz(sayfa, hucre, v)
     onbellekleri_guncelle(p)

@@ -193,6 +193,7 @@ class CalismaBelgesi:
         Kaydedilen dosyanın yolunu döner."""
         for (sayfa, hucre), v in girisler.items():
             self.paket.yaz(sayfa, hucre, v)  # formüllü hücreye yazmaya kalkarsa hata verir
+            self.hesap.formuller.pop((sayfa, hucre), None)      # bağı çözülen tarih / kişi hücresi artık formül değil
         onbellekleri_guncelle(self.paket)
 
         klasor = self.kayit_klasoru()

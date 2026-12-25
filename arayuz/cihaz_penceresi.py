@@ -655,7 +655,7 @@ class LoqPenceresi(CihazPenceresi):
         elif not self.dosyalar and not degisti:
             self.sonuc = [dict(x, ekranda=True) if x["x"] is not None else None for x in e.olcum_kayitlari()]
         else:
-            self.sonuc = cihaz.loq_dagit(aday, n, e.bagli_satirlar(), e.teyit_satirlari(), self.koru)
+            self.sonuc = cihaz.loq_dagit(aday, n, e.baglar(), self.koru)
         notlar, uy, sayi = [], [], {}
         for x in self.sonuc or []:
             if x:
