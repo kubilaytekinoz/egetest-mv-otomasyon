@@ -765,7 +765,8 @@
           "tur": "not",
           "ad": "Relatif belirsizlik iki belirsizlik bütçesine de gider."
         }
-      ]
+      ],
+      "cihaz": "gk"
     },
     {
       "id": "hacim",

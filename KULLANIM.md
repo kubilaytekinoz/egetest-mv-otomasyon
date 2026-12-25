@@ -38,7 +38,7 @@ Daha önce doldurulmuş bir M.V. Excel'iniz varsa metodun **Dosyalar** adımınd
 Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez. Bir kişinin yerine başkasını yazmak için adının yanındaki
 **⋯ > Yerine başkasını yaz**'ı kullanın.
 
-## Cihazdan alma (bakır: LOQ, TA1, TÜ)
+## Cihazdan alma (bakır: LOQ, TA1, TÜ, geri kazanım)
 1. İlgili adımda **Cihazdan al** düğmesine basın, cihazın verdiği .csv dosyasını seçin (TÜ'de birkaç günü birlikte seçebilirsiniz).
 2. Ölçümleri kimin yaptığını seçin. Tarih dosya adından gelir, yanlışsa değiştirin.
 3. Listeye bakıp **Yerleştir** deyin. Değerler ekrana yazılır; Excel'e **Kaydet** ile geçer.
@@ -47,6 +47,8 @@ LOQ'da işaretli kişilerin ölçümleri karıştırılır, herkesten en az bir 
 Bir kişiyi çıkarmak ya da geri eklemek için LOQ'daki **Kişiler** düğmesine basıp işaretini kaldırın / koyun.
 
 TÜ'de seçtiğiniz dosyalardaki bütün okumalar alınır; bir günde iki okuma varsa aynı tarihle iki satır olur.
+
+Geri kazanımda numune no ve numune sonucunu da aynı pencerede yazın. Sample name boşsa elle doldurulabilir; sadece ekranda görünür, Excel'e yazılmaz.
 
 ## Kalite kontrol kartı
 

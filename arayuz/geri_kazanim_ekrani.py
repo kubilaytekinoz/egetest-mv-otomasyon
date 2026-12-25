@@ -463,6 +463,7 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
             p = self.PENCERE(self, a, self)
             if p.exec() != QDialog.Accepted:
                 return
+            self._yeniden_diz()          # kartın solundaki tarih de yenilensin
             self._degisti()
             if not p.sonraki_istendi:
                 return

@@ -168,7 +168,8 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
   teyit formüllerinin baktığı satırların grubu (`teyit_satirlari`) yarım bırakılmaz.
 - TÜ'de her okuma bir satırdır (`SATIR_ADI = "Ölçüm"`); günde iki okuma olabilir.
 - Geri kazanımda satıra özel spike/numune `kisi[...]["satir"]` içinde; ortak değerler üstte.
-- Geri kazanım ve kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
+- Geri kazanımda Sample name Excel'e yazılmaz (sütunu yok); addaki "1 ppm" spiked teorik değerini, "26/HS-001" gibi yazı numune no'yu doldurur.
+- Kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
 
 ## Klasör düzeni
 

@@ -25,7 +25,7 @@ from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi
 from .stil import RENK
 
-SURUM = "3.17.0"
+SURUM = "3.18.0"
 
 
 class YeniMetotPenceresi(QDialog):

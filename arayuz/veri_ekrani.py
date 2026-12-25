@@ -13,7 +13,7 @@ import random
 import re
 
 from PySide6.QtCore import Qt, Signal, QTimer, QDate, QEvent, QRectF
-from PySide6.QtGui import QColor, QBrush, QFont, QPainter, QPen, QKeySequence, QGuiApplication
+from PySide6.QtGui import QColor, QBrush, QFont, QFontMetricsF, QPainter, QPen, QKeySequence, QGuiApplication
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, QPushButton,
                                QTableWidgetItem, QHeaderView, QFrame, QAbstractItemView, QComboBox,
                                QSizePolicy, QScrollArea, QLineEdit, QDateEdit, QStylePainter,
@@ -152,13 +152,20 @@ class GirisDelegesi(QStyledItemDelegate):
         yf.setWeight(QFont.DemiBold)
         p.setFont(yf)
         p.setPen(QColor(RENK["murekkep"]))
-        p.drawText(k.adjusted(10, 0, -10, 0), Qt.AlignRight | Qt.AlignVCenter, str(idx.data() or ""))
+        k = k.adjusted(10, 0, -10, 0)
+        yazi = QFontMetricsF(yf).elidedText(str(idx.data() or ""), Qt.ElideMiddle, k.width())
+        p.drawText(k, self._yasla(idx), yazi)
         p.restore()
+
+    @staticmethod
+    def _yasla(idx):
+        """Sayılar sağda; yazı hücreleri (UserRole = "yazi", ör. Sample name) solda"""
+        return (Qt.AlignLeft if idx.data(Qt.UserRole) == "yazi" else Qt.AlignRight) | Qt.AlignVCenter
 
     def createEditor(self, ust, opt, idx):
         e = super().createEditor(ust, opt, idx)
         if isinstance(e, QLineEdit):
-            e.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            e.setAlignment(self._yasla(idx))
             e.textEdited.connect(lambda _t: self.parent().yaziliyor.emit())
         return e
 

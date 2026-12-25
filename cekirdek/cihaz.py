@@ -45,6 +45,18 @@ def dosya_tarihi(ad):
         return None
 
 
+def derisim(ad):
+    """Numune adındaki derişim: 'X_TA_0.3ppm 4' -> 0.3; yoksa None"""
+    d = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:ppm|mg/l)", ad, re.I)
+    return float(d.group(1).replace(",", ".")) if d else None
+
+
+def numune_no(ad):
+    """Numune adında '26/HS-001' gibi bir no geçiyorsa o; yoksa boş"""
+    m = re.search(r"\d{2}/[^\W\d]{1,6}-\d+(?:-\d+)?", ad)
+    return m.group(0) if m else ""
+
+
 def _calisma(ad):
     """Numune ya da dosya adından: ('tu', 1) gibi; anlaşılmazsa (None, None)"""
     a = ad.replace("ü", "Ü").upper()
@@ -79,9 +91,8 @@ def oku(yol):
         if v is None:
             out["atlanan"].append(ad)
             continue
-        d = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:ppm|mg/l)", ad, re.I)
         n = re.search(r"\s(\d+)\s*$", ad)
-        out["okumalar"].append({"ad": ad, "derisim": float(d.group(1).replace(",", ".")) if d else None, "no": int(n.group(1)) if n else None, "sonuc": v})
+        out["okumalar"].append({"ad": ad, "derisim": derisim(ad), "no": int(n.group(1)) if n else None, "sonuc": v})
         if out["tur"] is None:
             out["tur"], out["gun"] = _calisma(ad)
     if out["tur"] is None:
@@ -101,7 +112,7 @@ def derisim_esle(dosyalar, seviyeler):
         for o in d["okumalar"]:
             i = next((i for i, x in enumerate(s) if x is not None and o["derisim"] is not None and abs(x - o["derisim"]) < 1e-9), None)
             if i is None:
-                yok.append(o["ad"])
+                yok.append(o["ad"] or "adı boş okuma (%s)" % str(o["sonuc"]).replace(".", ","))
             else:
                 out[i].append(o)
     return out, yok

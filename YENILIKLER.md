@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.18.0
+- Bakır geri kazanıma da "Cihazdan al" geldi. Okunan değer Concentration sütunundan alınıyor.
+- Sample name pencerede görünüyor, boşsa elle yazılıyor. Adında "1 ppm" geçiyorsa spiked teorik 1 oluyor.
+- Numune no ve numune sonucu aynı pencerede giriliyor, geri kazanım % yazmadan önce görülüyor.
+
 ## 3.17.0
 - LOQ'ya "Kişiler" düğmesi geldi: bir kişinin ölçümleri ad soyadla seçilip çıkarılıyor, sonra geri eklenebiliyor. Cihazdan alırken de eski kişiler işaretlenip seçiliyor.
 - LOQ'da tabloya sığmayan ve çıkarılan ölçümler silinmiyor, bu bilgisayarda saklanıyor.

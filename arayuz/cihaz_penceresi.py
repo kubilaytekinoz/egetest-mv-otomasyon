@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
 # CİHAZDAN AL
-# LOQ, TA1 ve TÜ ekranlarındaki düğme. LOQ'daki "Kişiler" düğmesi de aynı pencereyi dosyasız açar (kişi çıkar / geri ekle).
+# LOQ, TA1, TÜ ve geri kazanım ekranlarındaki düğme. LOQ'daki "Kişiler" düğmesi de aynı pencereyi dosyasız açar (kişi çıkar / geri ekle).
 # Cihazın .csv dosyaları seçilir, ne bulunduğu gösterilir, kişi seçilir;
 # "Yerleştir" denince ekrana yazılır (Excel'e yine Kaydet ile geçer). Elle giriş olduğu gibi durur.
 # Dosyaların okunması: cekirdek/cihaz.py
@@ -11,14 +11,16 @@ import os
 import re
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout, QLabel, QPushButton, QTableWidget,
+from PySide6.QtGui import QBrush, QColor
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QHeaderView)
 
 from cekirdek import cihaz
 from .matris_ekrani import kisi_bul
-from .parcalar import _Pencere, ikon, uyar
+from .geri_kazanim_kisi import gk_hesapla
+from .parcalar import _Pencere, ikon, stil_yenile, uyar
 from .stil import RENK
-from .veri_ekrani import personel_doldur, sayi_yazisi, tarih_oku, tarih_yaz
+from .veri_ekrani import GirisTablosu, SATIR_YUKSEKLIGI, personel_doldur, sayi_oku, sayi_yazisi, tarih_oku, tarih_yaz
 
 SATIR = 30
 
@@ -54,12 +56,11 @@ def cihazdan_al(ekran, tur):
             return
         if d["tur"] not in (tur, None):
             uyar(ekran, "Başka adımın dosyası", "%s, %s çalışmasına ait görünüyor. Onu %s adımından alın."
-                 % (d["dosya"], cihaz.ADLAR[d["tur"]], cihaz.ADLAR[d["tur"]]) if d["tur"] != "gk" else
-                 "%s geri kazanım dosyası; şimdilik elle giriliyor." % d["dosya"])
+                 % (d["dosya"], cihaz.ADLAR[d["tur"]], cihaz.ADLAR[d["tur"]]))
             return
         dosyalar.append(d)
     dosyalar.sort(key=lambda d: (d["gun"] or 0, d["tarih"] or dt.date.min, d["dosya"]))
-    p = {"loq": LoqPenceresi, "ta": TaPenceresi, "tu": TuPenceresi}[tur](ekran, dosyalar)
+    p = {"loq": LoqPenceresi, "ta": TaPenceresi, "tu": TuPenceresi, "gk": GkPenceresi}[tur](ekran, dosyalar)
     p.exec()
     if p.secilen:
         p.yerlestir()
@@ -118,12 +119,8 @@ class CihazPenceresi(_Pencere):
         self.kok.addLayout(s)
         self.ek_secenek()
         self.kok.addSpacing(6)
-        self.tablo = QTableWidget()
-        self.tablo.setObjectName("matrisTablo")
+        self.tablo = self.tablo_olustur()
         self.tablo.verticalHeader().setVisible(False)
-        self.tablo.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.tablo.setSelectionMode(QTableWidget.NoSelection)
-        self.tablo.setFocusPolicy(Qt.NoFocus)
         self.tablo.setShowGrid(False)
         self.kok.addWidget(self.tablo)
         self.not_ = QLabel()
@@ -143,6 +140,14 @@ class CihazPenceresi(_Pencere):
 
     def ek_secenek(self):
         pass
+
+    def tablo_olustur(self):
+        t = QTableWidget()
+        t.setObjectName("matrisTablo")
+        t.setEditTriggers(QTableWidget.NoEditTriggers)
+        t.setSelectionMode(QTableWidget.NoSelection)
+        t.setFocusPolicy(Qt.NoFocus)
+        return t
 
     def tabloyu_yaz(self, basliklar, satirlar, koyu=()):
         t = self.tablo
@@ -196,7 +201,32 @@ class CihazPenceresi(_Pencere):
 
 # ---------------------------------------------------------------------------
 class MatrisCihaz(CihazPenceresi):
-    """TA1 ve TÜ'nün ortak kısmı"""
+    """TA1, TÜ ve geri kazanımın ortak kısmı"""
+
+    def _secenek(self, satir, sutun, ad, liste, en=1):
+        e, k = QLabel(ad), QComboBox()
+        e.setObjectName("alanEtiket")
+        for yazi, deger in liste:
+            k.addItem(yazi, deger)
+        k.setFixedHeight(34)
+        k.activated.connect(lambda _i: self.hazirla())
+        self.secenekler.addWidget(e, satir, sutun, 1, en)
+        self.secenekler.addWidget(k, satir + 1, sutun, 1, en)
+        return e, k
+
+    def sigma_karari(self, n):
+        """n ölçüm Excel'deki satırlara sığmıyorsa ne yapılacağını sorar. Döner: (sığmıyor mu, "artir" | "ilk" | None)"""
+        e, cap, tasti, onceki = self.ekran, self.ekran.tekrar, n > self.ekran.tekrar, self.sigma.currentData()
+        self.sigma_etiket.setVisible(tasti)
+        self.sigma.setVisible(tasti)
+        if not tasti:
+            return False, None
+        self.sigma_etiket.setText("%d ölçüm var, Excel'de kişi başına %d satır var" % (n, cap))
+        self.sigma.clear()
+        for yazi, d in [("Seçin", None)] + ([("Satır sayısını %d yap" % n, "artir")] if n <= e.gun.maximum() else []) + [("Baştan %d tanesini al" % cap, "ilk")]:
+            self.sigma.addItem(yazi, d)
+        self.sigma.setCurrentIndex(max(0, self.sigma.findData(onceki)))
+        return True, self.sigma.currentData()
 
     def kisi_yeri(self):
         """Seçilen kişinin sırası; ekranda yoksa eklenir"""
@@ -270,17 +300,6 @@ class TuPenceresi(MatrisCihaz):
     aynı tarihle iki satır olur."""
     BASLIK = "Cihazdan al: TÜ"
 
-    def _secenek(self, satir, sutun, ad, liste):
-        e, k = QLabel(ad), QComboBox()
-        e.setObjectName("alanEtiket")
-        for yazi, deger in liste:
-            k.addItem(yazi, deger)
-        k.setFixedHeight(34)
-        k.activated.connect(lambda _i: self.hazirla())
-        self.secenekler.addWidget(e, satir, sutun)
-        self.secenekler.addWidget(k, satir + 1, sutun)
-        return e, k
-
     def ek_secenek(self):
         self.eski_etiket, self.eski_sec = self._secenek(2, 0, "Bu kişinin ekrandaki ölçümleri", [
             ("Kalsın, yenileri altına ekle", "ekle"), ("Silinsin, sadece dosyadakiler yazılsın", "sil")])
@@ -315,17 +334,7 @@ class TuPenceresi(MatrisCihaz):
                 else:
                     yeni.append(s)
         n, cap = len(eski) + len(yeni), e.tekrar
-        # sığmıyorsa ne yapılacağını kullanıcı seçer
-        tasti, onceki = n > cap, self.sigma.currentData()
-        self.sigma_etiket.setVisible(tasti)
-        self.sigma.setVisible(tasti)
-        if tasti:
-            self.sigma_etiket.setText("%d ölçüm var, Excel'de kişi başına %d satır var" % (n, cap))
-            self.sigma.clear()
-            for yazi, d in [("Seçin", None)] + ([("Satır sayısını %d yap" % n, "artir")] if n <= e.gun.maximum() else []) + [("Baştan %d tanesini al" % cap, "ilk")]:
-                self.sigma.addItem(yazi, d)
-            self.sigma.setCurrentIndex(max(0, self.sigma.findData(onceki)))
-        karar = self.sigma.currentData() if tasti else None
+        tasti, karar = self.sigma_karari(n)          # sığmıyorsa ne yapılacağını kullanıcı seçer
         self.satirlar = (eski + yeni)[:cap if karar == "ilk" else None]
         self.tabloyu_yaz(["Ölçüm", "Tarih"] + e.seviye_adlari, [
             [str(i + 1), t.strftime("%d.%m.%Y") if t else "–"] + [sayi_yazisi(v, 4) if v is not None else "–" for v in x]
@@ -355,6 +364,144 @@ class TuPenceresi(MatrisCihaz):
         e.veri[("tarih", a)] = [t for t, _x in satirlar] + bos
         for s in range(e.seviye_sayisi):
             e.veri[(s, a)] = [x[s] for _t, x in satirlar] + bos
+        e._degisti()
+
+
+class GkPenceresi(MatrisCihaz):
+    """Geri kazanım: okunan değer Concentration'dan gelir. Sample name görünür; boşsa ya da yanlışsa elle yazılır.
+    Adında '1 ppm' geçen satırın spiked teorik değeri 1 olur. Sample name Excel'e yazılmaz, orada sütunu yok."""
+    BASLIK, GENIS = "Cihazdan al: Geri kazanım", 720
+    SUTUNLAR = (("Okuma", 80), ("Sample name", 0), ("Spiked teorik", 118), ("Concentration", 118), ("Geri kazanım", 112))
+    AD, SPIKE, OKUNAN, GK = 1, 2, 3, 4
+
+    def ek_secenek(self):
+        self.no, self.numune, self._son_kisi = QLineEdit(), QLineEdit(), None
+        self.no.setPlaceholderText("ör. 26/HS-001")
+        self.no.setText(next((n for d in self.dosyalar for n in (cihaz.numune_no(o["ad"]) for o in d["okumalar"]) if n), ""))
+        self.numune.setObjectName("girisKutu")
+        self.numune.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.numune.setPlaceholderText("0")
+        self.numune.setToolTip("Spike eklenmemiş numunenin sonucu; bulunamadıysa 0 yazın")
+        self.numune.textChanged.connect(lambda _t: self.hazirla())
+        for c, (ad, w, en) in enumerate((("Numune no", self.no, 200), ("Numune (mg/L)", self.numune, 120)), 1):
+            e = QLabel(ad)
+            e.setObjectName("alanEtiket")
+            w.setFixedSize(en, 34)
+            self.secenekler.addWidget(e, 0, c)
+            self.secenekler.addWidget(w, 1, c)
+        self.sigma_etiket, self.sigma = self._secenek(2, 0, "", [("", None)], en=3)
+
+    def tablo_olustur(self):
+        okumalar = [o for d in self.dosyalar for o in d["okumalar"]]
+        self.okunan = [o["sonuc"] for o in okumalar]
+        t = GirisTablosu()
+        t.setColumnCount(len(self.SUTUNLAR))
+        t.setRowCount(len(okumalar))
+        t.setHorizontalHeaderLabels([ad for ad, _g in self.SUTUNLAR])
+        t.setEditTriggers(QTableWidget.AllEditTriggers)
+        t.setSelectionMode(QTableWidget.SingleSelection)
+        t.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        t.verticalHeader().setDefaultSectionSize(SATIR_YUKSEKLIGI)
+        t.horizontalHeader().setHighlightSections(False)
+        t.horizontalHeader().setFixedHeight(36)
+        for c, (_ad, g) in enumerate(self.SUTUNLAR):
+            t.horizontalHeader().setSectionResizeMode(c, QHeaderView.Fixed if g else QHeaderView.Stretch)
+            if g:
+                t.setColumnWidth(c, g)
+            t.horizontalHeaderItem(c).setTextAlignment((Qt.AlignLeft if c <= self.AD else Qt.AlignRight) | Qt.AlignVCenter)
+        for r, o in enumerate(okumalar):
+            s = o["derisim"] if o["derisim"] is not None else self.ekran.teorik()
+            for c, y in enumerate((str(r + 1), o["ad"], sayi_yazisi(s, 6) if s is not None else "", sayi_yazisi(o["sonuc"], 6), "")):
+                it = QTableWidgetItem(y)
+                it.setTextAlignment((Qt.AlignLeft if c <= self.AD else Qt.AlignRight) | Qt.AlignVCenter)
+                if c not in (self.AD, self.SPIKE):
+                    it.setFlags(Qt.ItemIsEnabled)
+                if c == self.AD:
+                    it.setData(Qt.UserRole, "yazi")
+                t.setItem(r, c, it)
+        t.itemChanged.connect(self._hucre_degisti)
+        self.tablo_boyu = 36 + SATIR_YUKSEKLIGI * min(len(okumalar), 14) + 4
+        return t
+
+    def _hucre_degisti(self, it):
+        if it.column() == self.AD:                   # elle yazılan adda '1 ppm' varsa spiked teorik ondan gelsin
+            d = cihaz.derisim(it.text())
+            if d is not None:
+                self.tablo.blockSignals(True)
+                self.tablo.item(it.row(), self.SPIKE).setText(sayi_yazisi(d, 6))
+                self.tablo.blockSignals(False)
+            if not self.no.text().strip():
+                self.no.setText(cihaz.numune_no(it.text()))
+        if it.column() in (self.AD, self.SPIKE):
+            self.hazirla()
+
+    def hazirla(self):
+        e, k = self.ekran, self.kisi.currentData()
+        if k != self._son_kisi:                      # kişinin ekranda duran numunesi varsa kutulara gelsin
+            self._son_kisi = k
+            b = e.kisi.get(k) or {}
+            for w, y in ((self.no, b.get("no")), (self.numune, b.get("yazi"))):
+                if y and not w.text().strip():
+                    w.blockSignals(True)
+                    w.setText(y)
+                    w.blockSignals(False)
+        notlar, uy, hata = [], [], False
+        try:
+            self.numune_deger = sayi_oku(self.numune.text())
+        except ValueError:
+            self.numune_deger, hata = None, True
+        stil_yenile(self.numune, hatali=hata)
+        self.spike = []
+        self.tablo.blockSignals(True)
+        for r, v in enumerate(self.okunan):
+            it = self.tablo.item(r, self.SPIKE)
+            try:
+                s, yanlis = sayi_oku(it.text()), False
+            except ValueError:
+                s, yanlis = None, True
+            hata = hata or yanlis
+            it.setData(Qt.BackgroundRole, QBrush(QColor(RENK["hata_acik"])) if yanlis else None)
+            self.spike.append(s)
+            gk = gk_hesapla(v, s, self.numune_deger)
+            self.tablo.item(r, self.GK).setText("%" + sayi_yazisi(gk * 100, 1, sade=False) if gk is not None else "–")
+        self.tablo.blockSignals(False)
+        self.tablo.viewport().update()
+        n, cap = len(self.okunan), e.tekrar
+        tasti, karar = self.sigma_karari(n)
+        if not k:
+            notlar.append("Kişiyi seçin.")
+        elif k not in e.analistler:
+            notlar.append("%s bu adıma yeni analist olarak eklenecek." % k)
+        elif any(v is not None for v in e._liste(0, e.analistler.index(k))):
+            uy.append("%s için ekranda duran okumaların yerine bunlar yazılacak." % k)
+        if hata:
+            uy.append("Kırmızı kutu sayı değil. Örnek: 0,007")
+        elif self.numune_deger is None:
+            notlar.append("Numune sonucunu da yazın, bulunamadıysa 0. Boş kalırsa geri kazanım hesaplanmaz.")
+        bos = [str(r + 1) for r, s in enumerate(self.spike) if s is None]
+        if bos and not hata:
+            uy.append("Spiked teorik değeri boş olan okuma: %s." % ", ".join(bos))
+        if karar == "artir":
+            uy.append("Okuma sayısı bütün analistlerde %d olur; diğerlerinin yeni satırları boş kalır." % n)
+        elif n < cap:
+            uy.append("Dosyada %d okuma var, Excel'de %d satır var; kalanlar boş kalır." % (n, cap))
+        gunler = {tarih_oku(t) for t in self.tarihler}
+        if len(gunler) > 1:
+            uy.append("Excel'de kişi başına tek tarih var; %s yazılacak." % max(gunler).strftime("%d.%m.%Y"))
+        self.bitir(notlar, uy, not hata and (karar or not tasti))
+
+    def yerlestir(self):
+        e, n = self.ekran, len(self.okunan)
+        if self.sigma_karari(n)[1] == "artir":
+            e.gun.setValue(n)
+        a, t = self.kisi_yeri(), e.tekrar
+        b, bos = e.kisi[e.analistler[a]], [None] * max(0, t - n)
+        e.veri[(0, a)] = self.okunan[:t] + bos
+        ilk = next((s for s in self.spike if s is not None), None)
+        e.kisi_miktarlari(a, [ilk if s is None else s for s in self.spike[:t]] + [ilk] * len(bos), [self.numune_deger] * t)
+        b["no"] = self.no.text().strip()
+        e.kisi_tarih[e.analistler[a]] = max(tarih_oku(x) for x in self.tarihler)
+        e._yeniden_diz()                             # kişinin adının altındaki tarih de görünsün
         e._degisti()
 
 

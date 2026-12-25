@@ -108,6 +108,25 @@ al(ta, "ta", [TA], "YB", resim="p_ta.png")
 kontrol("TA1: yeni kişi eklendi, değerler yerinde, eskiler aynı", ta.analistler[-1] == "YB" and ta.veri[(0, 3)][1] == round(.3 * 1.004, 3) and ta.veri[(2, 3)][6] == round(2.5 * 1.024, 3)
         and all(ta.veri[k] == v for k, v in n0.items()) and ta.tarih.text() == "11.06.2024 - 10.07.2026", ta.tarih.text())
 eski_tu = {k: list(v) for k, v in tu.veri.items()}
+# ---- geri kazanım ----
+gk = E["geri_kazanim"]
+GK = csv("BakirXGK_7_20_2026_1_31_14_PM.csv", [("XGK 1 ppm sp %d" % (i + 1) if i != 2 else "", "0.76", "%.3f" % (.99 + i * .004)) for i in range(7)])
+d = cihaz.oku(GK); kontrol("geri kazanım dosyası okundu, adı boş satır atlanmadı", d["tur"] == "gk" and len(d["okumalar"]) == 7 and d["okumalar"][2]["ad"] == "")
+kontrol("addan numune no", cihaz.numune_no("26/HS-001-2 1 ppm sp 1") == "26/HS-001-2" and cihaz.numune_no("XGK 1 ppm") == "")
+gk0, k0 = {k: list(v) for k, v in gk.veri.items()}, {k: dict(v) for k, v in gk.kisi.items()}
+s._goster(gk); bekle(2); p = cp.GkPenceresi(gk, [d]); p.show(); bekle(3)
+kontrol("GK: kişi seçilmeden yerleştirilmiyor", not p.tamam.isEnabled())
+p.kisi.setCurrentIndex(p.kisi.findData("YB")); p.hazirla(); p.no.setText("26/HS-001"); p.numune.setText("abc")
+kontrol("GK: hatalı numune", not p.tamam.isEnabled())
+p.numune.setText("0,007"); p.tablo.item(2, p.AD).setText("XGK 2 ppm sp 3")
+kontrol("GK: elle yazılan addan spiked teorik", p.tablo.item(2, p.SPIKE).text() == "2" and p.tablo.item(0, p.GK).text() == "%98,3", p.tablo.item(0, p.GK).text())
+p.tablo.item(2, p.AD).setText("XGK 1 ppm sp 3"); bekle(2); p.grab().save(os.path.join(G, "p_gk.png")); p.close(); p.yerlestir(); bekle()
+a = gk.analistler.index("YB")
+kontrol("GK: değerler, tarih, numune yerinde; eskiler aynı", gk.veri[(0, a)] == [round(.99 + i * .004, 3) for i in range(7)] and gk.kisi["YB"]["no"] == "26/HS-001" and gk.kisi["YB"]["numune"] == .007
+        and gk.kisi["YB"]["satir"] == {} and gk.kisi_tarih["YB"] == dt.date(2026, 7, 20) and all(gk.veri[k] == v for k, v in gk0.items()) and all(gk.kisi[k] == v for k, v in k0.items()))
+s._goster(gk); bekle(3); s.grab().save(os.path.join(G, "gk.png"))
+uyarilar.clear(); cp.dosyalari_sec = lambda _u: [GK]; cp.cihazdan_al(loq, "loq"); kontrol("GK dosyası LOQ'ya alınmıyor", "Geri kazanım" in uyarilar[-1])
+
 p, _, ara = al(tu, "tu", TU, "YB", resim="p_tu.png")
 a = tu.analistler.index("YB")
 g1, g2 = dt.date(2026, 7, 13), dt.date(2026, 7, 14)
@@ -163,6 +182,8 @@ s.kaydet(); bekle()
 h = Hesaplayici(XlsxPaket(s.belgeler["mv"].calisma_dosyasi_yolu()).zip_bytes())
 kontrol("Excel'e yazıldı, LOQ formülleri aynı", {k: v for k, v in h.formuller.items() if k[0] == "LOQ"} == {k: v for k, v in f0.items() if k[0] == "LOQ"} and h.deger("TA1", "F6") == .3
         and all(h.deger("LOQ", "D%d" % (5 + r)) == k["x"] and h.deger("LOQ", "G%d" % (5 + r)) == k["kisa"] and h.deger("LOQ", "F%d" % (5 + r)) == (k["tarih"] - dt.date(1899, 12, 30)).days for r, k in enumerate(loq.olcum_kayitlari())))
+kontrol("GK: Excel'e yazıldı, formüller duruyor", [h.deger("GERİ KAZANIM", c + "25") for c in "DEF"] == [1, .007, .99] and h.deger("GERİ KAZANIM", "B25") == "YB\n26/HS-001"
+        and abs(h.deger("GERİ KAZANIM", "G25") - .983) < 1e-9 and h.formuller[("GERİ KAZANIM", "G25")].replace("$", "") == "=(F25-E25)/D25" and h.deger("GERİ KAZANIM", "G34") == 28, h.deger("GERİ KAZANIM", "G34"))
 kontrol("teyit satırları ölçümlerle aynı", all(h.deger("LOQ", "%s%d" % (c, 23 + i)) == h.deger("LOQ", "%s%d" % (c, 5 + k)) for i, k in enumerate(loq.secilenler) for c in "DFG"))
 b = M.metot_olustur("Boş", None, "Su"); b.sablon_yukle("mv", os.environ["MV_BAKIR"]); b.olcumleri_bosalt()
 s2 = ms.MetotSayfasi(b, ay); s2.show(); bekle(); lb = s2.veri_ekranlari[0]; s = s2
