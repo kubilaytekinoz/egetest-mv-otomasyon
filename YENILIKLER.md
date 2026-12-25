@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.22.0
+- Ortak çalışma: admin LOQ görevi açıyor, analist kendi bilgisayarından cihaz dosyasını gönderiyor, admin inceleyip alıyor ya da geri gönderiyor. Ortak bir OneDrive klasörüyle çalışır, Ayarlar'dan açılır.
+- Yeni görev ve gelen ölçüm için Windows bildirimi. Pencere kapatılınca program saatin yanında bekleyebilir.
+- Ortak klasör seçmeyenler için hiçbir şey değişmedi.
+
 ## 3.21.0
 - Hacim ve cihaz belirsizliğinde cihaz adları değiştirilebiliyor (ör. "Kalibrasyon (1 mL pipet)").
 - TA1 ve TÜ'ye "Derişimleri değiştir" düğmesi geldi; önceden sadece üç nokta menüsündeydi.

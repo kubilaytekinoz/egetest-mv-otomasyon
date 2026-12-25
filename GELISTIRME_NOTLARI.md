@@ -172,6 +172,12 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - Numune adları elle yazılıyor ve hatalı olabiliyor ("ppm" yerine "pp", TÜ2 dosyasında "TU1"). Anlaşılmayan okuma sessizce atlanmaz, sorulur; sıra tarihe göredir.
 - Kalibrasyon dosyaları şimdilik alınmıyor (kullanıcı kararı).
 
+### Ortak çalışma (3.22.0)
+- `cekirdek/ortak.py` dosya düzeni ve durumlar, `arayuz/gorevler.py` ekranlar, `ana_pencere.py` nöbet (20 sn), bildirim ve saatin yanındaki simge.
+- Her dosya bir kez, tek kişi tarafından yazılır; değiştirilmez, silinmez. Bu yüzden OneDrive'da çakışma olmaz. Sunucuya geçilirse sadece `Ortak` sınıfı değişir.
+- Yeni adım eklemek: `ortak.ADIMLAR` + `metot_sayfasi.gorevden_al` + `cihaz_dosyalari` (şimdilik sadece LOQ).
+- Rol sadece görünümdür, güvenlik değildir: kişi listeden seçilir.
+
 ## Klasör düzeni
 
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)

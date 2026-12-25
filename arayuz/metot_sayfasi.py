@@ -197,6 +197,7 @@ class MetotSayfasi(QWidget):
 
     def __init__(self, metot, ayarlar, parent=None):
         super().__init__(parent)
+        self._gorev_sonrasi = []          # görevden alınan ölçümler: Excel kaydedilince / vazgeçilince yapılacaklar
         self.metot = metot
         self.ayarlar = ayarlar
         self.belgeler = {}       # rol -> CalismaBelgesi
@@ -545,6 +546,7 @@ class MetotSayfasi(QWidget):
             else:
                 self.belgeler[rol].kaynak = yol   # artık çalışma dosyası açık
         self._durumlari_yenile()
+        self._gorevleri_bitir(True)
 
     def excel_icerikleri(self):
         """(M.V. Excel'i, kalite kontrol kartı): ekrandaki değerlerle hesaplanmış içerikler (Word raporu için)"""
@@ -572,8 +574,32 @@ class MetotSayfasi(QWidget):
                 else:
                     e.sonuclari_yenile()
 
+    def gorevden_al(self, gorev, bitince, vazgecilince):
+        """Analistin gönderdiği ölçümleri ilgili adıma yerleştirir. bitince: Excel kaydedilince; vazgecilince: Geri al'da çağrılır.
+        Döner: yerleştirildi mi"""
+        from cekirdek.ortak import cihaz_dosyalari
+        from .cihaz_penceresi import LoqPenceresi
+        e = next((x for x in self.veri_ekranlari if x.tanim.get("id") == gorev["adim"]), None)
+        if e is None:
+            uyar(self, "Adım açılamadı", "Bu metotta LOQ adımı açık değil. Dosyalar bölümünden M.V. Excel'ini yükleyin.")
+            return False
+        self._goster(e)
+        p = LoqPenceresi(e, cihaz_dosyalari(gorev["gonderim"]), kisi=gorev["kisa"])
+        p.exec()
+        if not p.secilen:
+            return False
+        p.yerlestir()
+        self._gorev_sonrasi.append((bitince, vazgecilince))
+        return True
+
+    def _gorevleri_bitir(self, kaydedildi):
+        bekleyen, self._gorev_sonrasi = self._gorev_sonrasi, []
+        for bitince, vazgecilince in bekleyen:
+            (bitince if kaydedildi else vazgecilince)()
+
     def geri_al(self):
         """Kaydedilmemiş değişiklikleri atar, dosyadaki son hali geri getirir."""
+        self._gorevleri_bitir(False)
         for rol in list(self.belgeler):
             self._belgeyi_yenile(rol)
         self.degisiklik_var = False

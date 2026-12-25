@@ -29,6 +29,7 @@ _CIZIM = {
     "kisi": '<circle cx="8" cy="5.4" r="2.6"/><path d="M2.9 13.4c.6-2.7 2.6-4 5.1-4s4.5 1.3 5.1 4"/>',
     "ayar": '<path d="M2.5 4.6h6M12 4.6h1.5M2.5 11.4H4M7.5 11.4h6"/><circle cx="10.2" cy="4.6" r="1.7"/>'
             '<circle cx="5.8" cy="11.4" r="1.7"/>',
+    "gorev": '<rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.8"/><path d="M5.4 8.2 7.2 10l3.4-3.8"/>',
     "dosya": '<path d="M4 2.2h5l3.2 3.2v8.4H4z"/><path d="M8.8 2.4v3.2H12"/>',
     "liste": '<path d="M5.8 4h7.4M5.8 8h7.4M5.8 12h7.4"/><path d="M2.8 4h.01M2.8 8h.01M2.8 12h.01" stroke-width="2"/>',
     "klasor": '<path d="M2 12.6V3.8h4.2l1.4 1.7H14v7.1z"/>',

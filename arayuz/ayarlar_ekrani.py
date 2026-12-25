@@ -11,13 +11,15 @@ import subprocess
 import sys
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog,
+from PySide6.QtWidgets import (QCheckBox, QGridLayout, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFileDialog,
                                QRadioButton, QButtonGroup, QScrollArea, QFrame)
 
 
 from cekirdek.belge import tasinacak_klasorler, klasorleri_tasi
+from cekirdek import ortak as o
 from cekirdek.metotlar import metotlari_listele
-from .parcalar import secenek_sor, uyar
+from cekirdek.personel import personel_listesi
+from .parcalar import secenek_sor, sor, uyar
 
 
 def klasor_ac(yol):
@@ -34,6 +36,7 @@ def klasor_ac(yol):
 class AyarlarEkrani(QWidget):
     ayar_degisti = Signal()
     guncelleme_iste = Signal()
+    ortak_degisti = Signal()
 
     def __init__(self, ayarlar, parent=None):
         super().__init__(parent)
@@ -113,7 +116,152 @@ class AyarlarEkrani(QWidget):
         self.surum_dugme.clicked.connect(self.guncelleme_iste)
         satir.addWidget(self.surum_dugme)
         kok.addLayout(satir)
+        dis_kok.addSpacing(10)
+
+        # ---- 4) Ortak çalışma ----
+        kok = self._kart(dis_kok)
+        kok.addWidget(self._baslik("Ortak çalışma", "Admin görev açar, analist ölçümünü kendi bilgisayarından gönderir. "
+                                   "Herkesin görebildiği bir OneDrive klasörü gerekir."))
+        self.ortak_ic = QVBoxLayout()
+        self.ortak_ic.setSpacing(8)
+        kok.addLayout(self.ortak_ic)
         dis_kok.addStretch(1)
+        self.ortagi_ciz()
+
+    # ------------------------------------------------------------------
+    # Ortak çalışma
+    # ------------------------------------------------------------------
+    def ortagi_ciz(self):
+        while self.ortak_ic.count():
+            w = self.ortak_ic.takeAt(0).widget()
+            if w is not None:
+                w.hide()
+                w.deleteLater()
+        ic = QWidget()
+        k = QVBoxLayout(ic)
+        k.setContentsMargins(0, 0, 0, 0)
+        k.setSpacing(8)
+        self.ortak_ic.addWidget(ic)
+        yol = self.ayarlar["ortak_klasor"]
+        satir = QHBoxLayout()
+        e = QLabel(yol or "Kullanılmıyor.")
+        e.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        e.setWordWrap(True)
+        satir.addWidget(e, 1)
+
+        def dugme(yazi, islem, tur="ikinciDugme"):
+            d = QPushButton(yazi)
+            d.setObjectName(tur)
+            d.clicked.connect(lambda: islem())
+            return d
+        if not yol:
+            satir.addWidget(dugme("OneDrive klasörünü seç", self._ortak_sec))
+            k.addLayout(satir)
+            return
+        satir.addWidget(dugme("Klasörü aç", lambda: klasor_ac(yol)))
+        satir.addWidget(dugme("Bağlantıyı kes", self._ortak_kes, "metinDugmeTehlike"))
+        k.addLayout(satir)
+        ort = o.Ortak(yol)
+        kisiler = ort.kisiler()
+        if kisiler is None:
+            u = QLabel("Klasöre şu an ulaşılamıyor. OneDrive'ın açık olduğuna bakın.")
+            u.setObjectName("uyariYazi")
+            k.addWidget(u)
+            return
+        ben = next((x for x in kisiler if x["kisa"] == self.ayarlar["ortak_kisi"]), None)
+        satir = QHBoxLayout()
+        satir.addWidget(QLabel("Bu bilgisayarı kullanan: %s (%s)" % (ben["ad"], "admin" if ben.get("admin") else "analist") if ben
+                               else "Bu bilgisayarı kullanan kişi seçilmedi"), 1)
+        satir.addWidget(dugme("Kişiyi değiştir", lambda: self._ortak_kisi(kisiler)))
+        k.addLayout(satir)
+        a = QCheckBox("Pencereyi kapatınca saatin yanında açık kalsın, bildirimler gelsin")
+        a.setChecked(self.ayarlar["arka_plan"])
+        a.toggled.connect(self._arka_plan)
+        k.addWidget(a)
+        if ben and ben.get("admin"):
+            e = QLabel("Adminler (görev açar, gelen ölçümü alır)")
+            e.setObjectName("alanEtiket")
+            k.addSpacing(4)
+            k.addWidget(e)
+            g = QGridLayout()
+            g.setVerticalSpacing(8)
+            for i, x in enumerate(kisiler):
+                c = QCheckBox(x["ad"])
+                c.setChecked(bool(x.get("admin")))
+                c.setEnabled(x is not ben)               # admin kendini çıkarıp ortalığı adminsiz bırakmasın
+                c.toggled.connect(lambda acik, kisa=x["kisa"]: self._admin_yap(kisa, acik))
+                g.addWidget(c, i // 2, i % 2)
+            k.addLayout(g)
+
+    def _ortak_sec(self):
+        from .gorevler import KisiSecme
+        secilen = QFileDialog.getExistingDirectory(self, "Herkesin görebildiği OneDrive klasörünü seçin", os.environ.get("OneDrive", ""))
+        if not secilen:
+            return
+        yol = o.yeri(secilen)
+        ort = o.Ortak(yol)
+        try:
+            if o.kurulu(yol):
+                kisiler = ort.kisiler()
+                if kisiler is None:
+                    uyar(self, "Klasör henüz inmedi", "OneDrive dosyaları indirsin, biraz sonra yeniden deneyin.")
+                    return
+                kisa = KisiSecme.sor(self, "Siz kimsiniz?", "Bu bilgisayarda görevler bu kişiye göre gösterilir.", kisiler, "Bağlan")
+                if not kisa:
+                    return
+            else:
+                personel = personel_listesi(self.ayarlar)
+                if not personel:
+                    uyar(self, "Önce personeli ekleyin", "Bu klasörde henüz ortak çalışma yok. Siz kuracaksanız önce Personel sayfasından kişileri "
+                         "ekleyin. Başkası kurduysa OneDrive'ın klasörü indirmesini bekleyin.")
+                    return
+                kisa = KisiSecme.sor(self, "Ortak çalışmayı başlat", "Seçtiğiniz klasörün içinde EgetestMV adında yeni bir klasör açılacak. "
+                                     "Diğer dosyalara dokunulmaz.\n\nSiz kimsiniz? Admin olarak ekleneceksiniz; sonra başka admin de seçebilirsiniz.",
+                                     personel, "Başlat")
+                if not kisa:
+                    return
+                ort.kisileri_yaz([{"ad": p["ad"], "kisa": p["kisa"], "admin": p["kisa"] == kisa} for p in personel])
+        except OSError as h:
+            uyar(self, "Klasöre yazılamadı", "Klasörü düzenleme izniniz olduğuna bakın.\n\n%s" % (h.strerror or h))
+            return
+        self.ayarlar.veri.update(ortak_klasor=yol, ortak_kisi=kisa, ortak_gorulen=[])
+        self.ayarlar.kaydet()
+        self.ortagi_ciz()
+        self.ortak_degisti.emit()
+
+    def _ortak_kisi(self, kisiler):
+        from .gorevler import KisiSecme
+        kisa = KisiSecme.sor(self, "Siz kimsiniz?", "Bu bilgisayarda görevler bu kişiye göre gösterilir.", kisiler, "Değiştir")
+        if kisa:
+            self.ayarlar.veri.update(ortak_kisi=kisa, ortak_gorulen=[])
+            self.ayarlar.kaydet()
+            self.ortagi_ciz()
+            self.ortak_degisti.emit()
+
+    def _ortak_kes(self):
+        if sor(self, "Bağlantıyı kes", "Bu bilgisayarda görevler görünmez olur. OneDrive'daki dosyalar durur, diğer kişiler etkilenmez.",
+               "Bağlantıyı kes", tehlike=True):
+            self.ayarlar.veri.update(ortak_klasor="", ortak_kisi="", ortak_gorulen=[])
+            self.ayarlar.kaydet()
+            self.ortagi_ciz()
+            self.ortak_degisti.emit()
+
+    def _arka_plan(self, acik):
+        self.ayarlar["arka_plan"] = acik
+
+    def _admin_yap(self, kisa, acik):
+        ort = o.Ortak(self.ayarlar["ortak_klasor"])
+        kisiler = ort.kisiler()
+        if kisiler is None:
+            return
+        for x in kisiler:
+            if x["kisa"] == kisa:
+                x["admin"] = acik
+        try:
+            ort.kisileri_yaz(kisiler)
+        except OSError as h:
+            uyar(self, "Klasöre yazılamadı", str(h.strerror or h))
+        self.ortak_degisti.emit()
 
     def guncelleme_yaz(self, metin, var=False, mesgul=False):
         self.surum_etiket.setText(metin)

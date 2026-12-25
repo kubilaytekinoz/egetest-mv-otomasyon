@@ -72,6 +72,18 @@ Metodun **Dosyalar** adımından Word raporunu bir kez yükleyin; **Word raporu*
 **Revizyon nedeni ve CRM:** Kişi eklenip çıkarıldıysa ekranda yazar; "Yeni revizyon eklensin" deyince neden kutusu dolu gelir, düzeltebilirsiniz.
 CRM markası ve lot numarası kutulardan değiştirilir, raporda geçtiği her yere yazılır.
 
+## Ortak çalışma (görevler)
+Görevi açan kişi admin, ölçümü yapan analisttir. Bilgisayarlar ortak bir OneDrive klasörü üzerinden haberleşir.
+
+**Bir kez, admin:** OneDrive'da bir klasör açıp analistlerle düzenleme izniyle paylaşın. **Personel**'e herkesi ekleyin. **Ayarlar > Ortak çalışma**'dan
+o klasörü seçip adınızı seçin. Program içinde EgetestMV klasörünü açar, başka dosyaya dokunmaz. Başka admin de buradan işaretlenir.
+
+**Bir kez, her analist:** Paylaşılan klasörü OneDrive'da kendi dosyalarına kısayol olarak ekleyin, bilgisayara inmesini bekleyin. Programda
+**Ayarlar > Ortak çalışma**'dan aynı klasörü ve adınızı seçin.
+
+**Sonra:** Admin **Görevler > Görev aç** der. Analist **Ölçümü gir** deyip cihaz dosyasını bırakır, **Gönder** der. Admin **İncele** deyip alır ya da
+nedenini yazıp geri gönderir. Görev, Excel kaydedilince tamamlanır. Kişi listeden seçilir, şifre yoktur; imza yerine geçmez.
+
 ## Sorun olursa
 
 Beklenmeyen hatalar `C:\Users\<kullanıcı>\AppData\Roaming\EgetestMV\hata_gunlugu.txt` dosyasına yazılır.
