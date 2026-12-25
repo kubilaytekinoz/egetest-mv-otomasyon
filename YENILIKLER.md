@@ -2,6 +2,10 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.13.0
+- Bakır Excel'i baştan sona denetlendi; programın kopyasında üç yazım hatası düzeltildi: TA1 Grubb High uygunluğu, hacimde atlanan cihaz satırı, kalibrasyonda x(ci). Sonuçlar değişmedi.
+- TA1'de sürüklenince 3,02, 4,02 diye giden Grubbs tablo değeri satırı düzeldi.
+
 ## 3.12.0
 - Havuz suyu bakıra TÜ adımı geldi: analist, gün ve ölçümler; TÜ-ANOVA ve HAM VERİLER kendiliğinden doluyor.
 - TÜ'de ORT, SD, Min ve Max artık girilen son ölçüm satırında bitiyor; analist ya da gün sayısı değişince aralık da değişiyor.

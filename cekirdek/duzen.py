@@ -132,7 +132,26 @@ def duzelt(p, tanim):
     out = []
     for d in tanim.get("duzeltmeler", []):
         s = d["sayfa"]
-        ort = yapi.metin_satiri(p, s, d["capa"][0], d["capa"][1], d["ilk"]) if p.sayfa_var(s) else None
+        if not p.sayfa_var(s):
+            continue
+        if d["tur"] == "yazim":                        # formüldeki yazım hatası: 'desen' bulunursa 'yeni' ile değişir
+            yapi.paylasimli_formulleri_ac(p, s)
+            for (syf, ref), f in Hesaplayici(p.zip_bytes()).formuller.items():
+                yeni = re.sub(d["desen"], d["yeni"], f) if syf == s else f
+                if yeni != f:
+                    p.formul_yaz(s, ref, yeni)
+                    out.append((s, ref))
+            continue
+        if d["tur"] == "satir_kopyala":                # sabit satır başka sabit satırla aynı olmalı (sadece üstü formüllü sütunlar; yandaki tablolar değil)
+            h = Hesaplayici(p.zip_bytes())
+            for (syf, ref), v in list(h.sabitler.items()):
+                m = re.match(r"([A-Z]+)%d$" % d["kaynak_satir"], ref)
+                hedef = "%s%d" % (m.group(1), d["hedef_satir"]) if m else None
+                if m and syf == s and p.formul_mu(s, "%s%d" % (m.group(1), d["kaynak_satir"] - 1)) and _sayi(v) and _sayi(h.sabitler.get((s, hedef))) and h.sabitler[(s, hedef)] != v:
+                    p.yaz(s, hedef, v)
+                    out.append((s, hedef))
+            continue
+        ort = yapi.metin_satiri(p, s, d["capa"][0], d["capa"][1], d["ilk"])
         if ort is None:
             continue
         h = None

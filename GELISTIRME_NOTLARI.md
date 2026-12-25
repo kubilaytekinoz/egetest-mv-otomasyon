@@ -122,6 +122,8 @@ değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri`
 - TÜ: `arayuz/ara_kesinlik_blok.py`. JSON'daki `duzeltmeler` sadece kullanıcının onayladığı formül düzeltmeleridir (`duzen.duzelt`); belge açılırken
   bellekte yapılır, Kaydet'te çalışma dosyasına geçer. Asıl Excel'e yazılmaz.
 - Şablondaki D50:F50'nin gösterilen değerleri 28 ölçümden (n-1 = 27) kalmaydı, 0,203 de oradan. Doğrusu 0,1501; TU RSDPOOL %5,82 yerine %5,00.
+- 3.13.0 denetimi, kullanıcı/kaliteci kararı bekleyenler: örnekleme H23 ve H21 parantezi, 50 mL balon joje değeri 250, LOQ teyitte s olarak 10 ölçümün
+  SD'si, Horwitz'de D2 = 10000 (ppm için 1e6 olmalı, HorRat yaklaşık iki kat büyük), %5,00 TU RSDPOOL'un rapora geçmesi.
 - Geri kazanım kişiye göre: `arayuz/geri_kazanim_kisi.py`. JSON sütunlarında `satir_farki`, `kopya`, `kalici` (`VeriEkrani`).
 - JSON: `imza` (ekranı olmayan sayfalar da tanınsın), `bosalt` (boşaltılacak aralıklar), `kopyalar` (HAM VERİLER), `blok_sutunlari` (yan yana ANOVA).
 - Formül olan giriş hücresine yazılmaz (`VeriEkrani._formullu`). Döngüsel formülün (TÜ ORT..Max, D6:D63) dosyadaki son sonucu korunur.

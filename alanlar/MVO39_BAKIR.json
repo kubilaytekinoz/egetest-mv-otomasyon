@@ -827,7 +827,7 @@
         },
         {
           "tur": "not",
-          "ad": "İki belirsizlik bütçesine de gider. Excel formülü cihaz (spektrofotometre) satırını toplama katmıyor."
+          "ad": "İki belirsizlik bütçesine de gider."
         }
       ]
     },
@@ -1175,6 +1175,34 @@
         "D",
         "F"
       ]
+    },
+    {
+      "_aciklama": "Grubb High uygunluğu Grubb low satırına (C17-9) bakıyordu, hep UYGUN çıkıyordu. AKM'deki gibi kendi satırına (C20) bakar.",
+      "tur": "yazim",
+      "sayfa": "TA1",
+      "desen": "^=IF\\(([A-Z]+)17-9<([A-Z]+)21,",
+      "yeni": "=IF(\\g<1>20<\\g<2>21,"
+    },
+    {
+      "_aciklama": "Grubbs Tablo değeri satırı sürüklenince 2,02 / 3,02 / 4,02 ... olmuş; 18. satırdaki sınırla aynı olmalı. Hesapta kullanılmıyor.",
+      "tur": "satir_kopyala",
+      "sayfa": "TA1",
+      "kaynak_satir": 18,
+      "hedef_satir": 23
+    },
+    {
+      "_aciklama": "Birleşik belirsizlik cihaz (spektrofotometre) satırını katmıyordu; AKM'deki gibi üç satır da katılır.",
+      "tur": "yazim",
+      "sayfa": "hacim belirsizliği",
+      "desen": "^=SQRT\\(\\(G4\\^2\\)\\+\\(G5\\^2\\)\\)$",
+      "yeni": "=SQRT((G4^2)+(G5^2)+(G6^2))"
+    },
+    {
+      "_aciklama": "x(ci) = (absorbans - a) / b olmalı; konsantrasyon sütununu (C) kullanıyordu. Sonuca girmiyor.",
+      "tur": "yazim",
+      "sayfa": "KAL. BEL.",
+      "desen": "^=\\(C(\\d+)-\\$C\\$14\\)/\\$C\\$15$",
+      "yeni": "=(D\\1-$C$14)/$C$15"
     }
   ]
 }

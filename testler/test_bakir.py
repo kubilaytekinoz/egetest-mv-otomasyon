@@ -44,6 +44,9 @@ orj = hs(BAKIR)
 # kullanıcının onayladığı düzeltmeler: ORT..Max son ölçüm satırında biter, elle yazılmış toplam formül olur
 DUZELEN = {("TÜ", "%s%d" % (c, 27 + i)): "=%s(%s6:%s26)" % (f, c, c) for c in "DEF" for i, f in enumerate(("AVERAGE", "STDEV", "MIN", "MAX"))}
 DUZELEN[("TÜ", "D53")] = "=SUM(D50:F50)"
+DUZELEN[("hacim belirsizliği", "G7")] = "=SQRT((G4^2)+(G5^2)+(G6^2))"
+DUZELEN.update({("KAL. BEL.", "E%d" % r): "=(D%d-$C$14)/$C$15" % r for r in range(19, 27)})
+DUZELEN.update({("TA1", c + "22"): '=IF(%s20<%s21,"UYGUN","UYGUN DEĞİL")' % (c, c) for c in "CDEFGHIJK"})
 BEKLENEN = {**orj.formuller, **DUZELEN}
 
 
@@ -86,7 +89,7 @@ h = hs(yol)
 kontrol("kayıt ayrı klasörde", os.path.abspath(yol) != os.path.abspath(BAKIR) and yol.startswith(G), os.path.relpath(yol, G))
 kontrol("formüller birebir aynı", h.formuller == BEKLENEN, len(h.formuller))
 f = [(k, v, h.sabitler.get(k)) for k, v in orj.sabitler.items() if not yakin(v, h.sabitler.get(k))] + [k for k in h.sabitler if k not in orj.sabitler]
-f = [x for x in f if x[0] != ("TÜ", "D53")]
+f = [x for x in f if x[0] != ("TÜ", "D53") and not (x[0][0] == "TA1" and x[0][1][1:] == "23" and x[2] == 2.02)]
 kontrol("sabitler birebir aynı (ANOVA dahil)", not f, f[:6])
 
 
@@ -98,6 +101,9 @@ def onbellek(y):
 
 a, b = onbellek(BAKIR), onbellek(yol)
 f = {k: (a[k], b.get(k)) for k in a if not yakin(a[k], b.get(k))}
+kontrol("kalibrasyonda x(ci) konsantrasyona yakın çıkıyor", all(abs(b[("KAL. BEL.", "E%d" % r)] - b[("KAL. BEL.", "C%d" % r)]) < .05 for r in range(19, 27)))
+kontrol("hacim sonucu pratikte aynı", abs(b[("hacim belirsizliği", "G7")] - a[("hacim belirsizliği", "G7")]) < 1e-7)
+f = {k: v for k, v in f.items() if k[0] not in ("KAL. BEL.", "hacim belirsizliği") and k not in (("BELİRSİZLİK", "D12"), ("BELİRSİZLİK-ÖRN YOK", "D11")) and not (k[0] == "TA1" and k[1][1:] == "23")}
 # Dosyadaki D50:F50 eski kalmış (28 ölçümlük n-1 = 27 ile); formüller yeniden hesaplanınca TU RSDPOOL %5,82 yerine %5,00 olur
 kontrol("sadece TU RSDPOOL ve ona bağlı sonuçlar değişti", set(f) == {("TÜ", x) for x in ("D50", "E50", "F50", "D53", "D54", "D55", "D56")} | {("BELİRSİZLİK", x) for x in ("D7", "D14", "D15")}
         | {("BELİRSİZLİK-ÖRN YOK", x) for x in ("D7", "D13", "D14")} and abs(f[("TÜ", "D55")][1] - .0500094) < 1e-6, sorted(f))
@@ -122,7 +128,7 @@ kontrol("LOQ formülleri aynı", h.formuller == BEKLENEN)
 # ---- TA1: sınırı aşan değer yakalanıyor (Excel'deki Grubb High kararı başka hücreye bakıyor) ----
 eski = ta.veri[(0, 0)][0]
 ta.veri[(0, 0)][0] = .9; ta.sonuclari_yenile(); bekle(2)
-kontrol("uç değer 'uygun' sayılmıyor", ta._kart_durumu(0, 0) == "degil" and ta._asiyor("C", next(i for i in ta.istatistikler if i["ad"] == "Grubb High")))
+kontrol("uç değer 'uygun' sayılmıyor", ta._kart_durumu(0, 0) == "degil" and "DEĞİL" in s.belgeler["mv"].deger("TA1", "C22"))
 ta.veri[(0, 0)][0] = eski
 
 # ---- analist sayısı: 4, sonra 2 ----
