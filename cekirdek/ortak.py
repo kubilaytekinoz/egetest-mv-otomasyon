@@ -6,7 +6,7 @@
 # her şey seçilen klasörün içindeki tek bir "EgetestMV" klasöründen geçer:
 #
 #   EgetestMV\
-#       kisiler.json                       kişiler ve kimin admin olduğu            (admin yazar)
+#       kisiler.json                       kişiler, kullanıcı adları, admin mi      (admin yazar)
 #       gorevler\<görev no>\
 #           gorev.json                     metot, adım, kişi, son tarih, not        (admin, bir kez)
 #           gonderim-<zaman>.json          ölçümler ve not                          (analist, bir kez)
@@ -19,6 +19,7 @@
 # ---------------------------------------------------------------------------
 import datetime as dt
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -71,6 +72,24 @@ def kurulu(yol):
     return os.path.isfile(os.path.join(yol, "kisiler.json"))
 
 
+# ---------------------------------------------------------------------------
+# Giriş. Şifrenin kendisi saklanmaz, özeti saklanır. Bu sade bir giriştir: kimin ne gönderdiği belli olsun diye. Klasörü açabilen
+# biri dosyaları yine görebilir; asıl koruma OneDrive'daki paylaşım iznidir.
+# ---------------------------------------------------------------------------
+def sade_ad(ad):
+    """'Çağrı ' ile 'cagri' aynı kullanıcı adı sayılır"""
+    return ad.strip().replace("İ", "i").replace("I", "ı").lower().translate(str.maketrans("çğıöşü", "cgiosu")).replace(" ", "")
+
+
+def sifre_ozeti(sifre, tuz=None):
+    tuz = tuz or os.urandom(12).hex()
+    return "%s$%s" % (tuz, hashlib.pbkdf2_hmac("sha256", sifre.encode("utf-8"), bytes.fromhex(tuz), 200000).hex())
+
+
+def sifre_dogru(sifre, ozet):
+    return bool(ozet) and hmac.compare_digest(sifre_ozeti(sifre, ozet.split("$")[0]), ozet)
+
+
 class Ortak:
     def __init__(self, yol):
         self.yol = yol                                  # ...\EgetestMV
@@ -89,6 +108,34 @@ class Ortak:
         os.makedirs(self.gorev_kok, exist_ok=True)
         json_yaz(os.path.join(self.yol, "kisiler.json"), {"surum": 1, "kisiler": kisiler})
 
+    def giris(self, kullanici, sifre):
+        """Doğruysa kişi, değilse None. Klasör okunamıyorsa OSError."""
+        kisiler = self.kisiler()
+        if kisiler is None:
+            raise OSError("Ortak klasöre ulaşılamıyor")
+        k = next((k for k in kisiler if k.get("kullanici") and k["kullanici"] == sade_ad(kullanici)), None)
+        return k if k and sifre_dogru(sifre, k.get("sifre")) else None
+
+    def giris_ver(self, kisa, kullanici, sifre, admin):
+        """Kişinin kullanıcı adı, şifresi (boşsa eskisi kalır) ve adminliği. Olmazsa ValueError."""
+        kisiler, ad = self.kisiler(), sade_ad(kullanici)
+        k = next((k for k in kisiler or [] if k["kisa"] == kisa), None)
+        if k is None:
+            raise ValueError("Kişi ortak listede bulunamadı. OneDrive'ın açık olduğuna bakıp yeniden deneyin.")
+        if not ad:
+            raise ValueError("Kullanıcı adını yazın.")
+        if any(x.get("kullanici") == ad and x is not k for x in kisiler):
+            raise ValueError("%s kullanıcı adı başka birinde var." % ad)
+        if len(sifre) < 4 and (sifre or not k.get("sifre")):
+            raise ValueError("Şifre en az 4 karakter olmalı.")
+        if not admin and not any(x.get("admin") and x.get("sifre") for x in kisiler if x is not k):
+            raise ValueError("En az bir admin kalmalı.")
+        k.update(kullanici=ad, admin=bool(admin))
+        if sifre:
+            k["sifre"] = sifre_ozeti(sifre)
+        self.kisileri_yaz(kisiler)
+        return k
+
     def personeli_aktar(self, personel, silinen=()):
         """Adminin Personel listesindeki değişiklik herkese gitsin. Kimse kendiliğinden silinmez; admin işareti korunur."""
         eski = self.kisiler()
@@ -96,7 +143,7 @@ class Ortak:
             return                                      # klasöre şu an ulaşılamıyor; üstüne boş liste yazılmasın
         yeni = {k["kisa"]: dict(k) for k in eski if k["kisa"] not in silinen or k.get("admin")}
         for p in personel:
-            yeni[p["kisa"]] = {"ad": p["ad"], "kisa": p["kisa"], "admin": bool(yeni.get(p["kisa"], {}).get("admin"))}
+            yeni[p["kisa"]] = {"admin": False, **yeni.get(p["kisa"], {}), "ad": p["ad"], "kisa": p["kisa"]}      # giriş bilgisi korunur
         yeni = sorted(yeni.values(), key=lambda k: tr_sira(k["ad"]))
         if yeni != eski:
             self.kisileri_yaz(yeni)

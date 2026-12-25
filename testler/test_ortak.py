@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton
-from arayuz import ana_pencere as ap, ayarlar_ekrani as ae, cihaz_penceresi as cp, gorevler as gv, metot_sayfasi as ms
+from arayuz import ana_pencere as ap, ayarlar_ekrani as ae, cihaz_penceresi as cp, giris_ekrani as gr, gorevler as gv, metot_sayfasi as ms
 from arayuz.parcalar import fontlari_yukle
 from arayuz.stil import QSS
 from cekirdek import metotlar as M, ortak as o
@@ -70,9 +70,33 @@ met = M.metot_olustur("Bakır", None, "Su"); met.sablon_yukle("mv", os.environ["
 pa = ap.AnaPencere(aa); pa.resize(1366, 860); pa.show(); bekle()
 kontrol("ortak klasör yokken program eskisi gibi", pa.gorev_dugme.isHidden() and pa._tepsi is None and not pa._nobet.isActive() and app.quitOnLastWindowClosed())
 QFileDialog.getExistingDirectory = staticmethod(lambda *a, **k: BULUT)
-otomatik(gv.KisiSecme, lambda p: (p.kutu.setCurrentIndex(p.kutu.findData("AB")), setattr(p, "secilen", True)), "p_kisi.png")
+
+def kur(p):
+    p.ad.setCurrentText("Tülin Çağ"); kontrol("kullanıcı adı önerildi", p.kullanici.text() == "tulin", p.kullanici.text())
+    p.sifre.setText("12"); p.tamam.click(); kontrol("kısa şifre kabul edilmiyor", p.uyari.isVisible() and not p.secilen, p.uyari.text())
+    p.ad.setCurrentText("Admin Bir"); p.kullanici.setText("Admın"); p.sifre.setText("1234"); p.tamam.click()
+otomatik(gr.IlkKurulum, kur, "p_kisi.png")
+
+
+def gir(p, ad, sifre, hatirla=False):
+    p.giris.kullanici.setText(ad); p.giris.sifre.setText(sifre); p.giris.hatirla.setChecked(hatirla); p.giris.gir_dugme.click(); bekle()
 pa._sec(None); pa.ayarlar_ekrani._ortak_sec(); bekle()
 kontrol("EgetestMV açıldı, başka dosyaya dokunulmadı", sorted(os.listdir(BULUT)) == ["Başka işler", "EgetestMV"] and open(os.path.join(BULUT, "Başka işler", "liste.txt")).read() == "dokunma")
+kontrol("önce giriş ekranı", pa.kapi.currentWidget() is pa.giris and not pa._nobet.isActive()); pa.grab().save(os.path.join(G, "giris.png"))
+gir(pa, "admin", "9999"); kontrol("yanlış şifre", pa.kapi.currentWidget() is pa.giris and "yanlış" in pa.giris.uyari.text())
+gir(pa, "ADMIN", "1234"); kontrol("doğru şifre, büyük harfle de", pa.kapi.currentIndex() == 0 and pa.yigin.currentWidget() is pa.gorev_ekrani)
+kisiler_json = open(os.path.join(BULUT, "EgetestMV", "kisiler.json"), encoding="utf-8").read(); kontrol("şifrenin kendisi dosyada yok", "1234" not in [x.get("sifre") for x in json.loads(kisiler_json)["kisiler"]] and "pbkdf2" not in kisiler_json)
+def ver(ad, sifre, admin=False, resim=None):
+    def is_(p):
+        p.kullanici.setText(ad); p.sifre.setText(sifre); p.admin.setChecked(admin); p.tamam.click()
+    otomatik(gr.GirisBilgisi, is_, resim)
+pa._sec("__personel__"); kontrol("Personel'de şifre verilebiliyor", len(dugme(pa.personel_ekrani, "Şifre ver")) == 2 and len(dugme(pa.personel_ekrani, "Giriş bilgisi")) == 1)
+kisi = lambda k: next(x for x in pa.gorev_ekrani.kisiler if x["kisa"] == k)
+son = {}
+ver("admin", "5555", resim="p_giris.png"); pa._giris_ver(kisi("Aİ")); kontrol("aynı kullanıcı adı verilemiyor", not kisi("Aİ").get("sifre"))
+ver("iki", "2222"); pa._giris_ver(kisi("Aİ")); ver("uc", "3333"); pa._giris_ver(kisi("AÜ"))
+ver("admin", "", False); pa._giris_ver(kisi("AB")); kontrol("son admin kendini çıkaramıyor", kisi("AB")["admin"])
+bekle(); pa.grab().save(os.path.join(G, "personel.png")); pa._sec(None)
 kontrol("kuran admin, Görevler göründü", pa.gorev_ekrani.admin_mi() and not pa.gorev_dugme.isHidden() and not pa.yeni_dugme.isHidden())
 pa.grab().save(os.path.join(G, "ayar.png"))
 
@@ -87,8 +111,7 @@ kontrol("iki kişiye iki görev", [(g["kisa"], g["durum"]) for g in pa.gorev_ekr
 # ---- analistin bilgisayarı ----
 os.environ["EGETEST_MV_VERI"] = B
 ab = Ayarlar(); pb = ap.AnaPencere(ab); pb.resize(1200, 760); pb.show(); bildirim = []; pb.bildir = lambda y: bildirim.append(y)
-otomatik(gv.KisiSecme, lambda p: (p.kutu.setCurrentIndex(p.kutu.findData("Aİ")), setattr(p, "secilen", True)))
-pb.ayarlar_ekrani._ortak_sec(); bak(pb)
+pb.ayarlar_ekrani._ortak_sec(); bekle(); gir(pb, "iki", "2222", True); bak(pb)
 kontrol("analist sadece kendi işini görüyor", pb.yeni_dugme.isHidden() and pb.personel_dugme.isHidden() and pb.gorev_ekrani.ac_dugme.isHidden() and pb.gorev_dugme.text() == "Görevler (1)"
         and len(dugme(pb.gorev_ekrani, "Ölçümü gir")) == 1 and pb.yigin.currentWidget() is pb.gorev_ekrani, pb.gorev_dugme.text())
 kontrol("bildirim geldi, bir kez", bildirim == [["Yeni görev: Bakır, LOQ"]], bildirim); bak(pb); kontrol("aynı bildirim tekrar gelmiyor", len(bildirim) == 1)
@@ -156,10 +179,17 @@ open(os.path.join(y["klasor"], "karar-20260101-000000-000-BILGISAYAR.json"), "w"
 kontrol("yarım inen dosya ve çakışma kopyası sayılmıyor", next(g for g in ort.gorevler() if g["no"] == y["no"])["durum"] == "bekliyor" and len(ort.gorevler()) == n)
 os.environ["EGETEST_MV_VERI"] = A; personel_ekle(aa, "Yeni Gelen", "YG"); pa._personel_degisti(); bekle()
 kontrol("yeni personel ortak listeye gitti, admin aynı", [(k["kisa"], bool(k["admin"])) for k in ort.kisiler()] == [("AB", True), ("Aİ", False), ("AÜ", False), ("YG", False)], ort.kisiler())
-pa.ayarlar_ekrani._admin_yap("Aİ", True); os.environ["EGETEST_MV_VERI"] = B; bak(pb)
+ver("iki", "", True); pa._giris_ver(kisi("Aİ")); os.environ["EGETEST_MV_VERI"] = B; bak(pb)
 kontrol("admin yapılan kişi admin görünümüne geçti", pb.gorev_ekrani.admin_mi() and not pb.yeni_dugme.isHidden())
 os.rename(BULUT, BULUT + "_"); bak(pb); kontrol("klasör kapalıyken söylüyor, liste durmuyor", "ulaşılamıyor" in pb.gorev_ekrani.uyari.text() and pb.gorev_ekrani.gorevler); os.rename(BULUT + "_", BULUT)
 bak(pb); kontrol("klasör gelince düzeldi", pb.gorev_ekrani.uyari.isHidden())
+
+# ---- oturum ----
+pc = ap.AnaPencere(Ayarlar()); bekle(3); kontrol("oturumu açık bırakan şifresiz giriyor", pc.kapi.currentIndex() == 0 and pc.gorev_ekrani.ben()["kisa"] == "Aİ"); pc._nobet.stop(); pc._nobetci.wait(5000)
+os.environ["EGETEST_MV_VERI"] = A; ver("iki", "7777", False); pa._giris_ver(kisi("Aİ")); os.environ["EGETEST_MV_VERI"] = B
+pb._ortaga_bak(); pb._nobetci.wait(5000); bekle(4); kontrol("şifresi değişen yeniden giriyor", pb.kapi.currentIndex() == 1 and "değişti" in pb.giris.uyari.text())
+gir(pb, "iki", "2222"); kontrol("eski şifre geçmiyor", pb.kapi.currentIndex() == 1); gir(pb, "iki", "7777"); kontrol("yeni şifre geçiyor", pb.kapi.currentIndex() == 0 and pb._analist_mi())
+pb.oturum_dugme.click(); bekle(3); kontrol("çıkış yapılınca giriş ekranı", pb.kapi.currentIndex() == 1 and not pb._nobet.isActive()); gir(pb, "iki", "7777")
 
 # ---- saatin yanı ----
 class Tepsi:

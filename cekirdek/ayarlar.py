@@ -92,7 +92,8 @@ VARSAYILAN = {
     "personel": [],
     # Ortak çalışma (cekirdek/ortak.py): boşsa program tek başına çalışır
     "ortak_klasor": "",          # ...\\OneDrive\\...\\EgetestMV
-    "ortak_kisi": "",            # bu bilgisayarı kullananın kısaltması
+    "ortak_kisi": "",            # giriş yapmış kişinin kısaltması
+    "ortak_oturum": None,        # "oturumum açık kalsın" denmişse {"kisa", "sifre" (özet)}; şifre değişince geçersiz olur
     "ortak_gorulen": [],         # bildirimi gösterilmiş olaylar
     "arka_plan": True,           # pencere kapatılınca saatin yanında açık kalsın (sadece ortak çalışmada)
     # Eski sürümden (2.0.0) kalan tek-metot şablon bilgisi; açılışta "AKM" metoduna taşınır.

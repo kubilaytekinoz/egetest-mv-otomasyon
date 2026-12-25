@@ -75,14 +75,15 @@ CRM markası ve lot numarası kutulardan değiştirilir, raporda geçtiği her y
 ## Ortak çalışma (görevler)
 Görevi açan kişi admin, ölçümü yapan analisttir. Bilgisayarlar ortak bir OneDrive klasörü üzerinden haberleşir.
 
-**Bir kez, admin:** OneDrive'da bir klasör açıp analistlerle düzenleme izniyle paylaşın. **Personel**'e herkesi ekleyin. **Ayarlar > Ortak çalışma**'dan
-o klasörü seçip adınızı seçin. Program içinde EgetestMV klasörünü açar, başka dosyaya dokunmaz. Başka admin de buradan işaretlenir.
+**Bir kez, admin:** OneDrive'da bir klasör açıp analistlerle düzenleme izniyle paylaşın. Programda **Ayarlar > Ortak çalışma**'dan o klasörü seçin,
+kullanıcı adınızı ve şifrenizi belirleyin. Program içinde EgetestMV klasörünü açar, başka dosyaya dokunmaz. Giriş yapıp **Personel**'den herkesi ekleyin
+ve **Şifre ver** ile kullanıcı adı ve şifre verin. Başka admin de oradan işaretlenir.
 
 **Bir kez, her analist:** Paylaşılan klasörü OneDrive'da kendi dosyalarına kısayol olarak ekleyin, bilgisayara inmesini bekleyin. Programda
-**Ayarlar > Ortak çalışma**'dan aynı klasörü ve adınızı seçin.
+**Ayarlar > Ortak çalışma**'dan aynı klasörü seçin, adminin verdiği bilgilerle girin.
 
 **Sonra:** Admin **Görevler > Görev aç** der. Analist **Ölçümü gir** deyip cihaz dosyasını bırakır, **Gönder** der. Admin **İncele** deyip alır ya da
-nedenini yazıp geri gönderir. Görev, Excel kaydedilince tamamlanır. Kişi listeden seçilir, şifre yoktur; imza yerine geçmez.
+nedenini yazıp geri gönderir. Görev, Excel kaydedilince tamamlanır. Şifresini unutana admin Personel'den yenisini verir.
 
 ## Sorun olursa
 

@@ -176,7 +176,8 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - `cekirdek/ortak.py` dosya düzeni ve durumlar, `arayuz/gorevler.py` ekranlar, `ana_pencere.py` nöbet (20 sn), bildirim ve saatin yanındaki simge.
 - Her dosya bir kez, tek kişi tarafından yazılır; değiştirilmez, silinmez. Bu yüzden OneDrive'da çakışma olmaz. Sunucuya geçilirse sadece `Ortak` sınıfı değişir.
 - Yeni adım eklemek: `ortak.ADIMLAR` + `metot_sayfasi.gorevden_al` + `cihaz_dosyalari` (şimdilik sadece LOQ).
-- Rol sadece görünümdür, güvenlik değildir: kişi listeden seçilir.
+- Giriş `arayuz/giris_ekrani.py`. `kisiler.json`'da şifrenin özeti durur (PBKDF2), kendisi durmaz; koda hazır kullanıcı / şifre yazılmaz (depo herkese açık).
+  Kimin ne gönderdiği belli olsun diyedir, dosyaları korumaz: klasörü açabilen görebilir.
 
 ## Klasör düzeni
 

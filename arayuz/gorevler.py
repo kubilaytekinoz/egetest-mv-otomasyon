@@ -315,7 +315,8 @@ class GorevAcma(_Pencere):
         k.setVerticalSpacing(8)
         self.kutular = {}
         for i, p in enumerate(ekran.kisiler):
-            x = QCheckBox(p["ad"])
+            x = QCheckBox(p["ad"] + ("" if p.get("sifre") else " (şifresi yok)"))
+            x.setToolTip("" if p.get("sifre") else "Önce Personel sayfasından kullanıcı adı ve şifre verin")
             x.toggled.connect(self._bak)
             k.addWidget(x, i // 2, i % 2)
             self.kutular[p["kisa"]] = x
@@ -552,25 +553,3 @@ class Inceleme(_Pencere):
             self.kok.addWidget(_etiket("Cihaz dosyası: %s" % ", ".join(d["ad"] for d in dosyalar), "ipucu"))
         self.dugmeler([("Kapat", None, "ikinciDugme")] if sadece_bak else
                       [("Vazgeç", None, "ikinciDugme"), ("Geri gönder", "geri", "ikinciDugme"), ("Al", "al", "anaDugme")])
-
-
-class KisiSecme(_Pencere):
-    """Bu bilgisayarı kim kullanıyor?"""
-
-    def __init__(self, ust, baslik, metin, kisiler, onay):
-        super().__init__(ust, baslik, metin)
-        self.kutu = QComboBox()
-        self.kutu.addItem("Seçin", None)
-        for k in kisiler:
-            self.kutu.addItem(k["ad"], k["kisa"])
-        self.kutu.setFixedHeight(34)
-        self.kok.addWidget(self.kutu)
-        d = self.dugmeler([("Vazgeç", None, "ikinciDugme"), (onay, True, "anaDugme")])
-        d.setEnabled(False)
-        self.kutu.currentIndexChanged.connect(lambda i: d.setEnabled(i > 0))
-
-    @classmethod
-    def sor(cls, *a):
-        p = cls(*a)
-        p.exec()
-        return p.kutu.currentData() if p.secilen else None
