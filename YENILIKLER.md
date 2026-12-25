@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.9.0
+- Ortak Excel kalktı: her metot kendi Excel'i, kartı ve Word'üyle açılıyor. Dosyalar "Yeni metot" penceresinde seçiliyor.
+- Yeni metotta Excel'deki ölçümler kalabiliyor ya da analistlerle birlikte boşaltılabiliyor.
+- Program Excel'in düzenini tanıyor; tanımadığı bir Excel'i yanlış hücrelere yazmamak için almıyor ve hangi sayfaların farklı olduğunu söylüyor.
+
 ## 3.8.2
 - Analistin yanındaki ⋯ menüsüne "Yerine başkasını yaz" geldi: TA1, TÜ ve Geri kazanım'da birlikte değişir, ölçümler isterseniz kalır isterseniz boşalır.
 

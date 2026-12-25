@@ -261,27 +261,27 @@ def listeden_iste(ust, baslik, metin, liste, secili=""):
     return k.currentText() if p.secilen else None
 
 
-def ortak_yukle(ust, ayarlar, rol="mv"):
-    """Ortak M.V. Excel'ini (ya da rol='kk' ise kalite kontrol kartını) seçtirip saklar; başarılıysa True."""
+def dosya_sec(ust, rol, baslangic=""):
+    """Metodun dosyasını seçtirir, şifreliyse şifresini sorar. Döner: (yol, şifre) ya da None (vazgeçildi)"""
     import os
     from PySide6.QtWidgets import QFileDialog
-    from cekirdek.metotlar import SifreGerekli
-    from cekirdek.ortak import ortak_kaydet
-    k = os.path.dirname((ayarlar["ortak_" + rol] or {}).get("orijinal", ""))
-    yol, _ = QFileDialog.getOpenFileName(ust, "Ortak metot validasyon Excel'ini seçin" if rol == "mv" else "Ortak kalite kontrol kartını seçin", k if os.path.isdir(k) else "",
-                                         "Excel (*.xlsx *.xlsm)")
+    from cekirdek.metotlar import ROL_ADLARI
+    from motor.xlsx_paket import sifre_coz
+    yol, _ = QFileDialog.getOpenFileName(ust, "%s seçin" % ROL_ADLARI[rol], baslangic,
+                                         "Word (*.docx)" if rol == "word" else "Excel (*.xlsx *.xlsm)")
     if not yol:
-        return False
-    sifre = None
+        return None
+    yol, sifre = os.path.normpath(yol), None
     while True:
         try:
-            ortak_kaydet(ayarlar, os.path.normpath(yol), sifre, rol=rol)
-            return True
-        except SifreGerekli:
-            sifre = metin_iste(ust, "Şifreli dosya", "%s%s şifreli. Şifreyi bir kez girin; bu bilgisayarda saklanır."
+            with open(yol, "rb") as f:
+                sifre_coz(f.read(), [sifre] if sifre else [])
+            return yol, sifre
+        except OSError:
+            uyar(ust, "Dosya açılamadı", "%s okunamadı." % os.path.basename(yol))
+            return None
+        except ValueError:
+            sifre = metin_iste(ust, "Şifreli dosya", "%s%s şifreli. Şifreyi bir kez girin; bu bilgisayarda saklanır, bir daha sorulmaz."
                                % ("Şifre tutmadı, tekrar deneyin. " if sifre else "", os.path.basename(yol)), gizli=True, onay="Aç")
             if sifre is None:
-                return False
-        except Exception as h:
-            uyar(ust, "Dosya yüklenemedi", str(h))
-            return False
+                return None

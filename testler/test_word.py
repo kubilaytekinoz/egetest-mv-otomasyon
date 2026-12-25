@@ -150,7 +150,7 @@ kontrol("beş kişilik rapor", not uyarilar and len(t[3]) == 16 and "Umut IKİ (
 kontrol("operatör sayısı 5", sum(d[2] == "5" for d in e._son_ozet["degisen"]) == 4, e._son_ozet["degisen"])
 wd.sifre = None; wd.kaydet(os.path.join(G, "bes.docx"))
 # ---- eksik Excel ----
-yeni = M.metot_olustur("Boş", None, "Atıksu"); yeni.ortaktan_basla(ay, [10, 50, 100]); yeni.sablon_yukle("word", WORD, WSIFRE)
+yeni = M.metot_olustur("Boş", None, "Atıksu"); yeni.sablon_yukle("mv", SABLON); yeni.olcumleri_bosalt(); yeni.sablon_yukle("word", WORD, WSIFRE)
 s2 = ms.MetotSayfasi(yeni, ay); s2.resize(1200, 700); s2.show(); bekle()
 e2 = next(x["w"] for x in s2.adimlar if x["ad"] == "Word raporu"); e2.hazirla()
 kontrol("boş Excel'le rapor hazırlanmaz", uyarilar and "hesaplanmamış" in uyarilar[-1][1] and not os.path.exists(rapor.rapor_yolu(yeni, ay)), uyarilar[-1:])

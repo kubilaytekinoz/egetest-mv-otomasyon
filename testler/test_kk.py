@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 from arayuz import ana_pencere as ap, kk_ekrani as kke, metot_sayfasi as ms
 from arayuz.parcalar import fontlari_yukle
 from arayuz.stil import QSS
-from cekirdek import metotlar as M, ortak
+from cekirdek import metotlar as M, duzen
 from cekirdek.ayarlar import Ayarlar
 from cekirdek.personel import personel_ekle
 from motor.xlsx_paket import XlsxPaket
@@ -36,6 +36,12 @@ def paket(yol):
     return XlsxPaket(yol, [SIFRE])
 
 
+def baska_derisim(hedef, d):
+    """Şablonun derişim başlıkları değişmiş kopyası: başka bir metodun kendi Excel'i yerine geçer"""
+    p = XlsxPaket(SABLON); duzen.derisimleri_yaz(p, d); p.kaydet(hedef)
+    return hedef
+
+
 def eksen(yol):
     c = paket(yol).parcalar["xl/charts/chart1.xml"].decode()
     return [float(x) for x in re.findall(r'<c:max val="([^"]+)"/><c:min val="([^"]+)"/>', c)[0]] + re.findall(r'"minMax"/><c:max val="(\d+)"/></c:scaling>', c)
@@ -49,7 +55,6 @@ akm.sablon_yukle("mv", SABLON); akm.sablon_yukle("kk", KK, SIFRE)
 w = ap.AnaPencere(ay); w.resize(1366, 768); w.show(); bekle()
 s = w._aktif_sayfa(); L = s.veri_ekranlari; tu, kk = L[3], L[8]
 ork = Hesaplayici(paket(KK).zip_bytes())
-kontrol("iki ortak dosya da benimsendi", ortak.ortak_yolu(ay) and ortak.ortak_yolu(ay, "kk"))
 kontrol("kart okundu, TÜ ile aynı", len(kk.referans) == 21 and kk.fark is None and not kk.sonraki and kk.durum() == ("uygun", "21 değer, 1 tanesi uyarı bölgesinde"), kk.durum())
 s._goster(kk); bekle(); w.grab().save(os.path.join(G, "kart.png"))
 kontrol("açınca değişiklik oluşmuyor", not s.degisiklik_var)
@@ -119,12 +124,11 @@ ay["kayit_sekli"] = "uzerine_yaz"; s.ekranlari_kur(); bekle()
 class Sahte(ap.YeniMetotPenceresi):
     def exec(self):
         self.ad.setText("Florür"); self.kategori.setCurrentText("Su")
-        for k, x in zip(self.derisimler, ("0,1", "0,5", "2")):
-            k.setText(x)
+        self.dosya_koy("mv", baska_derisim(os.path.join(G, "florur.xlsx"), [.1, .5, 2])); self.dosya_koy("kk", KK, SIFRE); self.bosalsin.setChecked(True)
         return QDialog.Accepted
 ap.YeniMetotPenceresi = Sahte
 w.yeni_metot(); bekle(); s = w._aktif_sayfa(); L = s.veri_ekranlari
-kontrol("yeni metot kartıyla geldi", s.metot.ad == "Florür" and len(L) == 9 and L[8].durum()[0] == "bos" and L[8].gercek.text() == "0,5" and L[8].deney.text() == "Florür", L[8].durum())
+kontrol("yeni metot kartıyla geldi", s.metot.ad == "Florür" and len(L) == 9 and L[8].durum()[0] == "bos" and L[8].gercek.text() == "0,5", L[8].durum())
 h = Hesaplayici(paket(s.metot.sablon_yolu("kk")).zip_bytes())
 kontrol("boş kartta eski veri yok, formüller aynı", h.formuller == ork.formuller and all(h.sabitler.get(("veriler", "%s%d" % (c, r))) is None for c in "BLM" for r in range(9, 90)))
 s._goster(L[8]); bekle(); w.grab().save(os.path.join(G, "bos.png"))
@@ -143,7 +147,7 @@ kontrol("grafik ekseni 0,5 civarına geldi", eksen(y2)[1] < .49 and .51 < eksen(
 ms.metin_iste = lambda *a, **k: "Florür (KMVÖ12)"
 s._yeniden_adlandir(); s.ekranlari_kur(); bekle()
 kontrol("ad değişince iki dosya da taşındı", len(s.veri_ekranlari[8].referans) == 21 and sorted(os.listdir(os.path.join(ay["kayit_klasoru"], "Florür (KMVÖ12)"))) ==
-        ["Florür (KMVÖ12) - kalite kontrol kartı.xlsx", "Florür (KMVÖ12) - metot validasyon.xlsx"])
+        sorted(["florur.xlsx", os.path.basename(KK)]))
 
 # ---- kart Excel'de açıksa: M.V. kaydedilir, kart bekler ----
 b = s.belgeler["kk"]; asil = b.kaydet

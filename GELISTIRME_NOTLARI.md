@@ -87,7 +87,7 @@ Hangi bilgisayarda çalışırsanız çalışın `git pull` ile güncel hali gel
 - Grubbs tablo değeri (2,02) n = 7 için sabit yazılmış (B18, B21...).
 - Dokunulmayan hücreler dosyadaki tam değeriyle kalır (10,450000000000044 yuvarlanmaz).
 
-**Analistsiz başlangıç (3.8.1)**: temiz kopyada kısaltmalar silinir, hücre biçimleri ilk analistinki olur (`ortak.analistleri_bosalt`).
+**Analistsiz başlangıç (3.8.1)**: temiz kopyada kısaltmalar silinir, hücre biçimleri ilk analistinki olur (`duzen.analistleri_bosalt`).
 Eklenen kişi, listesi aynı ve ölçümü boş olan diğer adımlara da eklenir (`_ayni_adimlar`). Kaydı olan eski metotlara dokunulmaz.
 
 **TA1'de kişinin tarihi (3.8.0)**: 4. satırda (TA-ANOVA'da 3.) analist sütununun üstündeki tarih kişiye aittir; ekleme, çıkarma ve sıra
@@ -110,14 +110,12 @@ değişiminde kişiyle birlikte taşınır (`kisi_tarih`, JSON'da `tarih_satiri`
 - Depo herkese açık olduğu için anahtar gerekmez. Depo gizli yapılırsa güncelleme çalışmaz.
 - Koda şifre, personel ya da tesis adı YAZILMAZ (açıklama satırlarına da). Test: `testler/test_guncelleme.py`.
 
-**Ortak M.V. Excel'i (3.5.0)**
-- MVÖ Excel'i bütün metotlarda aynı: bir kez yüklenir (`cekirdek/ortak.py`, AppData\\Roaming\\EgetestMV\\ortak). Yeni metot onun temiz kopyasıyla başlar.
-- Temizlenen: ölçümler, tarihler, LOQ personeli, numune/spike, cihaz değerleri, örnekleme, tartımlar, ANOVA çıktıları. Formül ve sınırlara dokunulmaz.
-- Derişimler (TA1, TÜ, ANOVA başlıkları) metoda göre yazılır; bunlar sadece yazı, formüle girmiyor. Birim şimdilik sadece mg/L.
-- Daha önce AKM'ye yüklenen Excel kendiliğinden ortak dosya olur. Kayıt adı: `<metot adı> - metot validasyon.xlsx`.
-- En az 2 analist (`ANALIST_EN_AZ`). Test: `testler/test_ortak.py`.
-- **Kalite birimine sorulacak:** %RSD sınırı 7,3 (AOAC, 10 ppm) formülün içinde sabit; başka derişimlerde tablo değeri farklı (1 ppm: 11 ; 100 ppm: 5,3).
-- Orijinal dosyada TÜ!D20 = 51,05 ama TÜ-ANOVA!H7 = 51,30; program kaydedince ANOVA'ya TÜ'deki değer yazılır.
+**Her metot kendi Excel'iyle (3.9.0)** (`cekirdek/duzen.py`)
+- 3.5-3.8'deki ortak Excel fikri kalktı; metotların Excel'leri birbirinden farklı (sayfa adları, yerleşim, ek belirsizlikler).
+- `duzen_bul`: Excel, alanlar/*.json düzenlerinden hangisine uyuyor? Sayfa adı, aranan satırlar (ORT) ve sonuç hücrelerinin formül olması denetlenir.
+  Yeni düzen = alanlar/ içine yeni JSON. Tanınmayan Excel alınmaz.
+- Yeni metot penceresinde ölçümler kalır ya da boşaltılır (`Metot.olcumleri_bosalt`). Eski metotlar olduğu gibi çalışır.
+- En az 2 analist (`ANALIST_EN_AZ`). Test: `testler/test_duzen.py`.
 
 **Pencere ve dosya güvenliği (3.4.0)**
 - arayuz/pencere.py: ana ekranda açılış, boyut hatırlama, tek pencere (QLocalServer), tekerlek süzgeci, hata yakalama.

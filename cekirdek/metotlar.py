@@ -18,7 +18,7 @@ import unicodedata
 
 from motor.xlsx_paket import XlsxPaket, sifre_coz
 
-from . import ortak
+from . import duzen
 from .ayarlar import veri_klasoru, program_klasoru, json_yaz
 
 ROL_ADLARI = {"mv": "Metot validasyon Excel'i", "kk": "Kalite kontrol kartı", "word": "Word raporu"}
@@ -87,10 +87,10 @@ class Metot:
     def _derisim_yazilari(self, ekranlar):
         """Paneldeki '50 mg/L' gibi notlar bu metodun derişimleriyle yazılsın."""
         d = self.veri.get("derisimler")
-        if not d or d == ortak.VARSAYILAN_DERISIM:
+        if not d or d == duzen.VARSAYILAN_DERISIM:
             return ekranlar
-        yeni = {"10 ve 50 mg/L": "%s ve %s" % (ortak.derisim_yazisi(d[0]).replace(" mg/L", ""), ortak.derisim_yazisi(d[1])),
-                "100 mg/L": ortak.derisim_yazisi(d[2]), "50 mg/L": ortak.derisim_yazisi(d[1])}
+        yeni = {"10 ve 50 mg/L": "%s ve %s" % (duzen.derisim_yazisi(d[0]).replace(" mg/L", ""), duzen.derisim_yazisi(d[1])),
+                "100 mg/L": duzen.derisim_yazisi(d[2]), "50 mg/L": duzen.derisim_yazisi(d[1])}
         for e in ekranlar:
             for s in e.get("sonuclar", []):
                 for k in ("ad", "aciklama"):
@@ -119,43 +119,17 @@ class Metot:
         self.kaydet()
         return ciftler
 
-    # --- ortak Excel'ler ---------------------------------------------------
     def _ortak_dosya_adi(self, rol="mv"):
-        # Her metodun dosyası ayrı adla: Excel aynı adlı iki dosyayı birlikte açamaz
+        """3.8 ve öncesinde ortak Excel'den başlatılan metotların dosya adı (metot adı geçer)"""
         from .belge import guvenli_klasor_adi
-        return "%s - %s.xlsx" % (guvenli_klasor_adi(self.ad), {"mv": "metot validasyon", "kk": "kalite kontrol kartı"}[rol])
+        return "%s - %s.xlsx" % (guvenli_klasor_adi(self.ad), "metot validasyon" if rol == "mv" else "kalite kontrol kartı")
 
-    def ortak_kartla_basla(self, ayarlar):
-        """Ortak kalite kontrol kartının boş kopyasını bu metodun kartı yapar."""
-        kaynak, b = ortak.ortak_yolu(ayarlar, "kk"), ayarlar["ortak_kk"]
-        if not kaynak:
-            raise ValueError("Ortak kalite kontrol kartı yüklenmemiş. Ayarlar'dan bir kez yükleyin.")
-        ad = "kk__" + self._ortak_dosya_adi("kk")
-        d = self.veri.get("derisimler") or ortak.VARSAYILAN_DERISIM
-        ortak.temiz_kart(kaynak, b.get("sifre"), os.path.join(self.klasor, ad), self.ad, d[1])
-        self.veri.setdefault("sablonlar", {})["kk"] = {
-            "dosya": ad, "orijinal": b["orijinal"], "ortak": True, "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
-        if b.get("sifre"):
-            self.veri.setdefault("sifreler", {})["kk"] = b["sifre"]
-        self.kaydet()
-
-    def ortaktan_basla(self, ayarlar, derisimler=None):
-        """Ortak M.V. Excel'inin ölçümleri boşaltılmış kopyasını bu metodun şablonu yapar."""
-        kaynak = ortak.ortak_yolu(ayarlar)
-        if not kaynak:
-            raise ValueError("Ortak metot validasyon Excel'i yüklenmemiş. Ayarlar'dan bir kez yükleyin.")
-        b, d = ayarlar["ortak_mv"], list(derisimler or ortak.VARSAYILAN_DERISIM)
-        ad = "mv__" + self._ortak_dosya_adi()
-        ortak.temiz_kopya(kaynak, b.get("sifre"), os.path.join(self.klasor, ad), self.ad, self.kategori, d)
-        eski = self.sablon_bilgi("mv")
-        if eski and eski["dosya"] != ad and os.path.exists(os.path.join(self.klasor, eski["dosya"])):
-            os.remove(os.path.join(self.klasor, eski["dosya"]))
-        self.veri.setdefault("sablonlar", {})["mv"] = {
-            "dosya": ad, "orijinal": b["orijinal"], "ortak": True, "analistsiz": True, "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
-        if b.get("sifre"):
-            self.veri.setdefault("sifreler", {})["mv"] = b["sifre"]
-        self.veri.update(tanim=ortak.STANDART_TANIM, ekranlar=[], derisimler=d)
-        self.kaydet()
+    def olcumleri_bosalt(self):
+        """Yüklenen Excel'in ve kartın bu metottaki kopyasını boşaltır: ölçümler ve analistler silinir, formüller kalır."""
+        for rol, islem in (("mv", duzen.temiz_kopya), ("kk", duzen.temiz_kart)):
+            yol = self.sablon_yolu(rol)
+            if yol:
+                islem(yol, self.sifre(rol), yol)
 
     def derisimleri_degistir(self, derisimler, calisma_yolu=None):
         """Şablondaki ve varsa çalışma dosyasındaki derişim başlıklarını değiştirir (sadece yazı)."""
@@ -163,7 +137,7 @@ class Metot:
         for yol in (calisma_yolu, self.sablon_yolu("mv")):       # önce kullanıcının dosyası: açıksa hiçbir şey değişmesin
             if yol and os.path.exists(yol):
                 p = XlsxPaket(yol, [sifre] if sifre else None)
-                ortak.derisimleri_yaz(p, derisimler)
+                duzen.derisimleri_yaz(p, derisimler)
                 p.kaydet(yol)
         self.veri["derisimler"] = list(derisimler)
         self.kaydet()
@@ -211,10 +185,11 @@ class Metot:
         except ValueError:
             raise SifreGerekli()
 
-        # Ekranı tanımlanmamış metoda ortak M.V. Excel'iyle aynı yapıda dosya yüklendiyse ekranlar da gelsin
-        if rol == "mv" and not self.ekranlar:
-            if not ortak.eksik_sayfalar(XlsxPaket(kaynak_yol, [kullanilan] if kullanilan else None)):
-                self.veri["tanim"], self.veri["ekranlar"] = ortak.STANDART_TANIM, []
+        # Excel'in düzeni tanınır, metot o düzenin ekranlarıyla açılır; tanınmayan Excel yanlış hücrelere yazılmasın diye alınmaz
+        if rol == "mv" and (self.veri.get("tanim") or not self.ekranlar):
+            tanim, pk = duzeni_denetle(kaynak_yol, kullanilan)
+            self.veri["tanim"], self.veri["ekranlar"] = tanim, []
+            self.veri["derisimler"] = duzen.derisimleri_oku(pk)
 
         # Bu metodun veri ekranları belli sayfaları istiyorsa, dosyada o sayfalar var mı?
         if rol in ("mv", "kk"):
@@ -295,6 +270,15 @@ def ad_kullaniliyor(ad, haric=None):
     from .personel import tr_buyuk
     k = tr_buyuk(guvenli_klasor_adi(ad))
     return any(tr_buyuk(guvenli_klasor_adi(m.ad)) == k for m in metotlari_listele() if m.kod != haric)
+
+
+def duzeni_denetle(yol, sifre=None):
+    """M.V. Excel'inin düzenini tanır: (tanım dosyası, paket). Tanınmıyorsa açıklamalı ValueError."""
+    pk = XlsxPaket(yol, [sifre] if sifre else None)
+    tanim, uymayan = duzen.duzen_bul(pk)
+    if not tanim:
+        raise ValueError(duzen.DUZEN_YOK % ", ".join(uymayan))
+    return tanim, pk
 
 
 def metot_olustur(ad, ekranlar=None, kategori="", tanim=None):

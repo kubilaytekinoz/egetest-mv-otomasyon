@@ -188,7 +188,7 @@ kontrol("kaydın kendi içine taşınmıyor", sorulan[-1] == "Klasör değiştir
 D = s.dosyalar
 class Ac:
     getOpenFileName = staticmethod(lambda *a: (secilen, ""))
-ms.QFileDialog = Ac
+ms.dosya_sec = lambda *a: (Ac.getOpenFileName()[0], None)
 secilen = SABLON
 cevap = "devam"
 D._yukle("mv"); bekle()

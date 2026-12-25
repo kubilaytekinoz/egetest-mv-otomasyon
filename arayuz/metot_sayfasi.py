@@ -12,14 +12,14 @@ import re
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-                               QStackedWidget, QFileDialog, QToolButton, QMenu, QApplication, QLineEdit,
+                               QStackedWidget, QToolButton, QMenu, QApplication, QLineEdit,
                                QAbstractSpinBox)
 
 import datetime as dt
 
 from cekirdek.belge import CalismaBelgesi, metot_kayit_klasoru, kayitlari_yeni_ada_tasi
 from cekirdek.rapor import excel_hali
-from cekirdek.metotlar import ROL_ADLARI, SifreGerekli, ad_kullaniliyor
+from cekirdek.metotlar import ROL_ADLARI, ad_kullaniliyor
 from .veri_ekrani import VeriEkrani, EkranIskeleti
 from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
@@ -30,8 +30,8 @@ from .toplam_ekrani import ToplamEkrani
 from .kk_ekrani import KKEkrani
 from .word_ekrani import WordEkrani
 from .ozet_ekrani import OzetEkrani
-from .parcalar import ikon, sor, uyar, metin_iste, listeden_iste, derisim_iste, kaydetme_sorusu, secenek_sor, stil_yenile
-from cekirdek.ortak import VARSAYILAN_DERISIM, ortak_yolu, ortak_yoksa_benimse, derisim_basliklari
+from .parcalar import dosya_sec, ikon, sor, uyar, metin_iste, listeden_iste, derisim_iste, kaydetme_sorusu, secenek_sor, stil_yenile
+from cekirdek.duzen import derisim_basliklari
 from .ayarlar_ekrani import klasor_ac
 
 
@@ -127,22 +127,10 @@ class DosyalarSekmesi(QWidget):
         kaldir = QPushButton("Kaldır")
         kaldir.setObjectName("metinDugme")
         kaldir.clicked.connect(lambda _=False, r=rol: self._kaldir(r))
-        if rol == "mv":
-            self.ortak_dugme = QPushButton("Ortak Excel ile başla", w)
-            self.ortak_dugme.setObjectName("anaDugme")
-            self.ortak_dugme.clicked.connect(self._ortaktan_basla)
-        if rol == "kk":
-            self.ortak_kart_dugme = QPushButton("Ortak kart ile başla", w)
-            self.ortak_kart_dugme.setObjectName("ikinciDugme")
-            self.ortak_kart_dugme.clicked.connect(self._ortak_kartla_basla)
         yukle = QPushButton()
         yukle.setObjectName("ikinciDugme")
         yukle.clicked.connect(lambda _=False, r=rol: self._yukle(r))
         l.addWidget(kaldir)
-        if rol == "mv":
-            l.addWidget(self.ortak_dugme)
-        if rol == "kk":
-            l.addWidget(self.ortak_kart_dugme)
         l.addWidget(yukle)
         self.satirlar[rol] = (dosya, yukle, kaldir)
         self._satir_guncelle(rol)
@@ -150,14 +138,9 @@ class DosyalarSekmesi(QWidget):
 
     def _satir_guncelle(self, rol):
         dosya, yukle, kaldir = self.satirlar[rol]
-        if rol == "mv":
-            self.ortak_dugme.setVisible(not self.metot.sablon_yolu(rol) and ortak_yolu(self.ayarlar) is not None)
-        if rol == "kk":
-            self.ortak_kart_dugme.setVisible(not self.metot.sablon_yolu(rol) and ortak_yolu(self.ayarlar, "kk") is not None)
         if self.metot.sablon_yolu(rol):
             b = self.metot.sablon_bilgi(rol)
-            dosya.setText(("%s, ortak Excel'den %s tarihinde oluşturuldu" if b.get("ortak") else "%s, %s tarihinde yüklendi")
-                          % (self.metot.gorunen_ad(rol), b.get("yuklenme", "")))
+            dosya.setText("%s, %s tarihinde yüklendi" % (self.metot.gorunen_ad(rol), b.get("yuklenme", "")))
             dosya.setObjectName("aciklama")
             yukle.setText("Değiştir")
             kaldir.setVisible(True)
@@ -169,60 +152,18 @@ class DosyalarSekmesi(QWidget):
         dosya.style().unpolish(dosya)
         dosya.style().polish(dosya)
 
-    def _ortak_kartla_basla(self):
-        if not self.once_sor():
-            return
-        try:
-            self.metot.ortak_kartla_basla(self.ayarlar)
-        except Exception as h:
-            uyar(self, "Başlanamadı", str(h))
-            return
-        eski_kayit_sor(self, self.metot, self.ayarlar, "kk")
-        self._satir_guncelle("kk")
-        self.degisti.emit()
-
-    def _ortaktan_basla(self):
-        if not self.once_sor():
-            return
-        d = derisim_iste(self, "Ortak Excel ile başla", "%s, ortak Excel'in ölçümleri boş bir kopyasıyla başlar. "
-                         "Bu metotta çalışılan derişimleri yazın (mg/L)." % self.metot.ad, VARSAYILAN_DERISIM, "Başla")
-        if not d:
-            return
-        try:
-            self.metot.ortaktan_basla(self.ayarlar, d)
-        except Exception as h:
-            uyar(self, "Başlanamadı", str(h))
-            return
-        eski_kayit_sor(self, self.metot, self.ayarlar, "mv")
-        self._satir_guncelle("mv")
-        self.degisti.emit()
-
     def _yukle(self, rol):
         if not self.once_sor():
             return
-        filtre = "Word (*.docx)" if rol == "word" else "Excel (*.xlsx *.xlsm)"
-        yol, _ = QFileDialog.getOpenFileName(self, "%s – %s seçin" % (self.metot.ad, ROL_ADLARI[rol]), self._ilk_klasor(rol), filtre)
-        if not yol:
+        x = dosya_sec(self, rol, self._ilk_klasor(rol))
+        if not x:
             return
-        yol = os.path.normpath(yol)
-        sifre = None
-        while True:
-            try:
-                self.metot.sablon_yukle(rol, yol, sifre)
-                break
-            except SifreGerekli:
-                sifre = metin_iste(self, "Şifreli dosya",
-                                   "%s%s şifreli. Şifreyi bir kez girin; bu bilgisayarda saklanır, bir daha sorulmaz."
-                                   % ("Şifre tutmadı, tekrar deneyin. " if sifre else "", os.path.basename(yol)),
-                                   gizli=True, onay="Aç")
-                if sifre is None:
-                    return
-            except Exception as e:  # yanlış dosya vb.
-                uyar(self, "Dosya yüklenemedi", str(e))
-                return
+        try:
+            self.metot.sablon_yukle(rol, *x)
+        except Exception as e:                  # yanlış dosya, tanınmayan düzen vb.
+            uyar(self, "Dosya yüklenemedi", str(e))
+            return
         eski_kayit_sor(self, self.metot, self.ayarlar, rol)
-        if rol != "word":
-            ortak_yoksa_benimse(self.ayarlar, [self.metot])      # ilk yüklenen M.V. Excel'i ortak dosya olur
         self._satir_guncelle(rol)
         self.degisti.emit()
 

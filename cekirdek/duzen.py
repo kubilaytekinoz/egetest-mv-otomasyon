@@ -1,15 +1,12 @@
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# ORTAK METOT VALİDASYON EXCEL'İ
-# MVÖ Excel'i bütün metotlarda aynıdır; bir kez yüklenir (Ayarlar), her metot onun TEMİZ bir kopyasıyla başlar:
-#   - ölçümler, tarihler, tartımlar, LOQ'daki personel, cihaz değerleri boşaltılır (başka metodun verisi kalmasın)
-#   - derişim başlıkları ve tartım tablosundaki metot adı yeni metoda göre yazılır (bunlar sadece yazıdır)
-#   - analistlerin kısaltmaları da boşaltılır; metotta sadece programdan eklenen kişiler olur
+# EXCEL DÜZENLERİ
+# Her metodun M.V. Excel'i kendine özeldir. Programın bildiği düzenler alanlar/*.json dosyalarındadır;
+# yüklenen Excel hangisine uyuyorsa metot o veri giriş ekranlarıyla açılır (duzen_bul).
+# Yeni metot, istenirse yüklenen Excel'in ölçümleri boşaltılmış haliyle başlar (temiz_kopya, temiz_kart):
+#   - ölçümler, tarihler, tartımlar, LOQ'daki personel, cihaz değerleri ve analistlerin kısaltmaları silinir
 #   - formüllere, sınır değerlerine (7,3 ; 2,02 ...) ve biçime DOKUNULMAZ
-# Ortak dosya:  AppData\Roaming\EgetestMV\ortak\<yüklenen dosya>
-# Ortak dosyayı sonradan değiştirmek, daha önce başlanmış metotları etkilemez (her birinin kendi kopyası var).
 # ---------------------------------------------------------------------------
-import datetime as dt
 import json
 import os
 import re
@@ -18,12 +15,11 @@ from openpyxl.utils import get_column_letter, column_index_from_string
 
 from motor import yapi
 from motor.excel_hesap import Hesaplayici
-from motor.xlsx_paket import XlsxPaket, sifre_coz
+from motor.xlsx_paket import XlsxPaket
 
-from .ayarlar import veri_klasoru, program_klasoru
-from .personel import tr_buyuk
+from .ayarlar import program_klasoru
 
-STANDART_TANIM = "KMVO70_AKM.json"        # ortak Excel'in veri giriş ekranları (AKM'de hazırlandı, hepsinde aynı)
+STANDART_TANIM = "KMVO70_AKM.json"        # AKM'nin düzeni
 VARSAYILAN_DERISIM = [10, 50, 100]        # mg/L
 
 
@@ -32,95 +28,73 @@ def standart_ekranlar():
         return json.load(f)["ekranlar"]
 
 
-def eksik_sayfalar(paket):
-    """Standart ekranların istediği, dosyada olmayan sayfalar."""
-    return sorted({e["sayfa"] for e in standart_ekranlar() if e.get("dosya") == "mv"} - set(paket.sayfalar))
+def tanim_dosyalari():
+    k = os.path.join(program_klasoru(), "alanlar")
+    return sorted(x for x in os.listdir(k) if x.endswith(".json"))
 
 
-# ---------------------------------------------------------------------------
-# Ortak dosyanın saklanması
-# ---------------------------------------------------------------------------
-def _klasor(rol):
-    return os.path.join(veri_klasoru(), "ortak", *([] if rol == "mv" else [rol]))
+def _ekranlar(tanim):
+    with open(os.path.join(program_klasoru(), "alanlar", tanim), encoding="utf-8") as f:
+        return json.load(f).get("ekranlar", [])
 
 
-def ortak_yolu(ayarlar, rol="mv"):
-    """rol: 'mv' (metot validasyon Excel'i) ya da 'kk' (kalite kontrol kartı)"""
-    b = ayarlar["ortak_" + rol]
-    yol = os.path.join(_klasor(rol), b["dosya"]) if b else None
-    return yol if yol and os.path.exists(yol) else None
-
-
-def ortak_kaydet(ayarlar, kaynak_yol, sifre=None, orijinal=None, rol="mv"):
-    """Seçilen Excel'i ortak dosya yapar. Şifreliyse ve şifre tutmuyorsa SifreGerekli."""
-    from .metotlar import SifreGerekli
-    with open(kaynak_yol, "rb") as f:
-        ham = f.read()
-    try:
-        _, kullanilan = sifre_coz(ham, [sifre] if sifre else [])
-    except ValueError:
-        raise SifreGerekli()
-    p = XlsxPaket(kaynak_yol, [kullanilan] if kullanilan else None)
-    eksik = eksik_sayfalar(p) if rol == "mv" else [x for x in [_kart_tanimi()["sayfa"]] if not p.sayfa_var(x)]
-    if eksik:
-        raise ValueError("Bu dosyada şu sayfalar yok: %s. %s olduğundan emin olun." % (
-            ", ".join(eksik), "Metot validasyon Excel'i" if rol == "mv" else "Kalite kontrol kartı"))
-    klasor = _klasor(rol)
-    os.makedirs(klasor, exist_ok=True)
-    orijinal = orijinal or kaynak_yol
-    ad = re.split(r"[\\/]", orijinal)[-1]
-    gecici = os.path.join(klasor, "yukleniyor.tmp")
-    with open(gecici, "wb") as f:
-        f.write(ham)
-    os.replace(gecici, os.path.join(klasor, ad))
-    eski = (ayarlar["ortak_" + rol] or {}).get("dosya")
-    ayarlar["ortak_" + rol] = {"dosya": ad, "orijinal": orijinal, "sifre": kullanilan,
-                           "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
-    if eski and eski != ad and os.path.exists(os.path.join(klasor, eski)):
-        os.remove(os.path.join(klasor, eski))
-
-
-def ortak_yoksa_benimse(ayarlar, metotlar):
-    """Daha önce bir metoda yüklenmiş M.V. Excel'i varsa o ortak dosya olur; kullanıcıya yeniden yükletilmez."""
-    for rol in ("mv", "kk"):
-        if ortak_yolu(ayarlar, rol):
+def _uymayan(paket, h, ekranlar):
+    """Düzene uymayan sayfalar. Sayfa adı yetmez: programın okuduğu sonuç hücreleri formül, aradığı satırlar yerinde olmalı."""
+    out = []
+    for e in ekranlar:
+        s = e.get("sayfa")
+        if e.get("dosya") != "mv" or not s or s in out:
             continue
-        for m in metotlar:
-            yol = m.sablon_yolu(rol)
-            if yol and m.veri.get("tanim") == STANDART_TANIM:
-                try:
-                    ortak_kaydet(ayarlar, yol, m.sifre(rol), m.sablon_bilgi(rol).get("orijinal"), rol)
-                    break
-                except Exception:
-                    continue              # bu dosya uygun değil; sıradakine bak
+        if not paket.sayfa_var(s):
+            out.append(s)
+            continue
+        y = e.get("yapi") or {}
+        if y.get("capa") and yapi.metin_satiri(paket, s, y["capa_sutunu"], y["capa"], e.get("ilk_satir", 1)) is None:
+            out.append(s)
+            continue
+        if any(r.get("hucre") and "ofset" not in r and paket.sayfa_var(r.get("sayfa", s))
+               and (r.get("sayfa", s), r["hucre"]) not in h.formuller for r in e.get("sonuclar", [])):
+            out.append(s)
+    return out
+
+
+def duzen_bul(paket):
+    """(tanım dosyası, []) ya da hiçbirine uymuyorsa (None, en yakın düzene göre uymayan sayfalar)"""
+    h, en_yakin = Hesaplayici(paket.zip_bytes()), None
+    for t in tanim_dosyalari():
+        x = _uymayan(paket, h, _ekranlar(t))
+        if not x:
+            return t, []
+        en_yakin = x if en_yakin is None or len(x) < len(en_yakin) else en_yakin
+    return None, en_yakin or []
+
+
+DUZEN_YOK = ("Bu Excel'in düzeni programda henüz yok, o yüzden yüklenmedi. Farklı olan sayfalar: %s.\n\n"
+             "Düzen programa eklenince güncellemeyle gelir.")
 
 
 def _kart_tanimi():
     return next(e for e in standart_ekranlar() if e["id"] == "kk")
 
 
-def temiz_kart(kaynak, sifre, hedef, metot_adi, derisim):
-    """Ortak kalite kontrol kartından yeni metodun boş kartını üretir. Formüller ve limit hesabı aynı kalır."""
+def temiz_kart(kaynak, sifre, hedef):
+    """Yüklenen kalite kontrol kartının boşaltılmış halini üretir. Formüller ve limit hesabı aynı kalır."""
     t = _kart_tanimi()
     p = XlsxPaket(kaynak, [sifre] if sifre else None)
     for r in range(t["ilk_satir"], t["son_satir"] + 1):
         for c in "BLM":
             p.yaz(t["sayfa"], "%s%d" % (c, r), None)
-        p.yaz(t["sayfa"], "C%d" % r, derisim)
         if r - t["ilk_satir"] >= 21:           # ilk satırlardaki kısaltma açıklamaları (AUL: alt uyarı limiti ...) kalsın
             p.yaz(t["sayfa"], "N%d" % r, None)
     # son revizyonda eklenen kişinin kalın-italik işareti yeni karta geçmesin: ilk 21 satır 2. satır gibi görünür
     yapi.stil_yaz(p, t["sayfa"], {"%s%d" % (c, r): yapi.stil_oku(p, t["sayfa"], "%s%d" % (c, t["ilk_satir"] + 1))
                                   for c in "BLM" for r in range(t["ilk_satir"] + 2, t["ilk_satir"] + 21)})
-    p.yaz(t["sayfa"], t["basliklar"]["deney"], metot_adi)
-    for k in ("metod", "madde"):
-        p.yaz(t["sayfa"], t["basliklar"][k], None)
     _onbellegi_yenile(p)
     p.kaydet(hedef)
 
 
 # ---------------------------------------------------------------------------
-# Yeni metot için temiz kopya
+# Ölçümleri boşaltılmış kopya
 # ---------------------------------------------------------------------------
 def derisim_yazisi(x):
     """0.5 -> '0,5 mg/L' (şablondaki '10 mg/L' ile aynı yazım)"""
@@ -152,6 +126,12 @@ def derisim_basliklari(paket, tanim=None):
     y = t["yapi"]
     g = yapi.gruplar(paket, t["sayfa"], y["baslik_satiri"], column_index_from_string(y["ilk_sutun"]), y["seviye_sayisi"])
     return [str(yapi.hucre_metni(paket, t["sayfa"], "%s%d" % (get_column_letter(k[0]), y["baslik_satiri"])) or "").strip() for k in g]
+
+
+def derisimleri_oku(paket):
+    """Başlıklardaki derişimler: [10.0, 50.0, 100.0]; okunamazsa None"""
+    d = [re.match(r"\s*(\d+(?:[.,]\d+)?)\s*mg/l", b, re.I) for b in derisim_basliklari(paket)]
+    return [float(m.group(1).replace(",", ".")) for m in d] if len(d) == 3 and all(d) else None
 
 
 def derisimleri_yaz(paket, derisimler):
@@ -206,29 +186,8 @@ def analistleri_bosalt(p):
         p.yaz(s, "B%d" % r, None)
 
 
-def eski_sablonlari_duzelt(ayarlar, metotlar):
-    """3.8.0 ve öncesinde açılmış, henüz hiç kaydedilmemiş metotların şablonundan da analistler çıkarılır.
-    Kaydı olan metotlara dokunulmaz."""
-    from .belge import metot_kayit_klasoru
-    for m in metotlar:
-        b, yol = m.sablon_bilgi("mv"), m.sablon_yolu("mv")
-        if not (yol and b.get("ortak")) or b.get("analistsiz") \
-                or os.path.exists(os.path.join(metot_kayit_klasoru(ayarlar, m.ad), m.kayit_adi("mv"))):
-            continue
-        try:
-            p = XlsxPaket(yol, [m.sifre("mv")] if m.sifre("mv") else None)
-            analistleri_bosalt(p)
-            _onbellegi_yenile(p)
-            p.kaydet(yol)
-            b["analistsiz"] = True
-            m.kaydet()
-        except Exception as h:              # düzeltilemezse eskisi gibi açılır
-            from .gunluk import hata_yaz
-            hata_yaz(type(h), h, h.__traceback__)
-
-
-def temiz_kopya(kaynak, sifre, hedef, metot_adi, kategori, derisimler):
-    """Ortak Excel'den yeni metodun şablonunu üretir ve 'hedef'e yazar."""
+def temiz_kopya(kaynak, sifre, hedef):
+    """Yüklenen M.V. Excel'inin ölçümleri ve analistleri boşaltılmış halini 'hedef'e yazar."""
     p = XlsxPaket(kaynak, [sifre] if sifre else None)
     h = Hesaplayici(p.zip_bytes())
     sil = []
@@ -281,25 +240,18 @@ def temiz_kopya(kaynak, sifre, hedef, metot_adi, kategori, derisimler):
     sil.append((t["sayfa"], t["analist_hucresi"]))
     sil += [(t["sayfa"], "%s%d" % (c, r)) for r in range(t["ilk_satir"], ort) for c in "ABCEFGHI"]
 
-    # Yandaki filtre tartım tabloları: ilk ve son tartım silinir, metot adı yazılır
+    # Yandaki filtre tartım tabloları: ilk ve son tartım silinir
     for sayfa in ("TA1", "TÜ", "GERİ KAZANIM"):
         hepsi = list(_hucreler(h, sayfa))
         for c0, r0, _ref, v in hepsi:
             if isinstance(v, str) and v.strip().lower().startswith("ilk tartım"):
                 sil += [(sayfa, ref) for c, r, ref, x in hepsi if _sayi(x) and r > r0 and c in (c0, c0 + 1)]
-                yaz += [(sayfa, ref, metot_adi) for c, r, ref, x in hepsi if r == r0 - 1 and c == c0 and isinstance(x, str)]
-
-    # Numune türü yazısı
-    k = (kategori or "").strip()
-    if k and k.lower() not in ("atıksu", "diğer"):
-        yaz += [("BELİRSİZLİK", "A3", k), ("ÖRN.BELİRSİZLİK", "A3", k), ("GERİ KAZANIM", "A3", tr_buyuk(k))]
 
     for sayfa, ref in dict.fromkeys(sil):
         if not p.formul_mu(sayfa, ref):
             p.yaz(sayfa, ref, None)
     for sayfa, ref, v in yaz:
         p.yaz(sayfa, ref, v)
-    derisimleri_yaz(p, derisimler)
     analistleri_bosalt(p)
 
     # Formül hücrelerinde eski metodun sonuçları görünmesin

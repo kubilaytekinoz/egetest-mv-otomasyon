@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Ortak Excel testi:  MV_SABLON=<M.V. Excel'i> python testler/test_ortak.py
+# Her metot kendi Excel'iyle: düzen tanıma, boşaltma, yeni metot penceresi.  MV_SABLON=<M.V. Excel'i> python testler/test_duzen.py
 import os, re, sys, tempfile, time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 G = tempfile.mkdtemp()
@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtWidgets import QApplication, QDialog
 from arayuz import ana_pencere as ap, metot_sayfasi as ms, matris_ekrani as me
 from arayuz.stil import QSS
-from cekirdek import metotlar as M, ortak
+from cekirdek import metotlar as M, duzen
 from cekirdek.ayarlar import Ayarlar
 from cekirdek.personel import personel_ekle
 from motor.xlsx_paket import XlsxPaket
@@ -37,13 +37,19 @@ def hs(yol):
     return Hesaplayici(XlsxPaket(yol).zip_bytes())
 
 
+def baska_derisim(hedef, d):
+    """Şablonun derişim başlıkları değişmiş kopyası: başka bir metodun kendi Excel'i yerine geçer"""
+    p = XlsxPaket(SABLON); duzen.derisimleri_yaz(p, d); p.kaydet(hedef)
+    return hedef
+
+
 ay = Ayarlar()
 ay["kayit_klasoru"] = os.path.join(G, "kayit")
 for p in ("Ali Can", "Banu Er", "Cem Öz"):
     personel_ekle(ay, p)
 orj = hs(SABLON)
 
-# ---- eski kullanıcı: AKM'ye yüklenmiş dosya ortak olur; ekransız 'Florür' duruyor ----
+# ---- AKM yüklü; dosyası hiç yüklenmemiş 'Florür' duruyor ----
 akm = M.metot_olustur("AKM", None, "Atıksu", "KMVO70_AKM.json")
 akm.sablon_yukle("mv", SABLON)
 M.metot_olustur("Florür", None, "Su")
@@ -52,28 +58,42 @@ w = ap.AnaPencere(ay)
 w.resize(1366, 768)
 w.show()
 bekle()
-kontrol("AKM'nin Excel'i ortak dosya oldu", ortak.ortak_yolu(ay) and open(ortak.ortak_yolu(ay), "rb").read() == open(SABLON, "rb").read())
+# ---- düzen tanıma ----
+kontrol("AKM düzeni tanındı", duzen.duzen_bul(XlsxPaket(SABLON)) == ("KMVO70_AKM.json", []))
+p = XlsxPaket(SABLON); p.yaz("TÜ", "B25", "ORTALAMA"); bozuk = os.path.join(G, "bozuk.xlsx"); p.kaydet(bozuk)
+kontrol("sayfa adları aynı, yerleşimi farklı Excel tanınmıyor", duzen.duzen_bul(XlsxPaket(bozuk)) == (None, ["TÜ"]), duzen.duzen_bul(XlsxPaket(bozuk)))
+f0 = next(m for m in M.metotlari_listele() if m.ad == "Florür")
+try:
+    f0.sablon_yukle("mv", bozuk); kontrol("tanınmayan Excel alınmıyor", False)
+except ValueError as h:
+    kontrol("tanınmayan Excel alınmıyor", "henüz yok" in str(h) and "TÜ" in str(h) and not f0.sablon_yolu("mv"))
 
-# ---- yeni metot: dosya sorulmadan ----
+# ---- yeni metot: kendi Excel'iyle, ölçümler boşaltılarak ----
+KLR = baska_derisim(os.path.join(G, "klorur.xlsx"), [.5, 5, 20])
+klr_once = open(KLR, "rb").read()
+
+
 class Sahte(ap.YeniMetotPenceresi):
     def exec(self):
         self.ad.setText("Klorür")
         self.kategori.setCurrentText("Su")
-        for k, v in zip(self.derisimler, ("0,5", "5", "20")):
-            k.setText(v)
         bekle(2)
+        Sahte.kapali = not self.tamam.isEnabled()
+        self.dosya_koy("mv", KLR)
+        self.bosalsin.setChecked(True)
+        self.show(); bekle(2)
         self.grab().save(os.path.join(G, "yeni.png"))
         Sahte.acik = self.tamam.isEnabled()
-        self.derisimler[2].setText("4")
-        Sahte.kapali = not self.tamam.isEnabled()
-        self.derisimler[2].setText("20")
         return QDialog.Accepted
+
+
 ap.YeniMetotPenceresi = Sahte
 w.yeni_metot()
 bekle()
 s = w._aktif_sayfa()
-kontrol("yeni metot 8 adımla, dosya istemeden açıldı", s.metot.ad == "Klorür" and len(s.veri_ekranlari) == 8, len(s.veri_ekranlari))
-kontrol("derişim denetimi", Sahte.acik and Sahte.kapali)
+kontrol("yeni metot kendi Excel'iyle 8 adımla açıldı", s.metot.ad == "Klorür" and len(s.veri_ekranlari) == 8 and s.metot.gorunen_ad("mv") == "klorur.xlsx")
+kontrol("Excel seçilmeden oluşturulamıyor", Sahte.acik and Sahte.kapali)
+kontrol("seçilen dosya değişmedi", open(KLR, "rb").read() == klr_once)
 yol0 = s.metot.sablon_yolu("mv")
 h = hs(yol0)
 kontrol("formüller birebir aynı", h.formuller == orj.formuller, len(h.formuller))
@@ -87,7 +107,7 @@ for (sf, c), v in h.sabitler.items():
         kalan.setdefault(sf, set()).add(re.sub(r"\d", "", c))
 print("      kalan sabit sayılar:", {k: sorted(v) for k, v in kalan.items()})
 metin = [(k, v) for k, v in h.sabitler.items() if isinstance(v, str) and ("AKM" in v or re.search(r"\d\.\d{2}\.20\d\d", v))]
-kontrol("AKM yazısı ve tarih kalmadı", not metin, metin[:5])
+kontrol("tarih yazısı kalmadı", not [x for x in metin if "AKM" not in x[1]], metin[:5])
 kontrol("ölçümler boş", all(h.sabitler.get(k) is None for k in [("loq", "D4"), ("loq", "C4"), ("loq", "D23"), ("TA1", "B6"), ("TA1", "J12"), ("TA1", "G4"),
         ("TÜ", "C4"), ("TÜ", "B24"), ("GERİ KAZANIM", "G4"), ("GERİ KAZANIM", "D4"), ("GERİ KAZANIM", "F9"), ("TA1", "V5"), ("TÜ", "Q9"), ("hacim belirsizliği", "D4"), ("TA-ANOVA", "C24")]))
 kontrol("sınırlar duruyor", h.deger("TA1", "B18") == 2.02 and h.deger("TÜ", "C30") == 2.51 and h.deger("loq doğrulaması", "C11") == 3)
@@ -156,26 +176,21 @@ kontrol("derişim sonradan değişti, sonuç aynı", s.veri_ekranlari[2].seviye_
 ms.metin_iste = lambda *a, **k: "Klorür (KMVÖ12)"
 s._yeniden_adlandir(); s.ekranlari_kur(); bekle()
 y2 = s.belgeler["mv"].calisma_dosyasi_yolu()
-kontrol("ad değişince dosya adı da değişti", os.path.exists(y2) and "KMVÖ12" in os.path.basename(y2) and os.listdir(os.path.dirname(y2)) == [os.path.basename(y2)]
+kontrol("ad değişince klasörü taşındı", os.path.exists(y2) and "KMVÖ12" in os.path.dirname(y2) and os.listdir(os.path.dirname(y2)) == [os.path.basename(y2)]
         and s.veri_ekranlari[2].veri[(0, 0)][0] == 10.4, os.path.basename(y2))
 
-# ---- ekransız eski metot: tek düğmeyle ----
+# ---- dosyası olmayan metoda sonradan yükleme, dolu Excel'le devam ----
 w._sec("florur"); bekle()
-f = w._aktif_sayfa()
-kontrol("Florür'de 'Ortak Excel ile başla' var", not f.dosyalar.ortak_dugme.isHidden())
-w.grab().save(os.path.join(G, "florur.png"))
-f.dosyalar.ortak_dugme.click(); bekle()
-kontrol("Florür ortak Excel'le başladı", len(f.veri_ekranlari) == 8 and f.dosyalar.ortak_dugme.isHidden())
-
-# ---- ortak dosya yokken yeni metot bir kez sorar ----
-ay["ortak_mv"] = None
-Sahte.exec = lambda self: (self.ad.setText("Nitrat"), QDialog.Accepted)[1]
-soruldu = []
-def yukle(u, a):
-    soruldu.append(1); ortak.ortak_kaydet(a, SABLON); return True
-ap.ortak_yukle = yukle
+f = w._aktif_sayfa(); w.grab().save(os.path.join(G, "florur.png"))
+ms.dosya_sec = lambda *a: (SABLON, None)
+f.dosyalar._yukle("mv"); bekle()
+kontrol("Florür dolu Excel'le açıldı", len(f.veri_ekranlari) == 8 and f.veri_ekranlari[2].analistler == ["ST", "MA", "RA"] and f.veri_ekranlari[2].durum()[0] == "uygun")
+uy = []; ms.uyar = lambda _u, b, m: uy.append(m); ms.dosya_sec = lambda *a: (bozuk, None)
+f.dosyalar._yukle("mv"); bekle()
+kontrol("tanınmayan Excel'le değiştirilemiyor", uy and f.metot.gorunen_ad("mv") == os.path.basename(SABLON))
+Sahte.exec = lambda self: (self.ad.setText("Nitrat"), self.dosya_koy("mv", KLR), QDialog.Accepted)[2]
 w.yeni_metot(); bekle()
-kontrol("ortak yoksa bir kez soruluyor", soruldu == [1] and w._aktif_sayfa().metot.ad == "Nitrat" and len(w._aktif_sayfa().veri_ekranlari) == 8)
+kontrol("ölçümler kalarak açıldı", w._aktif_sayfa().metot.ad == "Nitrat" and w._aktif_sayfa().veri_ekranlari[2].veri[(0, 0)][0] == 10.4)
 w.ayar_dugme.click(); bekle(); w.grab().save(os.path.join(G, "ayar.png"))
 kontrol("beklenmeyen hata yok", not hatalar)
 print("\nSONUÇ:", "hepsi tamam" if all(sonuc) else "%d HATA" % sonuc.count(False))

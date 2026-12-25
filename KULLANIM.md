@@ -13,11 +13,10 @@ Yeni sürüm çıkınca solda **Güncelle** düğmesi görünür; basınca progr
 
 ## İlk kullanım
 
-1. MVÖ Excel'i bütün metotlarda ortaktır, **bir kez** yüklenir (Ayarlar > Ortak metot validasyon Excel'i).
-   Daha önce AKM'ye yüklediyseniz kendiliğinden ortak dosya olur.
-2. **+ Yeni metot** ile adı, kategoriyi ve çalışılan üç derişimi yazın. Metot, ortak Excel'in ölçümleri boş bir
-   kopyasıyla açılır. KK kartı ve Word raporu varsa metodun **Dosyalar** adımından yüklenir.
-   Önceden açılmış boş metotlarda **Dosyalar > Ortak Excel ile başla** düğmesini kullanın.
+1. **+ Yeni metot** ile adı ve kategoriyi yazın, metodun kendi M.V. Excel'ini seçin. Kalite kontrol kartı ve Word raporu isteğe bağlıdır,
+   sonra **Dosyalar** adımından da eklenir. Seçtiğiniz dosyalar değişmez, program kopyalarıyla çalışır.
+2. Excel'deki ölçümler kalsın mı, boşaltılsın mı seçin. Boşaltınca analistler de silinir, formüller kalır.
+   Program Excel'in düzenini tanımıyorsa almaz ve farklı sayfaları söyler; o düzen programa eklenince güncellemeyle gelir.
 3. **Personel** sayfasından analizi yapan kişileri ekleyin (kısaltma kendiliğinden oluşur).
 4. **Ayarlar**'dan kaydetme şeklini ve kayıt klasörünü seçin (bütün metotlar için ortak):
    - *Çalışma dosyasının üzerine yaz*: tek ve güncel bir dosya olur.
@@ -43,7 +42,7 @@ Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez
 
 Kart metodun son adımıdır. TÜ tamamlanınca ilk değerler (personel ve tarihiyle) kendiliğinden gelir, limitler onlardan hesaplanır.
 Validasyondan sonraki kontrol ölçümlerini **Gözlem ekle** ile girin; limit içinde mi, uyarı bölgesinde mi, kontrol dışı mı hemen görünür.
-Kart yoksa metodun **Dosyalar** adımından **Ortak kart ile başla**'ya basın.
+Kart yoksa metodun **Dosyalar** adımından yükleyin.
 
 ## Word raporu
 

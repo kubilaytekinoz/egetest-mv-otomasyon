@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication
 from arayuz import ana_pencere as ap, matris_ekrani as me, metot_sayfasi as ms
 from arayuz.parcalar import fontlari_yukle
 from arayuz.stil import QSS
-from cekirdek import metotlar as M, ortak
+from cekirdek import metotlar as M
 from cekirdek.ayarlar import Ayarlar
 from cekirdek.personel import personel_ekle
 from motor.excel_hesap import Hesaplayici
@@ -51,19 +51,10 @@ for p in ("Deniz Bir", "Umut Iki", "Can Uc"):
     personel_ekle(ay, p)
 akm = M.metot_olustur("AKM", None, "Atıksu", "KMVO70_AKM.json")
 akm.sablon_yukle("mv", os.environ["MV_SABLON"]); akm.sablon_yukle("kk", os.environ["MV_KK"], os.environ["MV_KK_SIFRE"])
-ortak.ortak_yoksa_benimse(ay, [akm])
-# 3.8.0'da açılmış, kaydedilmemiş metot: şablonunda kısaltmalar duruyor
-asil, ortak.analistleri_bosalt = ortak.analistleri_bosalt, lambda p: None
-eski = M.metot_olustur("Eski", None, "Atıksu"); eski.ortaktan_basla(ay, [10, 50, 100])
-eski.veri["sablonlar"]["mv"].pop("analistsiz"); eski.kaydet(); ortak.analistleri_bosalt = asil
-kontrol("hazırlık: eski şablonda kısaltmalar var", izler(XlsxPaket(eski.sablon_yolu("mv")).zip_bytes()))
 w = ap.AnaPencere(ay); w.resize(1366, 768); w.show(); bekle()
 w._sec(akm.kod); bekle(); a0 = w._aktif_sayfa()
 kontrol("AKM'ye dokunulmadı", all(sorted(e.analistler) == ["MA", "RA", "ST"] for e in uclu(a0)), [e.analistler for e in uclu(a0)])
-w._sec(eski.kod); bekle()
-kontrol("eski boş metot da analistsiz açılıyor", all(e.analistler == [] for e in uclu(w._aktif_sayfa())) and not izler(XlsxPaket(eski.sablon_yolu("mv")).zip_bytes()))
-
-y = M.metot_olustur("Yeni", None, "Atıksu"); y.ortaktan_basla(ay, [10, 50, 100]); y.ortak_kartla_basla(ay)
+y = M.metot_olustur("Yeni", None, "Atıksu"); y.sablon_yukle("mv", os.environ["MV_SABLON"]); y.sablon_yukle("kk", os.environ["MV_KK"], os.environ["MV_KK_SIFRE"]); y.olcumleri_bosalt()
 f0, f1 = Hesaplayici(XlsxPaket(akm.sablon_yolu("mv")).zip_bytes()).formuller, Hesaplayici(XlsxPaket(y.sablon_yolu("mv")).zip_bytes()).formuller
 kontrol("formüller aynı", f0 == f1)
 w.listeyi_kur(secilecek=y.kod); bekle(); s = w._aktif_sayfa(); T1, TU, GK = uclu(s)
@@ -104,7 +95,7 @@ kontrol("kart da yeni kişilerle", [gk.deger("veriler", "L%d" % r) for r in (9, 
 open(os.path.join(G, "yeni.xlsx"), "wb").write(v)
 s2 = ms.MetotSayfasi(y, ay); kontrol("yeniden açılınca aynı", all(e.analistler == ["DB", "UI"] for e in uclu(s2)))
 # herkes çıkarılırsa Excel'de ad kalmaz
-z = M.metot_olustur("Zz", None, "Atıksu"); z.ortaktan_basla(ay, [10, 50, 100]); s3 = ms.MetotSayfasi(z, ay); e = uclu(s3)
+z = M.metot_olustur("Zz", None, "Atıksu"); z.sablon_yukle("mv", os.environ["MV_SABLON"]); z.olcumleri_bosalt(); s3 = ms.MetotSayfasi(z, ay); e = uclu(s3)
 e[0]._analist_ekle("DB"); bekle(); s3.kaydet(); e[0]._analist_cikar(0); bekle(); s3.kaydet(); bekle()
 hz = Hesaplayici(bytes_(s3.belgeler["mv"]))
 kontrol("kişi çıkarılınca Excel'den de siliniyor", not any(v == "DB" for v in hz.sabitler.values()) and all(x.analistler == [] for x in uclu(ms.MetotSayfasi(z, ay))))

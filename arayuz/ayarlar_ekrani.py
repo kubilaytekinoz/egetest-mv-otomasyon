@@ -16,9 +16,8 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 
 
 from cekirdek.belge import tasinacak_klasorler, klasorleri_tasi
-from cekirdek.metotlar import metotlari_listele, ROL_ADLARI
-from cekirdek.ortak import ortak_yolu
-from .parcalar import secenek_sor, uyar, ortak_yukle
+from cekirdek.metotlar import metotlari_listele
+from .parcalar import secenek_sor, uyar
 
 
 def klasor_ac(yol):
@@ -34,7 +33,6 @@ def klasor_ac(yol):
 
 class AyarlarEkrani(QWidget):
     ayar_degisti = Signal()
-    ortak_degisti = Signal()
     guncelleme_iste = Signal()
 
     def __init__(self, ayarlar, parent=None):
@@ -59,35 +57,6 @@ class AyarlarEkrani(QWidget):
         b.setObjectName("sayfaBaslik")
         kok.addWidget(b)
         kok.addSpacing(12)
-        kok = self._kart(dis_kok)
-
-        # ---- 0) Ortak Excel ----
-        kok.addWidget(self._baslik("Ortak Excel'ler",
-                                   "Bir kez yüklenir. Yeni metotlar bunların ölçümleri boş kopyalarıyla başlar. "
-                                   "Değiştirirseniz başlanmış metotlar etkilenmez."))
-        self.ortaklar = {}
-        for rol in ("mv", "kk"):
-            satir = QHBoxLayout()
-            sol = QVBoxLayout()
-            sol.setSpacing(1)
-            ad = QLabel(ROL_ADLARI[rol])
-            ad.setObjectName("dosyaAd")
-            et = QLabel()
-            et.setObjectName("aciklama")
-            et.setWordWrap(True)
-            sol.addWidget(ad)
-            sol.addWidget(et)
-            satir.addLayout(sol, 1)
-            dg = QPushButton()
-            dg.setObjectName("ikinciDugme")
-            dg.clicked.connect(lambda _=False, r=rol: self._ortak_yukle(r))
-            satir.addWidget(dg)
-            kok.addLayout(satir)
-            if rol == "mv":
-                kok.addSpacing(8)
-            self.ortaklar[rol] = (et, dg)
-        self.ortak_yaz()
-        dis_kok.addSpacing(10)
         kok = self._kart(dis_kok)
 
         # ---- 1) Kaydetme şekli ----
@@ -150,22 +119,6 @@ class AyarlarEkrani(QWidget):
         self.surum_etiket.setText(metin)
         self.surum_dugme.setText("Güncelle" if var else "Şimdi bak")
         self.surum_dugme.setEnabled(not mesgul)
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        self.ortak_yaz()
-
-    def ortak_yaz(self):
-        for rol, (et, dg) in self.ortaklar.items():
-            var = ortak_yolu(self.ayarlar, rol) is not None
-            b = self.ayarlar["ortak_" + rol] or {}
-            et.setText("%s, %s tarihinde yüklendi" % (b["dosya"], b["yuklenme"]) if var else "Henüz yüklenmedi.")
-            dg.setText("Değiştir" if var else "Yükle")
-
-    def _ortak_yukle(self, rol):
-        if ortak_yukle(self, self.ayarlar, rol):
-            self.ortak_yaz()
-            self.ortak_degisti.emit()
 
     @staticmethod
     def _kart(dis):
