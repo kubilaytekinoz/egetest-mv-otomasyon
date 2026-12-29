@@ -104,6 +104,7 @@ for m in (ap, ae, cp, gv, ms):
     m.uyar = lambda _u, b, x: uyarilar.append((b, x))
 for m in (ae, gv, ms):
     m.sor = lambda *a, **k: True
+ap.secenek_sor = lambda *a, **k: False              # metot eşitleme burada kapalı (test_esitleme.py dener)
 
 
 def bekle(n=8):

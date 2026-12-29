@@ -178,9 +178,21 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - `cekirdek/sunucu.py`: programın bağlantısı. Bağlantı kodunda adres, port, sertifikanın parmak izi ve erişim anahtarı var; parmak izi tutmazsa hiçbir şey gönderilmez. **Gerçek kod depoya konmaz.**
 - Yetki sunucuda denetlenir (`ADMIN`, `ORTAK`); arayüzde düğme gizlemek yeterli sayılmaz.
 - `tugce/1234` ve `lab/1234` ilk hesaplardır, kullanıcının isteğiyle kodda.
-- Sunucuya dosya gitmez: değer, tarih, numune adı, elle/cihaz, dosya adı ve sha256.
+- Görevlerle sunucuya dosya gitmez: değer, tarih, numune adı, elle/cihaz, dosya adı ve sha256.
 - İş "tamam" sayılmadan önce Excel'in kaydedilmesi beklenir (`kayit_bekleyen`).
 - Şimdilik sadece LOQ (`ADIMLAR`); TA1, TÜ ve geri kazanım sonra.
+
+### Metotları eşitleme (3.26.0)
+- `cekirdek/esitleme.py` karar verir (arayüz ve ağ yok), `arayuz/esitleyici.py` işleri sırayla yapar. Dosyalara sadece ana iş parçacığı dokunur, ağ arkadadır.
+- Karar üç hale bakar: buradaki, son eşitlenen (`esitleme.json`), sunucudaki. Sunucu `onceki_rev` tutmazsa kabul etmez (409); üzerine yazma olmaz.
+- Metodun kimliği klasöründeki `kimlik.txt`. `metot.json` içine konmadı: açık sayfa eski `veri`yi yazınca kaybolurdu.
+- Dosya tarihleri de taşınır; `rapor.durum` Excel'in tarihine baktığı için yoksa "Excel rapordan sonra değişti" yazar.
+- Kaybolan çalışma dosyası "silindi" sayılmaz, sunucudan geri gelir. Şablon değişmişse (baştan başlama) yokluğu doğrudur.
+- `al` ya hepsini yazar ya hiçbirini; metot.json en son yazılır.
+- Sunucuda dosyalar parmak iziyle `dosyalar/` içinde. Metot başına son 10 hal + 14 günün birer hali; toplam 5 GB, diskte en az 1 GB boş kalır.
+- metot.json içindeki dosya şifreleri de sunucuya gider (diğer bilgisayarda açılabilsin diye); sadece admin okuyabilir.
+- Personel: `personel_birlestir`, son eşitlenen liste `sunucu_personel` ayarında.
+- Test: `testler/test_esitleme.py` (iki bilgisayar, gerçek sunucu kodu).
 
 ## Klasör düzeni
 

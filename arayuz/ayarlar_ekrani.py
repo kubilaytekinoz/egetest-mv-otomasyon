@@ -37,6 +37,7 @@ class AyarlarEkrani(QWidget):
     guncelleme_iste = Signal()
     sunucu_degisti = Signal()              # kod girildi / kaldırıldı
     giris_istendi = Signal()
+    esitleme_istendi = Signal(bool)
     sifre_istendi = Signal(str, str)       # hesap, başlık
 
     def __init__(self, ayarlar, parent=None):
@@ -174,6 +175,10 @@ class AyarlarEkrani(QWidget):
         a.toggled.connect(self._arka_plan)
         k.addWidget(a)
         if self.oturum["rol"] == "admin":
+            e = QCheckBox("Metotları sunucuyla eşitle: her bilgisayarda kaldığınız yerden devam edin")
+            e.setChecked(bool(self.ayarlar["esitleme"]))
+            e.toggled.connect(self.esitleme_istendi.emit)
+            k.addWidget(e)
             satir = QHBoxLayout()
             satir.addWidget(QLabel("Hesap şifreleri"), 1)
             satir.addWidget(dugme("Kendi şifrem", lambda: self.sifre_istendi.emit(self.oturum["kullanici"], "Kendi şifreniz")))

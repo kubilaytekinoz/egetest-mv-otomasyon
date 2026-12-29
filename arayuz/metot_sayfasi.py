@@ -700,7 +700,8 @@ class MetotSayfasi(QWidget):
 
     def _sil(self):
         if not sor(self, "Metodu sil", "%s silinsin mi? Uygulamadaki kopyaları ve ayarları silinir. Kayıt "
-                   "klasörünüzdeki dosyalar ve orijinal dosyalarınız silinmez." % self.metot.ad, "Sil", tehlike=True):
+                   "klasörünüzdeki dosyalar ve orijinal dosyalarınız silinmez.%s" % (
+                       self.metot.ad, " Eşitlenen diğer bilgisayarlardan da kalkar." if self.ayarlar["esitleme"] else ""), "Sil", tehlike=True):
             return
         self.degisiklik_var = False
         self.silindi.emit()

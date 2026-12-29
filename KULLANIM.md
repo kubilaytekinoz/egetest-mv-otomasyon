@@ -67,6 +67,15 @@ Kullanım:
 3. Laboratuvar **İş panosu**nda **Ölçümü gir** der, değerleri yazar ya da cihaz dosyasını bırakır, kendi koduyla gönderir.
 4. Admin **İncele** deyip alır ya da geri gönderir. Excel kaydedilince görev tamamlanır.
 
+## Metotları eşitleme (admin)
+- `tugce` ile girince bir kez sorulur: **Eşitle** denirse bu bilgisayardaki metotlar sunucuya gider, sunucudakiler buraya iner. Ayarlar > Sunucu'dan açılıp kapatılır.
+- **Kaydet** dedikten birkaç saniye sonra kendiliğinden gider; Excel'i dışarıda değiştirip kaydetmek de sayılır. Kaydedilmemiş değişiklik gitmez.
+- Sol menünün altında durum yazar: Eşitlendi, Eşitleniyor, Eşitleme bekliyor, Karar bekliyor, Eşitlenemedi. Tıklayınca nedeni görünür.
+- Dosya Excel'de açıksa ya da ekranda kaydedilmemiş iş varsa gelen hali bekler, üzerine yazılmaz.
+- İki bilgisayarda da değişen metotta hangisinin kalacağı sorulur. Seçilmeyen: `<kayıt klasörü>\<metot>\Yedek`.
+- Bir metot silinirse diğer bilgisayarlardan da kalkar; kayıt klasöründeki dosyalar durur.
+- Kayıt klasörünün yeri, pencere boyutu gibi ayarlar ve cihaz dosyaları eşitlenmez. Laboratuvar hesabı metotlara erişemez.
+
 ## Kalite kontrol kartı
 
 Kart metodun son adımıdır. TÜ tamamlanınca ilk değerler (personel ve tarihiyle) kendiliğinden gelir, limitler onlardan hesaplanır.

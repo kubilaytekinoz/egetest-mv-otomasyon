@@ -4,7 +4,7 @@
 #   Admin: görev açar; gelen ölçümü inceler, alır ya da geri gönderir. "Al" deyince o metodun LOQ adımı açılır,
 #          ölçümler yerleştirilir; görev ancak Excel kaydedilince tamamlanır.
 #   Lab  : kime ne iş düştüğü görünür (iş panosu). Ölçüm girilir, gönderirken işi yapan kişi kendi kodunu yazar.
-# Sunucuya sadece değerler gider; cihaz dosyası bilgisayarda kalır, adı ve parmak izi (sha256) yazılır.
+# Görevlerle sunucuya sadece değerler gider; cihaz dosyası bilgisayarda kalır, adı ve parmak izi (sha256) yazılır.
 # ---------------------------------------------------------------------------
 import datetime as dt
 import hashlib
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFrame, QGridLay
                                QPushButton, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from cekirdek import cihaz, sunucu as o
+from cekirdek.esitleme import kimlik
 from cekirdek.personel import tr_sira
 from .cihaz_penceresi import dosyalari_sec
 from .giris_ekrani import KodSorma, beklet
@@ -331,7 +332,7 @@ class GorevAcma(_Pencere):
         g.setVerticalSpacing(4)
         self.metot, self.adim, self.tarih = QComboBox(), QComboBox(), QDateEdit(QDate.currentDate().addDays(7))
         for m in metotlar:
-            self.metot.addItem(m.ad, m.kod)
+            self.metot.addItem(m.ad, kimlik(m))            # başka bilgisayardan alınırken de aynı metot bulunsun
         for a, ad in o.ADIMLAR.items():
             self.adim.addItem(ad, a)
         self.tarih.setCalendarPopup(True)

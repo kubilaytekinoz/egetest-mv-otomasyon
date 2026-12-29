@@ -14,21 +14,23 @@ from PySide6.QtWidgets import (QApplication, QMenu, QSystemTrayIcon, QMainWindow
 
 from cekirdek.ayarlar import program_klasoru
 from cekirdek.personel import personel_listesi, tr_sira
-from cekirdek.sunucu import SunucuHatasi, olaylar
+from cekirdek.esitleme import Esitleme, kimlik, personel_birlestir
+from cekirdek.sunucu import SunucuHatasi, olaylar, parmak_izi
 from cekirdek.metotlar import (ad_kullaniliyor, metotlari_listele, metot_olustur, metot_sil,
                                eski_surumden_tasi, kategorileri_listele, duzeni_denetle, ROL_ADLARI)
 from .metot_sayfasi import MetotSayfasi, eski_kayit_sor
 from .ayarlar_ekrani import AyarlarEkrani
+from .esitleyici import Esitleyici
 from .giris_ekrani import GirisEkrani, KodVerme, SifreVerme
 from .gorevler import GorevlerEkrani, Nobetci
 from .personel_ekrani import PersonelEkrani
-from .parcalar import (ikon, durum_ikonu, stil_yenile, uyar, dosya_sec)
+from .parcalar import (ikon, durum_ikonu, stil_yenile, uyar, dosya_sec, secenek_sor)
 from cekirdek import guncelleme as gn
 from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi, one_getir
 from .stil import RENK
 
-SURUM = "3.25.0"
+SURUM = "3.26.0"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -268,6 +270,12 @@ class AnaPencere(QMainWindow):
         self.oturum_dugme.setVisible(False)
         self.oturum_dugme.clicked.connect(self._oturumu_kapat)
         mg.addWidget(self.oturum_dugme)
+        self.esit_dugme = QPushButton()              # metotların eşitlenme durumu (admin, eşitleme açıksa)
+        self.esit_dugme.setIcon(ikon("esit"))
+        self.esit_dugme.setObjectName("altMenu")
+        self.esit_dugme.setVisible(False)
+        self.esit_dugme.clicked.connect(self._esitlemeye_bas)
+        mg.addWidget(self.esit_dugme)
         # yeni sürüm bulununca görünür
         self.guncelle_dugme = QPushButton("Güncelle", self)
         self.guncelle_dugme.setIcon(ikon("indir", RENK["vurgu_koyu"]))
@@ -325,7 +333,9 @@ class AnaPencere(QMainWindow):
         self.ayarlar_ekrani.sunucu_degisti.connect(self._sunucu_degisti)
         self.ayarlar_ekrani.giris_istendi.connect(lambda: self._kilitle())
         self.ayarlar_ekrani.sifre_istendi.connect(self._sifre_ver)
-        self._nobetci, self._tepsi, self._cikiliyor, self._sunucu_kisa = None, None, False, set()
+        self.ayarlar_ekrani.esitleme_istendi.connect(self._esitleme_ayari)
+        self._nobetci, self._tepsi, self._cikiliyor = None, None, False
+        self._esitleyici, self._sorulan, self._esit_soruldu = None, set(), False
 
         self.bos = self._bos_ekran()
         self.yigin.addWidget(self.bos)
@@ -381,8 +391,7 @@ class AnaPencere(QMainWindow):
         self._nobetci.koptu.connect(lambda h: g.yenile(g.gorevler, g.kisiler, h))
         self._nobetci.kapandi.connect(self._oturum_gecersiz)
         self._nobetci.start()
-        if g.admin_mi():
-            self._personeli_aktar(ilk=True)
+        self._esitleyiciyi_kur()
 
     def _nobeti_bitir(self):
         n, self._nobetci = self._nobetci, None
@@ -393,6 +402,8 @@ class AnaPencere(QMainWindow):
 
     def _oturumdan_cik(self):
         self._nobeti_bitir()
+        self._esitleyiciyi_bitir()
+        self._esit_soruldu = False
         self.gorev_ekrani.oturum = self.ayarlar_ekrani.oturum = None
         self.gorev_ekrani.gorevler, self.gorev_ekrani._imza = [], None
         self.gorev_ekrani.taslak.clear()
@@ -427,6 +438,7 @@ class AnaPencere(QMainWindow):
         """Başkası girecek: kaydedilmemiş iş varsa önce sorulur"""
         if not all(s.kaydedilmemis_sor() for s in self.sayfalar.values()):
             return
+        self._esitlemeyi_bosalt()
         try:
             self.gorev_ekrani.iste("cikis")
         except SunucuHatasi:
@@ -442,19 +454,174 @@ class AnaPencere(QMainWindow):
     def _sifre_ver(self, hesap, baslik):
         SifreVerme(self, baslik, lambda s: self.gorev_ekrani.iste("sifre_degistir", kullanici=hesap, sifre=s)).exec()
 
-    def _personeli_aktar(self, ilk=False):
-        """Adminin Personel listesi sunucuya gider; başka bilgisayarda eklenenler bu listeye de gelir"""
-        g, liste = self.gorev_ekrani, personel_listesi(self.ayarlar)
-        kisa = {p["kisa"] for p in liste}
+    def _personeli_aktar(self, sunucuda=None):
+        """Personel listesi adminin bilgisayarları arasında eşitlenir. sunucuda: görev listesiyle gelen kişiler"""
+        g, burada, onceki = self.gorev_ekrani, personel_listesi(self.ayarlar), self.ayarlar["sunucu_personel"] or []
+
+        def birlestir(kisiler):
+            return personel_birlestir(burada, [{"ad": k["ad"], "kisa": k["kisa"]} for k in kisiler if k["aktif"]], onceki)
+
+        def ayni(x, y):
+            return {p["kisa"]: p["ad"] for p in x} == {p["kisa"]: p["ad"] for p in y}
         try:
-            g.iste("kisiler_yaz", kisiler=[{"ad": p["ad"], "kisa": p["kisa"]} for p in liste], silinen=[] if ilk else sorted(self._sunucu_kisa - kisa))
-            if ilk:
-                eksik = [{"ad": k["ad"], "kisa": k["kisa"]} for k in g.iste("liste")["kisiler"] if k["aktif"] and k["kisa"] not in kisa]
-                if eksik:
-                    self.ayarlar["personel"] = liste + eksik
+            if sunucuda is not None:
+                yeni, yaz, sil = birlestir(sunucuda)
+                if not yaz and not sil and ayni(yeni, burada) and ayni(yeni, onceki):
+                    return
+            yeni, yaz, sil = birlestir(g.iste("liste")["kisiler"])       # eldeki liste eskimiş olabilir: karar taze listeyle
+            if yaz or sil:
+                g.iste("kisiler_yaz", kisiler=yaz, silinen=sil)
         except SunucuHatasi:
-            pass                                 # bağlantı yok: pano zaten söylüyor, sonraki girişte gider
-        self._sunucu_kisa = {p["kisa"] for p in personel_listesi(self.ayarlar)}
+            return                               # bağlantı yok: pano zaten söylüyor, sonra yeniden bakılır
+        self.ayarlar.veri["sunucu_personel"] = yeni
+        if ayni(yeni, burada):
+            self.ayarlar.kaydet()
+            return
+        self.ayarlar["personel"] = yeni          # başka bilgisayarda eklenen / silinen kişiler
+        self.personel_ekrani.listeyi_ciz()
+        if QApplication.activeModalWidget() is None:
+            for x in self.sayfalar.values():
+                if not self._mesgul_mu(x.metot.kod):
+                    x.ekranlari_kur()
+
+    # ------------------------------------------------------------------
+    # Metotların eşitlenmesi (arayuz/esitleyici.py)
+    # ------------------------------------------------------------------
+    def _esitleyiciyi_kur(self):
+        self._esitleyiciyi_bitir()
+        if self.gorev_ekrani.admin_mi() and self.ayarlar["esitleme"]:
+            e = self._esitleyici = Esitleyici(self.ayarlar, self.oturum, self)
+            e.mesgul_mu = self._mesgul_mu
+            e.durum_degisti.connect(self._esitleme_yaz)
+            e.metot_geldi.connect(self._metot_geldi)
+            e.metotlar_degisti.connect(self._listeyi_tazele)
+            e.metot_silindi.connect(self._metot_kalkti)
+        self.esit_dugme.setVisible(self._esitleyici is not None)
+        self._esitleme_yaz()
+        self._adimlari_ciz()
+
+    def _esitleyiciyi_bitir(self):
+        e, self._esitleyici = self._esitleyici, None
+        self.esit_dugme.setVisible(False)
+        if e is not None:
+            for x in (e.durum_degisti, e.metot_geldi, e.metotlar_degisti, e.metot_silindi):
+                x.disconnect()
+            e.bitir()
+            e.deleteLater()
+
+    def _esitlemeyi_bosalt(self):
+        """Kaydedilip henüz sunucuya gitmeyen varsa kapanmadan gönderilir"""
+        if self._esitleyici is not None and self._esitleyici.degisen_var():
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                self._esitleyici.bosalt()
+            finally:
+                QApplication.restoreOverrideCursor()
+
+    def _esitleme_sor(self):
+        """Bu bilgisayarda bir kez: metotlar eşitlensin mi"""
+        if self.oturum is None or not self.gorev_ekrani.admin_mi() or self.ayarlar["esitleme"] is not None:
+            return
+        if QApplication.activeModalWidget() is not None or not self.isVisible():
+            QTimer.singleShot(3000, self._esitleme_sor)
+            return
+        n = len(metotlari_listele())
+        c = secenek_sor(self, "Metotlar eşitlensin mi?", "%s Sunucudakiler de bu bilgisayara iner. Böylece hangi bilgisayardan girerseniz girin kaldığınız "
+                        "yerden devam edersiniz.\n\nExcel'ler, kartlar, Word raporları ve dosyaların şifreleri sunucunuza gider; sadece admin hesabı açabilir. "
+                        "Sonradan Ayarlar'dan açıp kapatabilirsiniz." % ("Bu bilgisayardaki %d metot sunucuya gönderilir." % n if n else "Bu bilgisayarda metot yok."),
+                        [("Bu bilgisayarda olmasın", False), ("Eşitle", True)])
+        if c is not None:
+            self._esitleme_ayari(c)
+
+    def _esitleme_ayari(self, acik):
+        self.ayarlar["esitleme"] = acik
+        self._esitleyiciyi_kur()
+        self.ayarlar_ekrani.sunucuyu_ciz()
+
+    def _mesgul_mu(self, kod):
+        """Metotta kaydedilmemiş iş var mı (yazılmakta olan hücre dahil)"""
+        s = self.sayfalar.get(kod)
+        if s is None:
+            return False
+        if s.isVisible():
+            s.girisi_tamamla()
+        return s.degisiklik_var
+
+    def _metot_geldi(self, kod):
+        s = self.sayfalar.get(kod)
+        if s is not None:
+            s.ekranlari_kur()
+            s._durum_yaz("Diğer bilgisayardaki son hali geldi", "tamam")
+
+    def _metot_kalkti(self, kod):
+        """Metot diğer bilgisayarda silinmiş"""
+        s = self.sayfalar.pop(kod, None)
+        if s is not None:
+            self.yigin.removeWidget(s)
+            s.deleteLater()
+        self._listeyi_tazele()
+
+    def _listeyi_tazele(self):
+        s, w = self._aktif_sayfa(), self.yigin.currentWidget()
+        if s is not None and s.metot.kod in self.sayfalar:
+            self.listeyi_kur(secilecek=s.metot.kod)
+        else:
+            self.listeyi_kur(ac=w is self.bos or s is not None)
+
+    def _esitleme_yaz(self):
+        e = self._esitleyici
+        if e is None:
+            return
+        yazi, aciklama, dikkat = e.yazi()
+        simge = ikon("esit", RENK["uyari"] if dikkat else None)
+        self.esit_dugme.setText(yazi)
+        for d in [self.esit_dugme] + ([self.esit_dar] if self._dar_esit_var() else []):
+            d.setIcon(simge)
+            d.setToolTip("%s. %s" % (yazi, aciklama) if aciklama else yazi)
+        if any((s["kimlik"], s["rev"]) not in self._sorulan for s, _y in e.sorulacak):
+            QTimer.singleShot(0, self._cakismalari_sor)
+
+    def _dar_esit_var(self):
+        try:
+            return self.esit_dar.parent() is not None
+        except (AttributeError, RuntimeError):          # henüz çizilmedi ya da silindi
+            return False
+
+    def _esitlemeye_bas(self):
+        e = self._esitleyici
+        if e is None:
+            return
+        if e.sorulacak:
+            self._cakismalari_sor(hepsi=True)
+            return
+        yazi, aciklama, dikkat = e.yazi()
+        if dikkat:
+            uyar(self, yazi, aciklama)
+        if self._esitleyici is not None:
+            e.simdi()
+
+    def _cakismalari_sor(self, hepsi=False):
+        """İki bilgisayarda da değişmiş metotlar: hangisi kalsın"""
+        e = self._esitleyici
+        if e is None or QApplication.activeModalWidget() is not None or not self.isVisible():
+            return
+        if e.calisiyor:
+            QTimer.singleShot(500, lambda: self._cakismalari_sor(hepsi))
+            return
+        for s, y in list(e.sorulacak):
+            if not hepsi and (s["kimlik"], s["rev"]) in self._sorulan:
+                continue
+            self._sorulan.add((s["kimlik"], s["rev"]))
+            burada, orada = e.fark_yazisi(s, y)
+            c = secenek_sor(self, "Hangisi kalsın?", "%s iki bilgisayarda da değişmiş.\n\nBuradaki son değişiklik: %s\nDiğeri: %s\n\n"
+                            "Seçmediğiniz hali silinmez, metodun kayıt klasöründe Yedek içinde durur." % (y.metot.ad, burada, orada),
+                            [("Sonra karar vereceğim", None), ("Diğeri kalsın", "orada"), ("Buradaki kalsın", "burada")])
+            if c and self._esitleyici is e:
+                if c == "orada" and self._mesgul_mu(y.metot.kod):
+                    uyar(self, "Önce kaydedin", "%s metodunda kaydedilmemiş değişiklikler var. Kaydedin ya da geri alın, sonra yeniden seçin." % y.metot.ad)
+                    return
+                e.karar_ver(s, y, c == "burada")
+                return                                # sıradaki, bu bitince kendiliğinden sorulur
 
     def _gorunumu_ayarla(self):
         lab, girisli = self._lab_mi(), self.oturum is not None
@@ -478,6 +645,13 @@ class AnaPencere(QMainWindow):
             return
         eski = g.kisiler
         g.yenile(v["gorevler"], v["kisiler"])
+        if g.admin_mi():
+            self._personeli_aktar(v["kisiler"])
+            if self._esitleyici is not None:
+                self._esitleyici.sunucu_surumu(v.get("metot_surum"))
+            elif self.ayarlar["esitleme"] is None and v.get("metot_surum") is not None and not self._esit_soruldu:
+                self._esit_soruldu = True
+                QTimer.singleShot(300, self._esitleme_sor)
         if eski != v["kisiler"]:
             self.personel_ekrani.listeyi_ciz()
         n, ad = g.bekleyen_is(), "İş panosu" if self._lab_mi() else "Görevler"
@@ -529,7 +703,7 @@ class AnaPencere(QMainWindow):
     def _gorev_al(self, g):
         """Admin gelen ölçümü alıyor: görevin metodu açılır, ölçümler LOQ adımına yerleştirilir"""
         metotlar = metotlari_listele()
-        m = next((x for x in metotlar if x.kod == g["metot_kod"]), None) or next((x for x in metotlar if x.ad == g["metot"]), None)
+        m = next((x for x in metotlar if g["metot_kod"] in (kimlik(x), x.kod)), None) or next((x for x in metotlar if x.ad == g["metot"]), None)
         if m is None:
             uyar(self, "Metot bu bilgisayarda yok", "%s metodu bu programda bulunamadı. Görevi açan bilgisayardan alın ya da metodu aynı adla ekleyin." % g["metot"])
             return
@@ -592,6 +766,13 @@ class AnaPencere(QMainWindow):
         self.dar_liste.addStretch(1)
         alt = [("gorev", "İş panosu" if self._lab_mi() else "Görevler", "__gorev__")] if self.oturum else []
         alt += [] if self._lab_mi() else [("kisi", "Personel", "__personel__")]
+        if self._esitleyici is not None:
+            k = self.esit_dar = QPushButton()
+            k.setObjectName("adimDar")
+            k.setFixedSize(32, 32)
+            k.clicked.connect(self._esitlemeye_bas)
+            self.dar_liste.addWidget(k)
+            self._esitleme_yaz()
         for ad, yazi, kod in alt + [("ayar", "Ayarlar", None)]:
             k = QPushButton()
             k.setObjectName("adimDar")
@@ -678,7 +859,7 @@ class AnaPencere(QMainWindow):
         l.addStretch(1)
         return w
 
-    def listeyi_kur(self, secilecek=None):
+    def listeyi_kur(self, secilecek=None, ac=True):
         """Soldaki menüyü kurar: kategori başlıkları ve altlarında metotlar.
         Başlığa tıklayınca o kategori açılır/kapanır (durum ayarlarda saklanır)."""
         for w in self.liste_ogeleri:
@@ -722,7 +903,9 @@ class AnaPencere(QMainWindow):
                 self.dugmeler[mt.kod] = d
                 i += 1
             self._kategori_yazisi(kat, len(gruplar[kat]), kat not in kapali)
-        if secilecek and secilecek in self.dugmeler:
+        if not ac:                                             # açık ekran değişmesin, sadece menü yenilensin
+            self._adimlari_ciz()
+        elif secilecek and secilecek in self.dugmeler:
             self._sec(secilecek)
         elif self.ayarlar["son_metot"] in self.dugmeler:      # program en son çalışılan metodun Özet'iyle açılır
             self._sec(self.ayarlar["son_metot"])
@@ -905,6 +1088,10 @@ class AnaPencere(QMainWindow):
 
     def _metot_sil(self, kod):
         s = self.sayfalar.pop(kod)
+        if self._esitleyici is not None:             # sunucudan da silinsin; eşitlenmemişse hiçbir şey yapmaz
+            self._esitleyici.e.silindi(s.metot)
+        elif self.ayarlar["esitleme"] and self.ayarlar["sunucu_kodu"]:
+            Esitleme(self.ayarlar, parmak_izi(self.ayarlar["sunucu_kodu"])).silindi(s.metot)
         metot_sil(s.metot)
         self.yigin.removeWidget(s)
         s.deleteLater()
@@ -941,7 +1128,10 @@ class AnaPencere(QMainWindow):
                 self._tepsi.showMessage("Program saatin yanında açık", "Yeni görev gelince haber verir. Kapatmak için simgeye sağ tıklayıp Çık deyin.",
                                         QSystemTrayIcon.Information, 10000)
             return
+        if not app.isSavingSession():
+            self._esitlemeyi_bosalt()
         self._nobeti_bitir()
+        self._esitleyiciyi_bitir()
         if self._tepsi is not None:
             self._tepsi.hide()
         e.accept()

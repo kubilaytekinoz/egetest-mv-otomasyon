@@ -52,6 +52,34 @@ class Sunucu:
 
     def iste(self, istek, jeton=None, sure=12, **veri):
         """Sunucudan bir şey ister, cevabı döner. Olmazsa SunucuHatasi / BaglantiYok."""
+        g = json.dumps({"is": istek, "veri": veri}, ensure_ascii=False).encode("utf-8")
+        return self._cevap(*self._gonder("/", g, {"Content-Type": "application/json"}, jeton, sure))
+
+    def dosya_gonder(self, jeton, sha, icerik):
+        self._cevap(*self._gonder("/yukle", icerik, {"X-Sha": sha}, jeton, 60))
+
+    def dosya_al(self, jeton, sha):
+        durum, g = self._gonder("/indir", b"", {"X-Sha": sha}, jeton, 60)
+        if durum != 200:
+            self._cevap(durum, g)
+        if hashlib.sha256(g).hexdigest() != sha:
+            raise BaglantiYok("Dosya sunucudan eksik geldi.")
+        return g
+
+    @staticmethod
+    def _cevap(durum, g):
+        try:
+            v = json.loads(g)
+        except ValueError:
+            raise BaglantiYok()
+        if durum != 200:
+            if v.get("hata") == "Yok":
+                raise BaglantiYok("Sunucu bu bağlantı kodunu tanımadı. Kodu yeniden alın.")
+            raise SunucuHatasi(v.get("hata") or "Sunucuda bir sorun oldu.", durum)
+        return v
+
+    def _gonder(self, yol, govde, basliklar, jeton, sure):
+        """(durum kodu, cevabın içeriği)"""
         b = ssl.create_default_context()
         b.check_hostname, b.verify_mode = False, ssl.CERT_NONE           # tanıma parmak iziyle, aşağıda
         c = self._baglanti = http.client.HTTPSConnection(self.ayar["a"], self.ayar["p"], timeout=sure, context=b)
@@ -61,21 +89,16 @@ class Sunucu:
             c.connect()
             if hashlib.sha256(c.sock.getpeercert(binary_form=True)).hexdigest() != self.ayar["s"]:
                 raise BaglantiYok("Bu adresteki sunucu bizim sunucumuz değil. Bağlantı kodunu yeniden alın.")
-            b_ = {"Content-Type": "application/json", "X-Anahtar": self.ayar["k"]}
+            basliklar = dict(basliklar, **{"X-Anahtar": self.ayar["k"]})
             if jeton:
-                b_["X-Oturum"] = jeton
-            c.request("POST", "/", json.dumps({"is": istek, "veri": veri}, ensure_ascii=False).encode("utf-8"), b_)
+                basliklar["X-Oturum"] = jeton
+            c.request("POST", yol, govde, basliklar)
             y = c.getresponse()
-            v = json.loads(y.read())
+            return y.status, y.read()
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
             raise BaglantiYok()
         finally:
             c.close()
-        if y.status != 200:
-            if "hata" in v and v["hata"] == "Yok":
-                raise BaglantiYok("Sunucu bu bağlantı kodunu tanımadı. Kodu yeniden alın.")
-            raise SunucuHatasi(v.get("hata") or "Sunucuda bir sorun oldu.", y.status)
-        return v
 
     def kes(self):
         """Bekleyen isteği hemen bitirir (program kapanırken)"""
@@ -87,6 +110,11 @@ class Sunucu:
 
 
 # ---------------------------------------------------------------------------
+def parmak_izi(kod):
+    """Bağlantı kodundaki sunucunun parmak izi: hangi sunucuyla eşitlendiğini bilmek için"""
+    return kodu_coz(kod)["s"]
+
+
 def zaman_yazisi(z):
     """Sunucu saati (UTC) -> bu bilgisayarın saatiyle '25.12.2026 17:31'"""
     try:

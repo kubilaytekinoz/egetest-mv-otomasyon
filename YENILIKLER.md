@@ -2,6 +2,12 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.26.0
+- Metotlar sunucu üzerinden eşitleniyor: admin hangi bilgisayardan girerse girsin kaldığı yerden devam ediyor. Excel'ler, kalite kontrol kartları, Word raporları ve personel listesi birlikte gidip geliyor.
+- İnternet yokken program aynen çalışıyor, bağlanınca kendisi gönderiyor. Durum sol menünün altında yazıyor.
+- Aynı metot iki bilgisayarda da değişmişse hangisinin kalacağı soruluyor; seçilmeyen hali kayıt klasöründe "Yedek" içinde duruyor.
+- Sunucunun bir kez güncellenmesi gerekiyor: sunucuda "sudo egetest-mv kur". Bağlantı kodu ve görevler aynı kalıyor.
+
 ## 3.25.0
 - Program giriş ekranıyla açılıyor: admin (tugce) ve laboratuvar (lab). Görevler kendi sunucunuz üzerinden gidiyor. Sunucu kurulana kadar "Sunucusuz devam et" ile eskisi gibi çalışır.
 - Admin, LOQ için kişilere görev açıyor. Laboratuvarda "İş panosu" kime ne iş düştüğünü gösteriyor.

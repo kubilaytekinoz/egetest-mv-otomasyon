@@ -94,6 +94,8 @@ VARSAYILAN = {
     "sunucu_kodu": "",           # bağlantı kodu; sunucu kurulunca verilir, bir kez girilir
     "sunucu_oturum": None,       # "oturum açık kalsın" denmişse sunucunun giriş cevabı (şifre değil)
     "sunucusuz": False,          # açılışta giriş sorulmasın, program tek başına çalışsın
+    "esitleme": None,            # metotlar sunucuyla eşitlensin mi (admin): None = henüz sorulmadı
+    "sunucu_personel": [],       # sunucuyla en son eşitlenen personel listesi: kim nerede eklendi / silindi anlaşılsın
     "son_giren": "",             # hesap değişince bildirimler baştan
     "sunucu_gorulen": [],        # bildirimi gösterilmiş gelişmeler
     "arka_plan": True,           # pencere kapatılınca saatin yanında açık kalsın (sadece girişliyken)
