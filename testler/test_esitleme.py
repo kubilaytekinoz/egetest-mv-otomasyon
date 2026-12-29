@@ -164,7 +164,11 @@ kontrol("kaydedilen değer orada", abs(C.loq("Bakır") - .123) < 1e-9, C.loq("Ba
 kontrol("dosyalar birebir aynı", open(A.dosya("Bakır"), "rb").read() == open(C.dosya("Bakır"), "rb").read() and os.stat(A.dosya("Bakır")).st_mtime_ns == os.stat(C.dosya("Bakır")).st_mtime_ns)
 kontrol("kart ve Word de indi", all((A.metot("Bakır").sablon_yolu(r) is None) == (C.metot("Bakır").sablon_yolu(r) is None) for r in ("mv", "kk", "word")))
 kontrol("personel de geldi", [p["kisa"] for p in C.a["personel"]] == ["Aİ"])
-C.p.grab().save(os.path.join(G, "c.png")); C.p._sec(None); bekle(); C.p.grab().save(os.path.join(G, "ayar.png"))
+C.p._sec("__esit__"); C.p._esitleyici.son = None; C.p.esit_ekrani.esit_dugme.click(); bekle(1)
+kontrol("Şimdi eşitle düğmesi çalışıyor", C.esit() and C.p.esit_ekrani.durum.text() == "Eşitlendi" and C.p.esit_ekrani.esit_dugme.isEnabled(), C.p.esit_ekrani.aciklama.text())
+kontrol("metotların durumu yazıyor", C.p.esit_ekrani._imza == [("Bakır", "Sunucuda", "uygun")], C.p.esit_ekrani._imza); C.p.grab().save(os.path.join(G, "e_tamam.png"))
+C.p._esitleme_ayari(False); bekle(); kontrol("kapalıyken Eşitlemeyi aç", C.p.esit_ekrani.esit_dugme.text() == "Eşitlemeyi aç"); C.p.esit_ekrani.esit_dugme.click(); kontrol("sayfadan açıldı", C.esit())
+C.p._sec(None); bekle(); C.p.grab().save(os.path.join(G, "ayar.png"))
 
 C.yaz("Bakır", "0,234"); kontrol("oradan kaydedilen gitti", C.esit()); A.sayfa("Bakır")
 kontrol("açık sayfa kendiliğinden yenilendi", A.esit() and abs(A.loq("Bakır") - .234) < 1e-9, A.loq("Bakır")); r0 = iste("metotlar", j)["metotlar"][0]["rev"]
@@ -184,7 +188,7 @@ for kim, hangi, beklenen in (("a", "burada", .5), ("a", "orada", .8)):
     kontrol("çakışma soruldu", olana_dek(lambda: any(b == "Hangisi kalsın?" for b, _x in sorular[n:])) and A.p.esit_dugme.text() == "Karar bekliyor (1)", A.p.esit_dugme.text())
     bekle(60); kontrol("karar verilmeden dokunulmuyor, tekrar tekrar sorulmuyor", sum(b == "Hangisi kalsın?" for b, _x in sorular[n:]) == 1)
     A.p.grab().save(os.path.join(G, "karar.png"))
-    cevap["Hangisi kalsın?"] = hangi; A.gec(); A.p.esit_dugme.click(); ok = olana_dek(lambda: not A.p._esitleyici.sorulacak) and A.esit() and C.esit()
+    cevap["Hangisi kalsın?"] = hangi; A.gec(); A.p._sec("__esit__"); bekle(); kontrol("sayfada Karar ver", A.p.esit_ekrani.esit_dugme.text() == "Karar ver"); A.p.grab().save(os.path.join(G, "e_karar.png")); A.p.esit_ekrani.esit_dugme.click(); ok = olana_dek(lambda: not A.p._esitleyici.sorulacak) and A.esit() and C.esit()
     kontrol("seçilen iki yerde de: %s" % hangi, ok and abs(A.loq("Bakır") - beklenen) < 1e-9 and abs(C.loq("Bakır") - beklenen) < 1e-9, (A.loq("Bakır"), C.loq("Bakır")))
     y = os.path.join(A.kayit, "Bakır", "Yedek"); son = sorted(os.listdir(y))[-1]
     from motor.xlsx_paket import XlsxPaket
@@ -214,7 +218,7 @@ cevap["Hangisi kalsın?"] = None
 C.gec(); C.p._esitleyici._zaman.stop(); m2 = M.metot_olustur("Çinko", None, "Su"); m2.sablon_yukle("mv", os.environ["MV_BAKIR"])
 A.gec(); m1 = M.metot_olustur("Çinko", None, "Su"); m1.sablon_yukle("mv", os.environ["MV_BAKIR"]); m1.veri["kategori"] = "Emisyon"; m1.kaydet(); A.esit(); n = len(sorular); C.p._esitleyici._zaman.start(); C.gec(); C.p._esitleyici.simdi()
 kontrol("aynı adla iki yerde eklenen soruluyor", olana_dek(lambda: C.p._esitleyici.sorulacak) and len(iste("metotlar", j)["metotlar"]) == 2)
-cevap["Hangisi kalsın?"] = "orada"; olana_dek(lambda: not C.p._esitleyici.calisiyor); C.gec(); C.p.esit_dugme.click(); olana_dek(lambda: not C.p._esitleyici.sorulacak)
+cevap["Hangisi kalsın?"] = "orada"; olana_dek(lambda: not C.p._esitleyici.calisiyor); C.gec(); C.p._sec("__esit__"); C.p.esit_ekrani.esit_dugme.click(); olana_dek(lambda: not C.p._esitleyici.sorulacak)
 kontrol("tek metot oldu", C.esit() and C.metot("Çinko").kategori == "Emisyon" and len([m for m in M.metotlari_listele() if m.ad == "Çinko"]) == 1)
 
 # silme
@@ -227,7 +231,7 @@ kontrol("personel silme ve ekleme gitti", olana_dek(lambda: [p["kisa"] for p in 
 A.p._esitleyici._zaman.stop(); A.yaz("Bakır (yeni)", "0,111"); A.gec(); A.p._tepsi = None; r0 = max(m["rev"] for m in iste("metotlar", j)["metotlar"] if not m["silindi"]); app.quit = lambda: None; A.p.close(); bekle()
 kontrol("kapanırken gönderdi", max(m["rev"] for m in iste("metotlar", j)["metotlar"] if not m["silindi"]) == r0 + 1); kontrol("diğeri aldı", C.esit() and abs(C.loq("Bakır (yeni)") - .111) < 1e-9)
 # yeniden açılış, eski sunucu
-A.ac(); kontrol("yeniden açılınca sormadan eşit", A.esit() and sum(b == "Metotlar eşitlensin mi?" for b, _x in sorular) == 2)
+A.ac(); kontrol("yeniden açılınca sormadan eşit", A.esit() and sum(b == "Metotlar eşitlensin mi?" for b, _x in sorular) == 3)
 eski_yap = es.Servis.yap
 def eski_sunucu(self, istek, veri, jeton):
     if istek.startswith("metot"): raise es.Hata("Bilinmeyen istek. Program ve sunucu sürümleri uymuyor olabilir.", 404)

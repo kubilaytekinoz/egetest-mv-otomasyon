@@ -70,7 +70,7 @@ Kullanım:
 ## Metotları eşitleme (admin)
 - `tugce` ile girince bir kez sorulur: **Eşitle** denirse bu bilgisayardaki metotlar sunucuya gider, sunucudakiler buraya iner. Ayarlar > Sunucu'dan açılıp kapatılır.
 - **Kaydet** dedikten birkaç saniye sonra kendiliğinden gider; Excel'i dışarıda değiştirip kaydetmek de sayılır. Kaydedilmemiş değişiklik gitmez.
-- Sol menünün altında durum yazar: Eşitlendi, Eşitleniyor, Eşitleme bekliyor, Karar bekliyor, Eşitlenemedi. Tıklayınca nedeni görünür.
+- **Eşitle ve güncelle** sayfasında durum, son eşitleme zamanı ve **Şimdi eşitle** düğmesi vardır. Bir sorun olursa menüdeki yazı değişir (Eşitlenemedi, Karar bekliyor, Eşitleme bekliyor); nedeni sayfada yazar.
 - Dosya Excel'de açıksa ya da ekranda kaydedilmemiş iş varsa gelen hali bekler, üzerine yazılmaz.
 - İki bilgisayarda da değişen metotta hangisinin kalacağı sorulur. Seçilmeyen: `<kayıt klasörü>\<metot>\Yedek`.
 - Bir metot silinirse diğer bilgisayarlardan da kalkar; kayıt klasöründeki dosyalar durur.

@@ -34,7 +34,6 @@ def klasor_ac(yol):
 
 class AyarlarEkrani(QWidget):
     ayar_degisti = Signal()
-    guncelleme_iste = Signal()
     sunucu_degisti = Signal()              # kod girildi / kaldırıldı
     giris_istendi = Signal()
     esitleme_istendi = Signal(bool)
@@ -107,20 +106,7 @@ class AyarlarEkrani(QWidget):
         dis_kok.addSpacing(10)
         kok = self._kart(dis_kok)
 
-        # ---- 3) Güncelleme ----
-        kok.addWidget(self._baslik("Güncelleme", "Program her açılışta yeni sürüm olup olmadığına kendisi bakar."))
-        satir = QHBoxLayout()
-        self.surum_etiket = QLabel()
-        self.surum_etiket.setWordWrap(True)
-        satir.addWidget(self.surum_etiket, 1)
-        self.surum_dugme = QPushButton("Şimdi bak")
-        self.surum_dugme.setObjectName("ikinciDugme")
-        self.surum_dugme.clicked.connect(self.guncelleme_iste)
-        satir.addWidget(self.surum_dugme)
-        kok.addLayout(satir)
-        dis_kok.addSpacing(10)
-
-        # ---- 4) Sunucu ----
+        # ---- 3) Sunucu ----
         kok = self._kart(dis_kok)
         kok.addWidget(self._baslik("Sunucu", "Admin görev açar, laboratuvar ölçümü gönderir. Bağlantı kodunu sunucu kurulunca alırsınız."))
         self.sunucu_ic = QVBoxLayout()
@@ -204,11 +190,6 @@ class AyarlarEkrani(QWidget):
         if sor(self, "Sunucuyu kaldır", "Bu bilgisayarda görevler görünmez olur, metotlarınız ve kayıtlarınız durur. "
                "Sunucudaki bilgiler silinmez.", "Kaldır", tehlike=True):
             self._kod_yaz("")
-
-    def guncelleme_yaz(self, metin, var=False, mesgul=False):
-        self.surum_etiket.setText(metin)
-        self.surum_dugme.setText("Güncelle" if var else "Şimdi bak")
-        self.surum_dugme.setEnabled(not mesgul)
 
     @staticmethod
     def _kart(dis):

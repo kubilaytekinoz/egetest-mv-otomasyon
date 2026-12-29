@@ -60,7 +60,7 @@ kontrol("sürüm karşılaştırma", gn.yeni_mi("3.10.0", "3.9.9") and not gn.ye
 ay = Ayarlar()
 ay["sunucusuz"] = True          # giriş ekranı ayrı denenir: test_sunucu.py
 w = ap.AnaPencere(ay); w.resize(1366, 768); w.show()
-et, dg = w.ayarlar_ekrani.surum_etiket, w.ayarlar_ekrani.surum_dugme
+et, dg = w.esit_ekrani.surum_etiket, w.esit_ekrani.surum_dugme
 kontrol("yayın yokken", (w.guncellemeye_bak(True), bekle(lambda: "bulunamadı" in et.text()))[1] and dg.isEnabled(), et.text())
 yayinla(ap.SURUM)
 w.guncellemeye_bak(True)
@@ -71,7 +71,7 @@ kontrol("geçersiz bilgi reddediliyor", bekle(lambda: "okunamadı" in et.text())
 yayinla()
 w.guncellemeye_bak()
 kontrol("yeni sürüm menüde görünüyor", bekle(lambda: not w.guncelle_dugme.isHidden()), w.guncelle_dugme.text())
-w.ayar_dugme.click(); app.processEvents(); w.grab().save(os.path.join(G, "ayar.png"))
+w.esit_dugme.click(); app.processEvents(); kontrol("sayfada Güncelle düğmesi", dg.text() == "Güncelle" and dg.isVisible()); w.grab().save(os.path.join(G, "ayar.png"))
 
 b = gn.son_surum()
 eski_exe()

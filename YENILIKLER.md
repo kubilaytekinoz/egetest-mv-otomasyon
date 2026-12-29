@@ -2,6 +2,10 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.27.0
+- Sol menüde "Eşitle ve güncelle" sayfası: "Şimdi eşitle" ve "Güncellemeye bak" düğmeleri, son eşitleme zamanı ve her metodun sunucuda olup olmadığı bir arada.
+- Güncelleme bölümü Ayarlar'dan bu sayfaya taşındı.
+
 ## 3.26.0
 - Metotlar sunucu üzerinden eşitleniyor: admin hangi bilgisayardan girerse girsin kaldığı yerden devam ediyor. Excel'ler, kalite kontrol kartları, Word raporları ve personel listesi birlikte gidip geliyor.
 - İnternet yokken program aynen çalışıyor, bağlanınca kendisi gönderiyor. Durum sol menünün altında yazıyor.

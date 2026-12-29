@@ -20,6 +20,7 @@ from cekirdek.metotlar import (ad_kullaniliyor, metotlari_listele, metot_olustur
                                eski_surumden_tasi, kategorileri_listele, duzeni_denetle, ROL_ADLARI)
 from .metot_sayfasi import MetotSayfasi, eski_kayit_sor
 from .ayarlar_ekrani import AyarlarEkrani
+from .esitleme_ekrani import EsitlemeEkrani
 from .esitleyici import Esitleyici
 from .giris_ekrani import GirisEkrani, KodVerme, SifreVerme
 from .gorevler import GorevlerEkrani, Nobetci
@@ -30,7 +31,8 @@ from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi, one_getir
 from .stil import RENK
 
-SURUM = "3.26.0"
+SURUM = "3.27.0"
+ESIT_ADI = "Eşitle ve güncelle"
 
 
 class YeniMetotPenceresi(QDialog):
@@ -259,6 +261,11 @@ class AnaPencere(QMainWindow):
         self.personel_dugme.setCheckable(True)
         self.personel_dugme.setObjectName("altMenu")
         mg.addWidget(self.personel_dugme)
+        self.esit_dugme = QPushButton(ESIT_ADI)      # eşitleme dikkat isterse yazısı değişir
+        self.esit_dugme.setIcon(ikon("esit"))
+        self.esit_dugme.setCheckable(True)
+        self.esit_dugme.setObjectName("altMenu")
+        mg.addWidget(self.esit_dugme)
         self.ayar_dugme = QPushButton("Ayarlar")
         self.ayar_dugme.setIcon(ikon("ayar"))
         self.ayar_dugme.setCheckable(True)
@@ -270,12 +277,6 @@ class AnaPencere(QMainWindow):
         self.oturum_dugme.setVisible(False)
         self.oturum_dugme.clicked.connect(self._oturumu_kapat)
         mg.addWidget(self.oturum_dugme)
-        self.esit_dugme = QPushButton()              # metotların eşitlenme durumu (admin, eşitleme açıksa)
-        self.esit_dugme.setIcon(ikon("esit"))
-        self.esit_dugme.setObjectName("altMenu")
-        self.esit_dugme.setVisible(False)
-        self.esit_dugme.clicked.connect(self._esitlemeye_bas)
-        mg.addWidget(self.esit_dugme)
         # yeni sürüm bulununca görünür
         self.guncelle_dugme = QPushButton("Güncelle", self)
         self.guncelle_dugme.setIcon(ikon("indir", RENK["vurgu_koyu"]))
@@ -304,6 +305,7 @@ class AnaPencere(QMainWindow):
         self.menu_grubu.addButton(self.ayar_dugme)
         self.menu_grubu.addButton(self.personel_dugme)
         self.menu_grubu.addButton(self.gorev_dugme)
+        self.menu_grubu.addButton(self.esit_dugme)
 
         # ---------------- sağ taraf ----------------
         self.yigin = QStackedWidget()
@@ -312,8 +314,6 @@ class AnaPencere(QMainWindow):
 
         self.ayarlar_ekrani = AyarlarEkrani(ayarlar)
         self.ayarlar_ekrani.ayar_degisti.connect(self._ayar_degisti)
-        self.ayarlar_ekrani.guncelleme_iste.connect(self._guncelleme_istendi)
-        self.ayarlar_ekrani.guncelleme_yaz("Sürüm %s" % SURUM)
         self.yigin.addWidget(self.ayarlar_ekrani)
         self.ayar_dugme.clicked.connect(lambda: self._sec(None))
 
@@ -336,6 +336,15 @@ class AnaPencere(QMainWindow):
         self.ayarlar_ekrani.esitleme_istendi.connect(self._esitleme_ayari)
         self._nobetci, self._tepsi, self._cikiliyor = None, None, False
         self._esitleyici, self._sorulan, self._esit_soruldu = None, set(), False
+
+        self.esit_ekrani = EsitlemeEkrani()
+        self.esit_ekrani.guncelleme_iste.connect(self._guncelleme_istendi)
+        self.esit_ekrani.esitle_istendi.connect(self._esitlemeye_bas)
+        self.esit_ekrani.ac_istendi.connect(lambda: self._esitleme_sor(elle=True))
+        self.esit_ekrani.giris_istendi.connect(lambda: self._kilitle())
+        self.esit_ekrani.guncelleme_yaz("Sürüm %s" % SURUM)
+        self.yigin.addWidget(self.esit_ekrani)
+        self.esit_dugme.clicked.connect(lambda: self._sec("__esit__"))
 
         self.bos = self._bos_ekran()
         self.yigin.addWidget(self.bos)
@@ -496,13 +505,11 @@ class AnaPencere(QMainWindow):
             e.metot_geldi.connect(self._metot_geldi)
             e.metotlar_degisti.connect(self._listeyi_tazele)
             e.metot_silindi.connect(self._metot_kalkti)
-        self.esit_dugme.setVisible(self._esitleyici is not None)
         self._esitleme_yaz()
         self._adimlari_ciz()
 
     def _esitleyiciyi_bitir(self):
         e, self._esitleyici = self._esitleyici, None
-        self.esit_dugme.setVisible(False)
         if e is not None:
             for x in (e.durum_degisti, e.metot_geldi, e.metotlar_degisti, e.metot_silindi):
                 x.disconnect()
@@ -518,9 +525,9 @@ class AnaPencere(QMainWindow):
             finally:
                 QApplication.restoreOverrideCursor()
 
-    def _esitleme_sor(self):
-        """Bu bilgisayarda bir kez: metotlar eşitlensin mi"""
-        if self.oturum is None or not self.gorev_ekrani.admin_mi() or self.ayarlar["esitleme"] is not None:
+    def _esitleme_sor(self, elle=False):
+        """Metotlar eşitlensin mi: bu bilgisayarda bir kez kendiliğinden, sonra Eşitle ve güncelle'den istenirse"""
+        if self.oturum is None or not self.gorev_ekrani.admin_mi() or (self.ayarlar["esitleme"] is not None and not elle):
             return
         if QApplication.activeModalWidget() is not None or not self.isVisible():
             QTimer.singleShot(3000, self._esitleme_sor)
@@ -570,15 +577,16 @@ class AnaPencere(QMainWindow):
 
     def _esitleme_yaz(self):
         e = self._esitleyici
-        if e is None:
-            return
-        yazi, aciklama, dikkat = e.yazi()
+        if self.yigin.currentWidget() is self.esit_ekrani:
+            self.esit_ekrani.esitleme_yaz(self.oturum is not None, self._lab_mi(), e)
+        yazi, aciklama, dikkat = e.yazi() if e is not None else ("", "", False)
         simge = ikon("esit", RENK["uyari"] if dikkat else None)
+        yazi = yazi if dikkat else ESIT_ADI              # sorun yoksa menü hep aynı dursun
         self.esit_dugme.setText(yazi)
         for d in [self.esit_dugme] + ([self.esit_dar] if self._dar_esit_var() else []):
             d.setIcon(simge)
-            d.setToolTip("%s. %s" % (yazi, aciklama) if aciklama else yazi)
-        if any((s["kimlik"], s["rev"]) not in self._sorulan for s, _y in e.sorulacak):
+            d.setToolTip("%s. %s" % (yazi, aciklama) if dikkat and aciklama else yazi)
+        if e is not None and any((s["kimlik"], s["rev"]) not in self._sorulan for s, _y in e.sorulacak):
             QTimer.singleShot(0, self._cakismalari_sor)
 
     def _dar_esit_var(self):
@@ -593,11 +601,7 @@ class AnaPencere(QMainWindow):
             return
         if e.sorulacak:
             self._cakismalari_sor(hepsi=True)
-            return
-        yazi, aciklama, dikkat = e.yazi()
-        if dikkat:
-            uyar(self, yazi, aciklama)
-        if self._esitleyici is not None:
+        else:
             e.simdi()
 
     def _cakismalari_sor(self, hepsi=False):
@@ -766,23 +770,20 @@ class AnaPencere(QMainWindow):
         self.dar_liste.addStretch(1)
         alt = [("gorev", "İş panosu" if self._lab_mi() else "Görevler", "__gorev__")] if self.oturum else []
         alt += [] if self._lab_mi() else [("kisi", "Personel", "__personel__")]
-        if self._esitleyici is not None:
-            k = self.esit_dar = QPushButton()
-            k.setObjectName("adimDar")
-            k.setFixedSize(32, 32)
-            k.clicked.connect(self._esitlemeye_bas)
-            self.dar_liste.addWidget(k)
-            self._esitleme_yaz()
-        for ad, yazi, kod in alt + [("ayar", "Ayarlar", None)]:
+        for ad, yazi, kod in alt + [("esit", ESIT_ADI, "__esit__"), ("ayar", "Ayarlar", None)]:
             k = QPushButton()
             k.setObjectName("adimDar")
             k.setIcon(ikon(ad))
             k.setFixedSize(32, 32)
             k.setToolTip(yazi)
             k.setCheckable(True)
-            k.setChecked(self.yigin.currentWidget() is {"__gorev__": self.gorev_ekrani, "__personel__": self.personel_ekrani}.get(kod, self.ayarlar_ekrani))
+            k.setChecked(self.yigin.currentWidget() is {"__gorev__": self.gorev_ekrani, "__personel__": self.personel_ekrani,
+                                                        "__esit__": self.esit_ekrani}.get(kod, self.ayarlar_ekrani))
+            if kod == "__esit__":
+                self.esit_dar = k
             k.clicked.connect(lambda _=False, x=kod: self._sec(x))
             self.dar_liste.addWidget(k)
+        self._esitleme_yaz()
         self._adimlari_isaretle()
 
     def _adimlari_isaretle(self):
@@ -946,8 +947,8 @@ class AnaPencere(QMainWindow):
         self._bakici = Bakici(self)
         self._bakici.bulundu.connect(lambda b: self._surum_bulundu(b, elle))
         if elle:
-            self.ayarlar_ekrani.guncelleme_yaz("Bakılıyor", mesgul=True)
-            self._bakici.olmadi.connect(self.ayarlar_ekrani.guncelleme_yaz)
+            self.esit_ekrani.guncelleme_yaz("Bakılıyor", mesgul=True)
+            self._bakici.olmadi.connect(self.esit_ekrani.guncelleme_yaz)
         self._bakici.start()
 
     def _surum_bulundu(self, bilgi, elle):
@@ -956,9 +957,9 @@ class AnaPencere(QMainWindow):
         self.guncelle_dugme.setVisible(yeni)
         if yeni:
             self.guncelle_dugme.setText("Güncelle (%s)" % bilgi["surum"])
-            self.ayarlar_ekrani.guncelleme_yaz("Sürüm %s kullanıyorsunuz, %s hazır." % (SURUM, bilgi["surum"]), var=True)
+            self.esit_ekrani.guncelleme_yaz("Sürüm %s kullanıyorsunuz, %s hazır." % (SURUM, bilgi["surum"]), var=True)
         else:
-            self.ayarlar_ekrani.guncelleme_yaz("Sürüm %s, en güncel sürüm." % SURUM)
+            self.esit_ekrani.guncelleme_yaz("Sürüm %s, en güncel sürüm." % SURUM)
         if yeni and elle:
             self.guncelle()
 
@@ -996,7 +997,7 @@ class AnaPencere(QMainWindow):
             self._adimlar_kapali = eski
 
     def _sec(self, kod):
-        """kod=None -> Ayarlar; '__personel__' -> Personel; '__gorev__' -> Görevler; değilse o metodun sayfası."""
+        """kod=None -> Ayarlar; '__personel__' -> Personel; '__gorev__' -> Görevler; '__esit__' -> Eşitle ve güncelle; değilse o metodun sayfası."""
         aktif = self._aktif_sayfa()
         if aktif and aktif.metot.kod != kod and not aktif.kaydedilmemis_sor():
             # vazgeçildi: seçimi eski metotta bırak
@@ -1010,6 +1011,11 @@ class AnaPencere(QMainWindow):
         if kod == "__gorev__":
             self.yigin.setCurrentWidget(self.gorev_ekrani)
             self._menu_secimi("__gorev__")
+            self._adimlari_ciz()
+            return
+        if kod == "__esit__":
+            self.yigin.setCurrentWidget(self.esit_ekrani)
+            self._menu_secimi("__esit__")
             self._adimlari_ciz()
             return
         if kod == "__personel__":
@@ -1050,6 +1056,8 @@ class AnaPencere(QMainWindow):
             self.personel_dugme.setChecked(True)
         elif kod == "__gorev__":
             self.gorev_dugme.setChecked(True)
+        elif kod == "__esit__":
+            self.esit_dugme.setChecked(True)
 
     def yeni_metot(self):
         s = self._aktif_sayfa()

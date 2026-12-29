@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from cekirdek.esitleme import Ertelendi, Esitleme
 from cekirdek.gunluk import hata_yaz
+from cekirdek.metotlar import metotlari_listele
 from cekirdek.sunucu import Sunucu, SunucuHatasi, parmak_izi, zaman_yazisi
 
 ESKI_SUNUCU = "Sunucu güncellenmeli: sunucuda bir kez  sudo egetest-mv kur  çalıştırın."
@@ -59,7 +60,7 @@ class Esitleyici(QObject):
     def yazi(self):
         """(kısa yazı, uzun açıklama, dikkat ister mi)"""
         if self.sorulacak:
-            return "Karar bekliyor (%d)" % len(self.sorulacak), "İki bilgisayarda da değişen metot var, tıklayıp hangisinin kalacağını seçin.", True
+            return "Karar bekliyor (%d)" % len(self.sorulacak), "İki bilgisayarda da değişen metot var, Karar ver deyip hangisinin kalacağını seçin.", True
         if self.hata:
             return "Eşitlenemedi", self.hata, True
         if self.calisiyor:
@@ -67,6 +68,24 @@ class Esitleyici(QObject):
         if self.ertelenen:
             return "Eşitleme bekliyor", "\n".join(self.ertelenen), True
         return ("Eşitlendi", "Son eşitleme %s" % time.strftime("%H:%M", self.son), False) if self.son else ("Eşitleniyor", "", False)
+
+    def metot_durumlari(self):
+        """[(ad, yazı, simge)]: bu bilgisayardaki her metot"""
+        out, soru = [], {y.kimlik for _s, y in self.sorulacak}
+        for m in metotlari_listele():
+            try:
+                y = self.e.yerel(m)
+                eski = self.e.durum["metotlar"].get(y.kimlik)
+                if y.kimlik in soru:
+                    x = "Karar bekliyor", "eksik"
+                elif eski and eski["ozet"] == y.ozet:
+                    x = "Sunucuda", "uygun"
+                else:
+                    x = "Gönderilecek", "bos"
+            except Ertelendi:
+                x = "Dosyası açık, bekliyor", "eksik"
+            out.append((m.ad,) + x)
+        return out
 
     # ---- döngü -----------------------------------------------------------------
     def sunucu_surumu(self, no):

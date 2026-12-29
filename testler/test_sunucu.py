@@ -145,6 +145,7 @@ met = M.metot_olustur("Bakır", None, "Su"); met.sablon_yukle("mv", os.environ["
 pa = ap.AnaPencere(aa); pa.resize(1366, 860); pa.show(); bekle(); pa.bildir = lambda y: bild_a.append(y); bild_a, bild_b = [], []
 kontrol("program giriş ekranıyla açılıyor, kod soruluyor", pa.kapi.currentIndex() == 1 and pa.giris.kod.isVisible()); pa.grab().save(os.path.join(G, "giris.png"))
 pa.giris.ek_dugme.click(); bekle(); kontrol("sunucusuz devam: eskisi gibi", pa.kapi.currentIndex() == 0 and pa.gorev_dugme.isHidden() and pa.oturum is None and pa._aktif_sayfa() is not None and app.quitOnLastWindowClosed())
+pa._sec("__esit__"); bekle(); kontrol("girişsiz: Giriş yap", pa.esit_ekrani.esit_dugme.text() == "Giriş yap"); pa.grab().save(os.path.join(G, "e_giris.png"))
 p2 = ap.AnaPencere(Ayarlar()); kontrol("bir daha sormuyor", p2.kapi.currentIndex() == 0); p2.deleteLater()
 otomatik(gr.BaglantiKodu, lambda p: (p.kod.setText("EGT1-abc"), p.tamam.click(), kontrol("yanlış bağlantı kodu söyleniyor", p.uyari.isVisible() and not p.secilen), p.kod.setText(KOD), p.tamam.click()), "p_kod.png")
 pa._sec(None); dugme(pa.ayarlar_ekrani, "Bağlantı kodunu gir")[0].click(); bekle()
