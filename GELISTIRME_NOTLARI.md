@@ -194,6 +194,11 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - Personel: `personel_birlestir`, son eşitlenen liste `sunucu_personel` ayarında.
 - Test: `testler/test_esitleme.py` (iki bilgisayar, gerçek sunucu kodu).
 
+### Hız (3.28.0)
+- `Hesaplayici(paket)` hücreleri bellekteki XML'den okur; `Hesaplayici(bytes)` openpyxl ile okur (karşılaştırma ve alışılmadık dosyalar için). İkisi aynı sonucu vermeli: `testler/test_hizli_okuma.py dosya.xlsx ...`
+- Word ekranı kişi işaretlerine bakarken sadece `ISARET_SAYFALARI` okunur.
+- Exe `exe.spec` ile üretilir; kullanılmayan Qt parçaları atılır. Yeni bir Qt modülü kullanılırsa oradaki listeye bakın. `araclar/exe_dene.py` açılış süresini yazar.
+
 ## Klasör düzeni
 
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)

@@ -1,46 +1,26 @@
-# SURUM.txt değişip main'e gönderilince: Windows'ta exe üretir, açılıp açılmadığını dener,
-# GitHub'da "Releases" bölümüne koyar. Bilgisayarlardaki program yeni sürümü oradan bulur.
 name: exe
-
 on:
   push:
-    branches: [main]
-    paths: [SURUM.txt, .github/workflows/exe.yml]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-concurrency:
-  group: exe
-
+    branches: [hiz]
 jobs:
-  exe:
+  olc:
     runs-on: windows-latest
     timeout-minutes: 40
     env:
       PYTHONUTF8: "1"
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - name: Paketleri kur
-        run: python -m pip install -r requirements.txt pyinstaller
-      - name: Exe üret
-        run: python -m PyInstaller --noconfirm --onefile --windowed --icon "varlik\uygulama.ico" --name "EgetestMV" --add-data "alanlar;alanlar" --add-data "veriler;veriler" --add-data "varlik;varlik" uygulama.py
-      - name: Exe açılıyor mu, kendini güncelleyebiliyor mu
-        run: python araclar/exe_dene.py dist/EgetestMV.exe
-      - name: Yayın dosyalarını hazırla
-        run: python araclar/yayin_hazirla.py dist/EgetestMV.exe
-      - name: Yayınla
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m PyInstaller --noconfirm --onefile --windowed --icon "varlik\uygulama.ico" --name "Eski" --add-data "alanlar;alanlar" --add-data "veriler;veriler" --add-data "varlik;varlik" uygulama.py
+      - run: python -m PyInstaller --noconfirm exe.spec
+      - run: python -m PyInstaller --noconfirm --onedir --windowed --name "Klasor" --add-data "alanlar;alanlar" --add-data "veriler;veriler" --add-data "varlik;varlik" uygulama.py
+      - name: olcum
         shell: bash
         run: |
-          S="v$(tr -d '[:space:]' < SURUM.txt)"
-          if gh release view "$S" >/dev/null 2>&1; then
-            echo "$S zaten yayında, dokunulmadı."
-          else
-            gh release create "$S" dist/EgetestMV.exe dist/surum.json --target "$GITHUB_SHA" --title "Egetest MV $S" --notes-file dist/notlar.md --latest
-          fi
+          python araclar/exe_dene.py dist/Eski.exe; python araclar/exe_dene.py dist/EgetestMV.exe; python araclar/exe_dene.py dist/Eski.exe; python araclar/exe_dene.py dist/EgetestMV.exe
+          python -m PyInstaller.utils.cliutils.archive_viewer -l dist/EgetestMV.exe | awk -F, '{print $3, $5}' | sort -rn | head -30
+          find dist/Klasor -type f -printf '%s %P\n' | sort -rn | head -40; du -sm dist/Klasor

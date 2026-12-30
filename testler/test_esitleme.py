@@ -221,6 +221,13 @@ kontrol("aynı adla iki yerde eklenen soruluyor", olana_dek(lambda: C.p._esitley
 cevap["Hangisi kalsın?"] = "orada"; olana_dek(lambda: not C.p._esitleyici.calisiyor); C.gec(); C.p._sec("__esit__"); C.p.esit_ekrani.esit_dugme.click(); olana_dek(lambda: not C.p._esitleyici.sorulacak)
 kontrol("tek metot oldu", C.esit() and C.metot("Çinko").kategori == "Emisyon" and len([m for m in M.metotlari_listele() if m.ad == "Çinko"]) == 1)
 
+# aynı adlı ama farklı iki metot: ikisi de kalıyor
+cevap["Hangisi kalsın?"] = "ikisi"; C.gec(); C.p._esitleyici._zaman.stop(); m2 = M.metot_olustur("Demir", None, "Atıksu"); m2.sablon_yukle("mv", os.environ["MV_BAKIR"])
+A.gec(); m1 = M.metot_olustur("Demir", None, "Su"); m1.sablon_yukle("mv", os.environ["MV_BAKIR"]); A.esit(); C.p._esitleyici._zaman.start(); C.gec(); C.p._esitleyici.simdi()
+ok = olana_dek(lambda: C.gec() and C.metot("Demir (2)") is not None) and C.esit() and A.esit()
+kontrol("ikisi de kaldı, iki bilgisayarda da var", ok and all((p.metot("Demir").kategori, p.metot("Demir (2)").kategori) == ("Su", "Atıksu") for p in (A, C)), "farklı metotlarsa" in sorular[-1][1].lower() and sorular[-1][1])
+C.gec(); C.p.listeyi_kur(ac=False); C.sayfa("Demir (2)")._sil(); C.sayfa("Demir")._sil(); C.esit(); A.esit()
+
 # silme
 A.gec(); A.p.listeyi_kur(ac=False); A.sayfa("Çinko")._sil(); kontrol("silinen diğerinden de kalktı", A.esit() and olana_dek(lambda: C.gec() and C.metot("Çinko") is None) and C.esit() and not A.metot("Çinko"), len(C.p.dugmeler))
 # personel silme

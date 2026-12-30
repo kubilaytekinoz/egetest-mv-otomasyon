@@ -226,8 +226,9 @@ class WordEkrani(EkranIskeleti):
         if r:
             return set(r.get("isaretli", [])), r.get("ornekleme", False)
         try:
-            from motor.word_tablo import ExcelGorunum
-            return rapor.modul(self.metot).varsayilan_isaret(ExcelGorunum(self.belge.paket.zip_bytes()))
+            from motor.word_tablo import ExcelGorunum, sadece_sayfalar
+            m = rapor.modul(self.metot)
+            return m.varsayilan_isaret(ExcelGorunum(sadece_sayfalar(self.belge.paket, m.ISARET_SAYFALARI)))
         except Exception:
             return set(), False
 

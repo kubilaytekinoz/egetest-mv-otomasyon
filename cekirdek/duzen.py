@@ -63,7 +63,7 @@ def _uymayan(paket, h, tanim):
 
 def duzen_bul(paket):
     """(tanım dosyası, []) ya da hiçbirine uymuyorsa (None, en yakın düzene göre uymayan sayfalar)"""
-    h, en_yakin = Hesaplayici(paket.zip_bytes()), None
+    h, en_yakin = Hesaplayici(paket), None
     for t in tanim_dosyalari():
         x = _uymayan(paket, h, tanim_oku(t))
         if not x:
@@ -136,14 +136,14 @@ def duzelt(p, tanim):
             continue
         if d["tur"] == "yazim":                        # formüldeki yazım hatası: 'desen' bulunursa 'yeni' ile değişir
             yapi.paylasimli_formulleri_ac(p, s)
-            for (syf, ref), f in Hesaplayici(p.zip_bytes()).formuller.items():
+            for (syf, ref), f in Hesaplayici(p).formuller.items():
                 yeni = re.sub(d["desen"], d["yeni"], f) if syf == s else f
                 if yeni != f:
                     p.formul_yaz(s, ref, yeni)
                     out.append((s, ref))
             continue
         if d["tur"] == "satir_kopyala":                # sabit satır başka sabit satırla aynı olmalı (sadece üstü formüllü sütunlar; yandaki tablolar değil)
-            h = Hesaplayici(p.zip_bytes())
+            h = Hesaplayici(p)
             for (syf, ref), v in list(h.sabitler.items()):
                 m = re.match(r"([A-Z]+)%d$" % d["kaynak_satir"], ref)
                 hedef = "%s%d" % (m.group(1), d["hedef_satir"]) if m else None
@@ -161,7 +161,7 @@ def duzelt(p, tanim):
                 if d["tur"] == "aralik_sonu":          # =AVERAGE(D6:D63) -> =AVERAGE(D6:D26): son ölçüm satırında bitsin
                     if h is None:
                         yapi.paylasimli_formulleri_ac(p, s)
-                        h = Hesaplayici(p.zip_bytes())
+                        h = Hesaplayici(p)
                     m = re.match(r"=([A-Z.]+)\(%s%d:%s(\d+)\)$" % (c, d["ilk"], c), h.formuller.get((s, ref), ""))
                     if m and int(m.group(2)) >= ort:
                         p.formul_yaz(s, ref, "%s(%s%d:%s%d)" % (m.group(1), c, d["ilk"], c, ort - 1))
@@ -197,7 +197,7 @@ def derisimleri_yaz(paket, derisimler):
     esle = {}
     for eski, d in zip(derisim_basliklari(paket, tanim), derisimler):       # 'mg/l' yazan dosyada yine 'mg/l' yazılır
         esle[eski] = derisim_yazisi(d).replace("mg/L", "mg/l" if "mg/l" in eski else "mg/L")
-    h = Hesaplayici(paket.zip_bytes())
+    h = Hesaplayici(paket)
     for sayfa in tanim.get("derisim_sayfalari", ["TA1", "TÜ", "TA-ANOVA", "TÜ-ANOVA"]):
         for _c, _r, ref, v in list(_hucreler(h, sayfa)):
             if isinstance(v, str) and esle.get(v.strip(), v) != v:
@@ -252,7 +252,7 @@ def analistleri_bosalt(p, ekranlar):
 def temiz_kopya(kaynak, sifre, hedef):
     """Yüklenen M.V. Excel'inin ölçümleri ve analistleri boşaltılmış halini 'hedef'e yazar."""
     p = XlsxPaket(kaynak, [sifre] if sifre else None)
-    h = Hesaplayici(p.zip_bytes())
+    h = Hesaplayici(p)
     sil, yaz = [], []
     tanim = _paketin_tanimi(p)
     # 'bosalt' listesi olan düzenlerde LOQ ve TA1 dışındaki sayfalar o listeden, AKM'de kendi kurallarından boşaltılır
@@ -348,7 +348,7 @@ def _akm_bosaltilacaklar(p, h, e, sil):
 
 
 def _onbellegi_yenile(p):
-    h = Hesaplayici(p.zip_bytes())
+    h = Hesaplayici(p)
     for sayfa, ref in h.formuller:
         try:
             p.onbellek_yaz(sayfa, ref, h.deger(sayfa, ref))

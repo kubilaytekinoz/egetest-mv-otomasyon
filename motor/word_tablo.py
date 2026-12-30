@@ -10,6 +10,7 @@ import colorsys
 import datetime as dt
 import io
 import re
+import zipfile
 
 import openpyxl
 from lxml import etree
@@ -120,6 +121,26 @@ def deger_yaz(v, bicim, sigar=lambda s: True):
 # ---------------------------------------------------------------------------
 # Excel'in görünümünü okuyan sınıf (sadece okur; dosyaya yazmaz)
 # ---------------------------------------------------------------------------
+def sadece_sayfalar(paket, adlar):
+    """Excel içeriği, adlar dışındaki sayfalar boş: birkaç hücrenin biçimine bakılacaksa bütün dosya okunmasın"""
+    birak = {yol for ad, yol in paket.sayfalar.items() if ad in adlar}
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for ad, veri in paket.parcalar.items():
+            if ad.startswith("xl/worksheets/_rels/"):
+                continue                       # grafik ve resimler okunmasın
+            if ad in paket.sayfalar.values():
+                kok = etree.fromstring(etree.tostring(paket._xml(ad)))
+                for x in list(kok):
+                    if x.tag.rsplit("}", 1)[-1] not in ("sheetData", "cols", "mergeCells"):
+                        kok.remove(x)
+                    elif ad not in birak:
+                        x.clear() if x.tag.endswith("}sheetData") else kok.remove(x)
+                veri = etree.tostring(kok)
+            z.writestr(ad, veri)
+    return out.getvalue()
+
+
 class ExcelGorunum:
     def __init__(self, xlsx_bytes):
         # biri hesaplanmış değerler, diğeri zengin metin (X LOQ gibi alt simgeli başlıklar) için

@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.28.0
+- Metotlar yaklaşık iki kat hızlı açılıyor ve kaydediliyor; program açılırken gereksiz yere metot yüklenmiyor.
+- Exe küçüldü, daha çabuk açılıyor ve güncelleme daha çabuk iniyor.
+- Aynı adlı iki ayrı metot eşitlenirken "İkisi de kalsın" denebiliyor; buradaki "Bakır (2)" gibi bir ad alıyor.
+
 ## 3.27.0
 - Sol menüde "Eşitle ve güncelle" sayfası: "Şimdi eşitle" ve "Güncellemeye bak" düğmeleri, son eşitleme zamanı ve her metodun sunucuda olup olmadığı bir arada.
 - Güncelleme bölümü Ayarlar'dan bu sayfaya taşındı.

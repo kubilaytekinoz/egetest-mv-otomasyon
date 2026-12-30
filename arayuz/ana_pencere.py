@@ -31,7 +31,7 @@ from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi, one_getir
 from .stil import RENK
 
-SURUM = "3.27.0"
+SURUM = "3.28.0"
 ESIT_ADI = "Eşitle ve güncelle"
 
 
@@ -349,7 +349,7 @@ class AnaPencere(QMainWindow):
         self.bos = self._bos_ekran()
         self.yigin.addWidget(self.bos)
 
-        self.listeyi_kur()
+        self.listeyi_kur(ac=False)                   # metot, giriş ekranı geçilince açılır: açılış beklemesin
         if self.ayarlar["menu_dar"]:
             self._menu_genisligi(self.DAR, anim=False)
         self._acilis()
@@ -372,6 +372,7 @@ class AnaPencere(QMainWindow):
         if self.ayarlar["sunucu_kodu"] and ot:
             self._oturumu_ac(ot)
         elif self.ayarlar["sunucusuz"]:
+            self.listeyi_kur()
             self.kapi.setCurrentIndex(0)
         else:
             self._kilitle()
@@ -434,6 +435,7 @@ class AnaPencere(QMainWindow):
         if not self.ayarlar["sunucu_kodu"]:
             self.ayarlar["sunucusuz"] = True
         self._oturumdan_cik()
+        self.listeyi_kur()
         self.kapi.setCurrentIndex(0)
 
     def _sunucu_degisti(self):
@@ -558,6 +560,7 @@ class AnaPencere(QMainWindow):
         s = self.sayfalar.get(kod)
         if s is not None:
             s.ekranlari_kur()
+            s._baslik_yaz()
             s._durum_yaz("Diğer bilgisayardaki son hali geldi", "tamam")
 
     def _metot_kalkti(self, kod):
@@ -617,14 +620,19 @@ class AnaPencere(QMainWindow):
                 continue
             self._sorulan.add((s["kimlik"], s["rev"]))
             burada, orada = e.fark_yazisi(s, y)
-            c = secenek_sor(self, "Hangisi kalsın?", "%s iki bilgisayarda da değişmiş.\n\nBuradaki son değişiklik: %s\nDiğeri: %s\n\n"
-                            "Seçmediğiniz hali silinmez, metodun kayıt klasöründe Yedek içinde durur." % (y.metot.ad, burada, orada),
-                            [("Sonra karar vereceğim", None), ("Diğeri kalsın", "orada"), ("Buradaki kalsın", "burada")])
+            secenek = [("Sonra karar vereceğim", None), ("Diğeri kalsın", "orada"), ("Buradaki kalsın", "burada")]
+            bas, ek = "%s iki bilgisayarda da değişmiş." % y.metot.ad, ""
+            if e.e.ayri_eklenmis(y):                   # aynı adlı iki ayrı metot olabilir
+                bas = "%s adında bir metot sunucuda da var." % y.metot.ad
+                ek = "Farklı metotlarsa ikisi de kalsın; buradaki \"%s\" adını alır, sonra değiştirebilirsiniz. Aynı metotsa birini seçin. " % e.yeni_ad(y)
+                secenek = [("Sonra", None)] + secenek[1:] + [("İkisi de kalsın", "ikisi")]
+            c = secenek_sor(self, "Hangisi kalsın?", "%s\n\nBuradaki son değişiklik: %s\nDiğeri: %s\n\n%s"
+                            "Seçmediğiniz hali silinmez, metodun kayıt klasöründe Yedek içinde durur." % (bas, burada, orada, ek), secenek)
             if c and self._esitleyici is e:
-                if c == "orada" and self._mesgul_mu(y.metot.kod):
+                if c != "burada" and self._mesgul_mu(y.metot.kod):
                     uyar(self, "Önce kaydedin", "%s metodunda kaydedilmemiş değişiklikler var. Kaydedin ya da geri alın, sonra yeniden seçin." % y.metot.ad)
                     return
-                e.karar_ver(s, y, c == "burada")
+                e.karar_ver(s, y, c)
                 return                                # sıradaki, bu bitince kendiliğinden sorulur
 
     def _gorunumu_ayarla(self):
