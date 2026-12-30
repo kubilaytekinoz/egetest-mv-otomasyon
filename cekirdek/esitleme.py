@@ -22,7 +22,7 @@ import shutil
 import uuid
 
 from .ayarlar import json_yaz, veri_klasoru
-from .belge import kayitlari_yeni_ada_tasi, metot_kayit_klasoru
+from .belge import kayitlari_yeni_ada_tasi, metot_adini_degistir, metot_kayit_klasoru
 from .metotlar import Metot, metotlar_klasoru, metotlari_listele, metot_sil, _kod_uret
 from .personel import tr_buyuk
 
@@ -262,6 +262,25 @@ class Esitleme:
         """İki yerde de değişmiş, buradaki seçildi: sunucudaki görülmüş sayılır, sonraki turda buradaki gönderilir"""
         self.durum["metotlar"][y.kimlik] = {"rev": s["rev"], "ozet": {a: d["sha"] for a, d in s["dosyalar"].items()}, "sablonlar": {}}
         self._sakla()
+
+    def ayri_eklenmis(self, y):
+        """Hiç eşitlenmemiş: aynı ad iki bilgisayarda ayrı ayrı verilmiş, belki farklı metotlar"""
+        return y.kimlik not in self.durum["metotlar"]
+
+    @staticmethod
+    def bos_ad(ad, sunucudaki_adlar):
+        """'Bakır' -> 'Bakır (2)': burada da sunucuda da kullanılmayan ilk ad"""
+        dolu = {_ad_anahtari(x) for x in sunucudaki_adlar} | {_ad_anahtari(m.ad) for m in metotlari_listele()}
+        return next(x for x in ("%s (%d)" % (ad, i) for i in range(2, 1000)) if _ad_anahtari(x) not in dolu)
+
+    def ikisi_kalsin(self, y, yeni_ad):
+        """Buradaki yeni adıyla ayrı bir metot olur; sunucudaki kendi adıyla iner"""
+        m = Metot(y.metot.kod)
+        try:
+            metot_adini_degistir(m, self.ayarlar, yeni_ad)
+        except ValueError as h:
+            raise Ertelendi("%s: %s" % (m.ad, h))
+        kimlik_yaz(m, uuid.uuid4().hex)
 
     def yedekle(self, ad, kimin, dosyalar):
         """Seçilmeyen hali kayıt klasörüne koyar. dosyalar: {anahtar: içerik}. Döner: klasör"""

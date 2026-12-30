@@ -5,5 +5,6 @@ __pycache__/
 build/
 dist/
 *.spec
+!exe.spec
 # Excel/Word açıkken oluşan kilit dosyaları
 ~$*

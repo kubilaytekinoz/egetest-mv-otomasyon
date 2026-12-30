@@ -73,6 +73,7 @@ Kullanım:
 - **Eşitle ve güncelle** sayfasında durum, son eşitleme zamanı ve **Şimdi eşitle** düğmesi vardır. Bir sorun olursa menüdeki yazı değişir (Eşitlenemedi, Karar bekliyor, Eşitleme bekliyor); nedeni sayfada yazar.
 - Dosya Excel'de açıksa ya da ekranda kaydedilmemiş iş varsa gelen hali bekler, üzerine yazılmaz.
 - İki bilgisayarda da değişen metotta hangisinin kalacağı sorulur. Seçilmeyen: `<kayıt klasörü>\<metot>\Yedek`.
+- Aynı adlı metot iki bilgisayarda ayrı ayrı eklenmişse **İkisi de kalsın** da denebilir: buradaki "Bakır (2)" adını alır, sonra değiştirilebilir.
 - Bir metot silinirse diğer bilgisayarlardan da kalkar; kayıt klasöründeki dosyalar durur.
 - Kayıt klasörünün yeri, pencere boyutu gibi ayarlar ve cihaz dosyaları eşitlenmez. Laboratuvar hesabı metotlara erişemez.
 

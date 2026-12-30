@@ -45,7 +45,7 @@ class Esitleyici(QObject):
         self.sorulacak = []                   # [(sunucudaki, Yerel)]: iki bilgisayarda da değişmiş olanlar
         self.hata, self.ertelenen, self.son = "", [], None
         self._imza, self._metot_surum, self._sunucu_surum = None, None, None
-        self._isler, self._gelen = [], set()
+        self._isler, self._gelen, self._sunucu_adlari = [], set(), []
         self._is, self._sunucu, self._bekle, self._bitti, self._toplam, self._yapilan = None, None, 0, False, 0, 0
         self._zaman = QTimer(self, interval=3000)
         self._zaman.timeout.connect(self.bak)
@@ -171,6 +171,7 @@ class Esitleyici(QObject):
     # ---- işler ---------------------------------------------------------------------
     def _karar(self, metotlar, imza, surum):
         self.hata = ""
+        self._sunucu_adlari = [m["ad"] for m in metotlar if not m["silindi"]]
         isler, self.ertelenen = self.e.kararlar(metotlar)
         self.sorulacak = [(s, y) for ad, s, y in isler if ad == "sor"]
         self._isler = [x for x in isler if x[0] != "sor"]
@@ -253,8 +254,11 @@ class Esitleyici(QObject):
         burada = max(d["mt"] for d in y.dosyalar.values()) / 1e9
         return time.strftime("%d.%m.%Y %H:%M", time.localtime(burada)), "%s, %s" % (s["bilgisayar"] or "diğer bilgisayar", zaman_yazisi(s["zaman"]))
 
-    def karar_ver(self, s, y, burada_kalsin):
-        """Seçilmeyen hal önce Yedek klasörüne konur, sonra seçilen iki tarafa da yayılır"""
+    def yeni_ad(self, y):
+        return self.e.bos_ad(y.metot.ad, self._sunucu_adlari)
+
+    def karar_ver(self, s, y, karar):
+        """karar: 'burada' | 'orada' (seçilmeyen önce Yedek klasörüne konur, sonra seçilen iki tarafa da yayılır) | 'ikisi'"""
         if self.calisiyor:
             self._ertele("%s: eşitleme sürüyor, birazdan yeniden sorulacak." % y.metot.ad)
             return
@@ -264,7 +268,10 @@ class Esitleyici(QObject):
         def yap(g):
             if self.mesgul_mu(y.metot.kod) or not self.e.ayni_mi(y):
                 raise Ertelendi("%s bu arada değişti, yeniden sorulacak." % y.metot.ad)
-            if burada_kalsin:
+            if karar == "ikisi":
+                self.e.ikisi_kalsin(y, self.yeni_ad(y))
+                self._geldi(y.metot.kod)
+            elif karar == "burada":
                 self.e.yedekle(y.metot.ad, "diğer bilgisayardaki", {a: g[d["sha"]] for a, d in s["dosyalar"].items()})
                 self.e.burada_kalsin(y, s)
             else:
@@ -273,7 +280,7 @@ class Esitleyici(QObject):
                 self._geldi(self.e.al(s, y, g))
             self._imza = None
             self._sonraki()
-        self._indir({d["sha"] for d in s["dosyalar"].values()}, yap)
+        self._indir({d["sha"] for d in s["dosyalar"].values()} if karar != "ikisi" else (), yap)
 
     # ---- kapanış ----------------------------------------------------------------------------
     def bosalt(self, sure=10):

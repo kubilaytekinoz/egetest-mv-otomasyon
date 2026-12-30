@@ -170,6 +170,9 @@ class Veri:
         return out
 
 
+ISARET_SAYFALARI = ("TÜ", "atıksu-örneklemeden gelen")          # varsayilan_isaret bunlara bakar
+
+
 def varsayilan_isaret(g):
     """Excel'de işaretli (kalın, italik, altı çizili) analistler ve örnekleme"""
     s = g.wb["TÜ"]

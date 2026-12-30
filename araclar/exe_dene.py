@@ -21,6 +21,7 @@ s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.ser
 threading.Thread(target=s.serve_forever, daemon=True).start()
 ortam = dict(os.environ, EGETEST_MV_VERI=veri, EGETEST_MV_DENEME=sonuc, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
              EGETEST_MV_GUNCELLEME="http://127.0.0.1:%d/" % s.server_port)
+basla = time.time()
 p = subprocess.Popen([calisan], env=ortam, cwd=yer)
 
 
@@ -40,6 +41,7 @@ def bekle(dosya, sure):
 
 bir = bekle("1.json", 180)
 print("1. açılış:", bir)
+print("tıklamadan pencereye: %.1f saniye, exe %.1f MB" % ((bir.get("acildi") or 0) - basla, os.path.getsize(exe) / 1e6))
 iki = bekle("2.json", 180) if bir["tamam"] else {}
 print("2. açılış (güncellenmiş):", iki)
 time.sleep(8)

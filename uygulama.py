@@ -48,6 +48,8 @@ def main():
         QTimer.singleShot(1500, pencere.guncellemeye_bak)
         QTimer.singleShot(8000, gn.artiklari_sil)       # önceki güncellemeden kalan eski exe
     if os.environ.get("EGETEST_MV_DENEME"):
+        import time
+        QTimer.singleShot(0, lambda: pencere.setProperty("acildi", time.time()))
         QTimer.singleShot(3000, lambda: _deneme(pencere, gn))
     kod = app.exec()
     if pencere._bakici is not None:
@@ -66,7 +68,7 @@ def _deneme(pencere, gn):
     sonuc = {"tamam": False}
     try:
         sonuc = {"gorunur": pencere.isVisible(), "font": "IBM Plex Sans" in QFontDatabase.families(),
-                 "simge": not pencere.windowIcon().isNull()}
+                 "simge": not pencere.windowIcon().isNull(), "acildi": pencere.property("acildi")}
         if guncellendi:
             sonuc["artik_silindi"] = gn.artiklari_sil()
         else:

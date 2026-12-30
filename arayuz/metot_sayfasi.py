@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 
 import datetime as dt
 
-from cekirdek.belge import CalismaBelgesi, metot_kayit_klasoru, kayitlari_yeni_ada_tasi
+from cekirdek.belge import CalismaBelgesi, metot_kayit_klasoru, metot_adini_degistir
 from cekirdek.rapor import excel_hali
 from cekirdek.metotlar import ROL_ADLARI, ad_kullaniliyor
 from .veri_ekrani import VeriEkrani, EkranIskeleti
@@ -640,18 +640,10 @@ class MetotSayfasi(QWidget):
                 uyar(self, "Bu ad kullanılıyor", "%s adında bir metot var. Başka bir ad yazın." % ad)
                 return
             try:
-                kayitlari_yeni_ada_tasi(self.ayarlar, self.metot.ad, ad)
+                metot_adini_degistir(self.metot, self.ayarlar, ad)
             except ValueError as h:
                 uyar(self, "Ad değiştirilemedi", str(h))
                 return
-            k = metot_kayit_klasoru(self.ayarlar, ad)
-            for rol, eski, yeni in self.metot.yeniden_adlandir(ad):     # dosya adında metot adı geçiyor; kayıt da yeni adı alsın
-                try:
-                    if os.path.exists(os.path.join(k, eski)):
-                        os.rename(os.path.join(k, eski), os.path.join(k, yeni))
-                except OSError:
-                    self.metot.sablon_bilgi(rol)["kayit_adi"] = eski    # dosya açık: kayıt eski adıyla sürsün
-                    self.metot.kaydet()
             self._son_klasor = None
             self._baslik_yaz()
             self.adi_degisti.emit()

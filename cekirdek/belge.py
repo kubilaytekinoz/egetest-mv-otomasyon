@@ -98,6 +98,19 @@ def _icerik_ozeti(yol, sifre):
     return o.digest()
 
 
+def metot_adini_degistir(metot, ayarlar, ad):
+    """Metodun adını, kayıt klasörünü ve adında metot adı geçen dosyaları değiştirir. Klasör taşınamazsa ValueError."""
+    kayitlari_yeni_ada_tasi(ayarlar, metot.ad, ad)
+    k = metot_kayit_klasoru(ayarlar, ad)
+    for rol, eski, yeni in metot.yeniden_adlandir(ad):
+        try:
+            if os.path.exists(os.path.join(k, eski)):
+                os.rename(os.path.join(k, eski), os.path.join(k, yeni))
+        except OSError:
+            metot.sablon_bilgi(rol)["kayit_adi"] = eski    # dosya açık: kayıt eski adıyla sürsün
+            metot.kaydet()
+
+
 class CalismaBelgesi:
     """Bir metodun bir dosyası (ör. AKM'nin M.V. Excel'i) üzerinde çalışma.
 
@@ -118,7 +131,7 @@ class CalismaBelgesi:
             if metot.veri["tanim"] in duzen.tanim_dosyalari():
                 duzen.duzelt(self.paket, duzen.tanim_oku(metot.veri["tanim"]))
         # Canlı hesap için formül hesaplayıcısı bir kez kurulur; sonra sadece girilen hücreler değişir
-        self.hesap = Hesaplayici(self.paket.zip_bytes())
+        self.hesap = Hesaplayici(self.paket)
 
     @property
     def _tek_dosya(self):
@@ -177,7 +190,7 @@ class CalismaBelgesi:
         """islem(paket): Excel'e sütun/satır ekler ya da çıkarır. Sonra hesaplayıcı yeni yapıyla kurulur.
         Dosyaya ancak Kaydet'te yazılır; 'Değişiklikleri geri al' dosyadaki hali geri getirir."""
         islem(self.paket)
-        self.hesap = Hesaplayici(self.paket.zip_bytes())
+        self.hesap = Hesaplayici(self.paket)
         self.yapi_no = getattr(self, "yapi_no", 0) + 1     # diğer ekranlar önizlemelerini yeniden yazsın
 
     # --- canlı hesap -------------------------------------------------------
