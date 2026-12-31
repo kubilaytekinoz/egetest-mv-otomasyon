@@ -32,7 +32,7 @@ from .pencere import boyut_bilgisi, one_getir
 from .stil import RENK
 from .tanima_penceresi import tanit
 
-SURUM = "3.30.0"
+SURUM = "3.31.0"
 ESIT_ADI = "Eşitle ve güncelle"
 
 

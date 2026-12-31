@@ -1107,6 +1107,20 @@ class MatrisEkrani(EkranIskeleti):
             self._yeniden_diz()
         self._degisti()
 
+    def sayi_hucresi(self, hucre):
+        m = re.match(r"([A-Z]+)(\d+)$", hucre)
+        ilk = self.tanim["ilk_satir"]
+        return ilk <= int(m.group(2)) < ilk + self.tekrar and column_index_from_string(m.group(1)) in {c for g in self.kolonlar for c in g}
+
+    def canli_sakla(self):
+        return dict(super().canli_sakla(), kisiler=list(self.analistler))
+
+    def canli_engel(self, durum):
+        k = self.analistler
+        if len(k) != len(durum["kisiler"]) or (k != durum["kisiler"] and ("" in k or len(set(k)) != len(k))):
+            return "kişi eklemek ve çıkarmak programdan yapılır"
+        return None
+
     def girisler(self):
         self._yapiyi_esitle()
         if self._uyumlu():

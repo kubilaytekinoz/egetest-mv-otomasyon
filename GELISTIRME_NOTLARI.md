@@ -210,7 +210,8 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 ### Canlı Excel (3.30.0)
 - `cekirdek/canli_excel.py`: Excel'le ayrı iş parçacığında COM (pywin32) ile konuşur. Kayıt dosyasını değil, geçici klasördeki salt okunur "CANLI ..." kopyasını açar; koruma ve kilit derdi olmaz.
 - `MetotSayfasi._canli_guncelle`: ekranların `girisler()` çıktısını son gönderilenle karşılaştırır, sadece farkı yollar. Formüller değiştiyse (satır / sütun eklenmesi) dosya baştan verilir.
-- Test: `testler/test_canli.py` sahte Excel'le (MV_BAKIR, MV_BAKIR_KK, MV_NO3). Exe denemesi COM bağlantısının exe içinde çalıştığını denetler; gerçek Excel GitHub'da yok, elle denenmeli.
+- Elle değişiklik (3.31.0): açık sayfa ~0,7 saniyede bir okunur, `temel` ile karşılaştırılır, fark `elle` sinyaliyle gelir. `MetotSayfasi._canli_al` değerleri hesaba koyup ekranın `yukle()`'sini çağırır, sonra `canli_hucreler()` ile gerçekten alındığına bakar; alınmayan `geri` ile Excel'de eski haline döner. Yeni ekran türü eklerken `CANLI_KORU`, `sayi_sutunlari` ve `canli_engel`'e bakın.
+- Test: `testler/test_canli.py` sahte Excel'le (MV_BAKIR, MV_BAKIR_KK, MV_NO3, MV_SABLON). Exe denemesi COM bağlantısının exe içinde çalıştığını denetler; gerçek Excel GitHub'da yok, elle denenmeli.
 
 ## Klasör düzeni
 

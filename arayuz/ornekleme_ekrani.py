@@ -431,6 +431,9 @@ class OrneklemeEkrani(EkranIskeleti):
                 out[(s, "%s%d" % (c, r))] = v
         return out
 
+    def sayi_sutunlari(self):
+        return "FGHI"
+
     def girisler(self):
         self._yapiyi_esitle()
         return self._girisler(False)

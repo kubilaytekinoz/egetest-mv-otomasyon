@@ -225,7 +225,8 @@ kontrol("tek metot oldu", C.esit() and C.metot("Çinko").kategori == "Emisyon" a
 cevap["Hangisi kalsın?"] = "ikisi"; C.gec(); C.p._esitleyici._zaman.stop(); m2 = M.metot_olustur("Demir", None, "Atıksu"); m2.sablon_yukle("mv", os.environ["MV_BAKIR"])
 A.gec(); m1 = M.metot_olustur("Demir", None, "Su"); m1.sablon_yukle("mv", os.environ["MV_BAKIR"]); A.esit(); C.p._esitleyici._zaman.start(); C.gec(); C.p._esitleyici.simdi()
 ok = olana_dek(lambda: C.gec() and C.metot("Demir (2)") is not None) and C.esit() and A.esit()
-kontrol("ikisi de kaldı, iki bilgisayarda da var", ok and all((p.metot("Demir").kategori, p.metot("Demir (2)").kategori) == ("Su", "Atıksu") for p in (A, C)), "farklı metotlarsa" in sorular[-1][1].lower() and sorular[-1][1])
+# "(2)" adını, sunucuya sonra giden alır; hangisi olduğu zamanlamaya bağlı
+kontrol("ikisi de kaldı, iki bilgisayarda da var", ok and len({(p.metot("Demir").kategori, p.metot("Demir (2)").kategori) for p in (A, C)}) == 1 and {A.metot("Demir").kategori, A.metot("Demir (2)").kategori} == {"Su", "Atıksu"}, (ok, [[(m.ad, m.kategori) for m in (p.gec(), M.metotlari_listele())[1]] for p in (A, C)], [(p.p._esitleyici.calisiyor, p.p._esitleyici.hata, p.p._esitleyici.ertelenen, p.bitti()) for p in (A, C)]))
 C.gec(); C.p.listeyi_kur(ac=False); C.sayfa("Demir (2)")._sil(); C.sayfa("Demir")._sil(); C.esit(); A.esit()
 
 # silme

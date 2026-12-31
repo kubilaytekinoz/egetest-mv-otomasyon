@@ -520,6 +520,9 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
                     out[(s, "%s%d" % (c, r))] = x
         return out
 
+    def sayi_sutunlari(self):
+        return "DEFG"
+
     def kaydetme_engeli(self):
         if self.teorik() is None and any(v is not None for x in self.veri.values() for v in x or []):
             return "Geri kazanım için numune ve spike değerlerini girin."

@@ -197,6 +197,22 @@ class DosyalarSekmesi(QWidget):
         self.degisti.emit()
 
 
+def canli_deger(v):
+    """Excel'den gelen değer: 5.0 -> 5, '0,31' -> 0.31, boş yazı -> None"""
+    if isinstance(v, str):
+        v = v.strip()
+        if not v:
+            return None
+        return float(v.replace(",", ".")) if re.fullmatch(r"-?\d+[.,]\d+", v) else v
+    return int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+def canli_ayni(a, b):
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) <= 1e-12 * max(1, abs(b))
+    return (str(a).strip() if a is not None else "") == (str(b).strip() if b is not None else "")
+
+
 class MetotSayfasi(QWidget):
     CANLI, CANLI_VAR = CanliExcel, destekli()      # canlı Excel sadece Windows'ta; testler sahtesini koyar
     adi_degisti = Signal()
@@ -253,7 +269,7 @@ class MetotSayfasi(QWidget):
         self.canli_dugme = QPushButton("Excel'de canlı göster")
         self.canli_dugme.setObjectName("ikinciDugme")
         self.canli_dugme.setFixedWidth(172)            # yazısı değişince düğme oynamasın
-        self.canli_dugme.setToolTip("Excel yanda açılır; buraya yazdığınız anında orada görünür.\nBakmak içindir, kaydetmek yine Kaydet düğmesiyle.")
+        self.canli_dugme.setToolTip("Excel yanda açılır; buraya yazdığınız orada, orada değiştirdiğiniz burada görünür.\nKaydetmek buradaki Kaydet düğmesiyle.")
         self.canli_dugme.clicked.connect(self.canli_ac_kapa)
         ul.addWidget(self.canli_dugme)
         self.geri_dugme = QPushButton("Geri al")
@@ -456,6 +472,7 @@ class MetotSayfasi(QWidget):
         self.canli = self.CANLI()
         self.canli.durum.connect(self._canli_durumu)
         self.canli.yeniden.connect(self._canli_yeniden)
+        self.canli.elle.connect(self._canli_elle)
         QApplication.instance().aboutToQuit.connect(self.canli_kapat)
         self._canli_son = {}
         self.canli_dugme.setText("Excel açılıyor...")
@@ -480,14 +497,111 @@ class MetotSayfasi(QWidget):
             self.canli_dugme.setText("Canlı Excel'i kapat")
         elif ne == "mesgul":
             self.canli_dugme.setText("Excel bekleniyor...")
+        elif ne == "okunamiyor":
+            self._durum_yaz(yazi, "hata")
         else:                                       # kullanıcı Excel'i kapattı ya da açılamadı
             self.canli_kapat()
             if ne == "hata":
                 uyar(self, "Excel'de gösterilemiyor", yazi)
 
-    def _canli_yeniden(self, rol):
+    def _canli_yeniden(self, rol, elle):
+        if self.sender() is not self.canli:
+            return
         self._canli_son.pop(rol, None)
         self._canli_zamani.start()
+        if elle:
+            self._canli_soyle("Excel'de satır, sütun ya da formül değişmişti, geri alındı. Kişi eklemek programdan yapılır.")
+
+    def _canli_soyle(self, yazi):
+        self._durum_yaz(yazi, "hata")
+        self.canli.mesaj(yazi)
+
+    def _canli_elle(self, rol, gelen):
+        """Excel'de elle değiştirilen hücreler. Ekran, değerleri dosyadan okur gibi yeniden doldurulur; sonra gerçekten alıp
+        almadığına bakılır. Alınmayan (formül, kopya hücre, sayı olmayan yazı) Excel'de eski haline döner."""
+        if self.canli is None or self.sender() not in (None, self.canli) or rol not in self.belgeler:
+            return
+        if QApplication.activeModalWidget() is not None:           # ölçüm penceresi açıkken altındaki ekran değişmesin
+            QTimer.singleShot(500, lambda: self._canli_elle(rol, gelen))
+            return
+        yeni = {h: canli_deger(x[0]) for h, x in gelen.items()}
+        alinan, neden = {}, {}
+        for e in self.veri_ekranlari:
+            if e.tanim["dosya"] != rol or e.tanim.get("tur") == "word":
+                continue
+            try:
+                bunun = {h: v for h, v in yeni.items() if h in e.canli_hucreler()}
+            except Exception:
+                continue
+            for h in [h for h, v in bunun.items() if isinstance(v, str) and e.sayi_hucresi(h[1])]:
+                neden[h] = "sayı olmalı"
+                del bunun[h]
+            if e.hatali and bunun:
+                neden.update({h: "programda kırmızı hücre var, önce onu düzeltin" for h in bunun})
+            elif bunun:
+                a, n = self._canli_al(e, bunun)
+                alinan.update(a)
+                neden.update(n)
+        try:
+            deger = self._canli_hal(rol)[1]
+        except Exception as h:
+            hata_yaz(type(h), h, h.__traceback__)
+            deger = {}
+        son = self._canli_son.get(rol)
+        if son:
+            son[0].update({h: alinan[h] for h in alinan})
+        geri = {h: deger.get(h, self.belgeler[rol].hesap.sabitler.get(h)) for h, x in gelen.items() if h not in alinan and (h in neden or x[1] or h in deger)}
+        if geri:
+            self.canli.geri(rol, geri)
+        if alinan:                                                     # ör. =D5 yazdıysa yerine sonucu gelsin; aynıysa dokunulmaz
+            self.canli.yaz(rol, alinan)
+        self._canli_zamani.start()
+        diger = [h for h in gelen if h not in alinan and h not in geri]
+        if geri:
+            h = min(geri, key=lambda x: (x not in neden, x))
+            n = neden.get(h) or ("formül" if gelen[h][2] else "programda buradan değiştirilmiyor")
+            self._canli_soyle("%s %s geri alındı: %s%s" % (h[0].strip(), h[1], n, ". Toplam %d hücre" % len(geri) if len(geri) > 1 else ""))
+        elif diger and not alinan:
+            self._canli_soyle("%s %s programda yok, oraya yazılan kaydedilmez" % (diger[0][0].strip(), diger[0][1]))
+
+    def _canli_al(self, e, hucreler):
+        """({alınan hücre: değer}, {alınmayan: neden})"""
+        b, h = e.belge, e.belge.hesap
+        deger = {k: v for x in self.veri_ekranlari if x.belge is b and x.tanim.get("tur") != "word" for k, v in x.canli_hucreler().items()}
+        eski_s, eski_f, durum = dict(h.sabitler), dict(h.formuller), e.canli_sakla()
+
+        def doldur(ek):
+            h.sabitler.update({**deger, **ek})
+            for k in {**deger, **ek}:                                  # bağı çözülmüş hücrede formül değil, ekrandaki değer okunsun
+                h.formuller.pop(k, None)
+            h.sonuc.clear()
+            try:
+                e.yukle()
+            finally:
+                h.formuller.clear()
+                h.formuller.update(eski_f)
+                h.sonuc.clear()
+            e.canli_yerine_koy(durum)
+        try:
+            doldur(hucreler)
+            neden = e.canli_engel(durum)
+            simdi = {} if neden else e.canli_hucreler()
+        except Exception as x:
+            hata_yaz(type(x), x, x.__traceback__)
+            neden, simdi = "program bu değeri okuyamadı", {}
+        if neden:
+            h.sabitler.clear()
+            h.sabitler.update(eski_s)
+            doldur({})
+            e.sonuclari_yenile()
+            return {}, {k: neden for k in hucreler}
+        alinan = {k: v for k, v in hucreler.items() if k in simdi and canli_ayni(simdi[k], v)}
+        for k in hucreler.keys() - alinan.keys():
+            h.sabitler[k] = simdi.get(k, eski_s.get(k))
+        if alinan:
+            e.canli_degisti()
+        e.sonuclari_yenile()
+        return alinan, {}
 
     def _canli_yeri(self):
         """Açık adımın Excel'deki yeri: (rol, sayfa). Özet ve Dosyalar'da None."""
@@ -526,7 +640,7 @@ class MetotSayfasi(QWidget):
                 if son is None or son[1] != f or son[0].keys() - deger.keys():
                     ham = sifrele(korumasiz(excel_hali(b, g)), b.paket.sifre)
                     self.canli.ac(rol, "%s %s" % (self.metot.ad, ROL_ADLARI[rol]) if rol == "kk" else self.metot.ad, ham, b.paket.sifre,
-                                  yer[1] if yer and yer[0] == rol else None)
+                                  yer[1] if yer and yer[0] == rol else None, sorted({k[0] for k in deger} | {k[0] for k in f}))
                 else:
                     fark = {k: v for k, v in deger.items() if k not in son[0] or son[0][k] != v}
                     if not fark:

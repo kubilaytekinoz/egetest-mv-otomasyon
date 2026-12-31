@@ -49,7 +49,8 @@ Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez
 
 1. Metodu açıp üstteki "Excel'de canlı göster"e basın. Excel ayrı pencerede açılır; iki pencereyi yan yana koyun (Windows tuşu + sağ / sol ok).
 2. Programa yazdığınız değer Excel'de görünür. Kişi ekleyip çıkarınca pencere bir an kapanıp açılır.
-3. Bu pencere bakmak içindir; kaydetmek yine programdaki Kaydet düğmesiyle olur. Excel'de bir hücrenin içinde kalırsanız program bekler, Enter ya da Esc'e basınca devam eder.
+3. Excel'de bir ölçümü değiştirip Enter'a basarsanız ya da yapıştırırsanız program da alır. Formülün üstüne yazılan geri döner. Kişi, satır ve sütun ekleme programdan yapılır.
+4. Kaydetmek programdaki Kaydet düğmesiyle olur; Excel'i kaydetmeden kapatabilirsiniz. Excel'de bir hücrenin içinde kalırsanız program bekler, Enter ya da Esc'e basınca devam eder.
 
 ## Cihazdan alma (bakır: LOQ, TA1, TÜ, geri kazanım)
 1. İlgili adımda **Cihazdan al** düğmesine basın, cihazın verdiği .csv dosyasını seçin (TÜ'de birkaç günü birlikte seçebilirsiniz).

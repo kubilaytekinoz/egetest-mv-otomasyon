@@ -366,6 +366,13 @@ class AraKesinlikEkrani(MatrisEkrani):
                 and all(len(g) == n for g in self.anova_kolonlar)
                 and all(len(b["ozet"]) == n for b in self.anova_bloklar))
 
+    def sayi_sutunlari(self):
+        return set(self.yapi["sutunlar"])
+
+    def sayi_hucresi(self, hucre):          # alt alta analistler: ölçüm satırları 'ORT' satırına kadar
+        m = re.match(r"([A-Z]+)(\d+)$", hucre)
+        return m.group(1) in self.sayi_sutunlari() and self.ilk <= int(m.group(2)) < self.ort
+
     def _yapiyi_esitle(self):
         if self._yerlesim_belgesi is not self.belge:
             self._yerlesim()

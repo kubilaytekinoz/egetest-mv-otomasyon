@@ -439,6 +439,21 @@ class KKEkrani(EkranIskeleti):
         h = self._hucreler()
         return any(self._dosyada.get(k) != v for k, v in h.items()) or any(k not in h and v is not None for k, v in self._dosyada.items())
 
+    CANLI_KORU = ("_dosyada", "_dosyada_n", "_dosyada_sonraki", "_tu_degisti")
+
+    def canli_hucreler(self):
+        return {k: excel_tarihine(v) if isinstance(v, dt.date) else v for k, v in self._hucreler().items()}
+
+    def sayi_sutunlari(self):
+        return "BC"
+
+    def canli_sakla(self):
+        return dict(super().canli_sakla(), gercek=self.gercek_deger(), elle=self._gercek_elle)
+
+    def canli_yerine_koy(self, durum):
+        super().canli_yerine_koy(durum)
+        self._gercek_elle = durum["elle"] or self.gercek_deger() != durum["gercek"]
+
     def girisler(self):
         """Kart değişmediyse {} döner; metot sayfası o zaman dosyaya hiç dokunmaz."""
         self._esitle()

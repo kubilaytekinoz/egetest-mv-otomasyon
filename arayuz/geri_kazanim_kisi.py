@@ -463,6 +463,14 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
                         out[h] = y
         return out
 
+    CANLI_KORU = ("_ilk_girisler",)          # yüzdesi elle yazılmış satırda okuma değiştiği anlaşılsın
+
+    def sayi_sutunlari(self):
+        return {self.sut[k] for k in ("spike", "numune", "teorik", "okunan") if self.sut[k]}
+
+    def canli_degisti(self):
+        self._degisti()
+
     def kaydetme_engeli(self):
         if self.teorik() is None and any(v is not None for x in self.veri.values() for v in x or []):
             return "Geri kazanım için spike değerini girin."

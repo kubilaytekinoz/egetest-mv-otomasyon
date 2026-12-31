@@ -2,6 +2,11 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.31.0
+- Canlı Excel artık iki yönlü: Excel'de elle değiştirdiğiniz ya da yapıştırdığınız değer programa da geçiyor. Hücreden çıkınca (Enter) bir iki saniye içinde görünüyor; kaydetmek yine programdaki Kaydet ile.
+- Üstüne yazılan formül, kopya hücre ve sayı yerine yazılan yazı alınmıyor; Excel'de eski haline dönüyor, nedeni programda ve Excel'in alt çubuğunda yazıyor.
+- Satır, sütun ve kişi ekleme yine programdan yapılıyor.
+
 ## 3.30.0
 - "Excel'de canlı göster" düğmesi: Excel yanda açılıyor, programa yazdığınız değer anında orada görünüyor ve formüller gözünüzün önünde hesaplanıyor. Adım değiştirince Excel de o sayfaya geçiyor.
 - Açılan dosya bakmak için geçici bir kopya; kayıt klasöründeki Excel kilitlenmiyor, Kaydet çalışmaya devam ediyor. Oraya elle yazılan programa geçmiyor.

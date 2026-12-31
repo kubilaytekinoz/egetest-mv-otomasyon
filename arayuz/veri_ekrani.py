@@ -544,6 +544,37 @@ class EkranIskeleti(QWidget):
         """Formülleri canlı hesaplamak için ekrandaki geçerli değerler."""
         return self.girisler()
 
+    # ---- canlı Excel'de elle değiştirilen hücreler (metot_sayfasi._canli_elle) ----
+    CANLI_KORU = ()              # yukle() baştan kurar ama bunlar dosyanın son haline ait; aynen kalmalı
+
+    def canli_hucreler(self):
+        """Bu ekranın Excel'e yazdığı hücreler, tarihler Excel'deki gibi gün sayısı"""
+        g = self.onizleme_girisleri() if self.hatali else self.girisler()
+        return {k: excel_tarihine(v) if isinstance(v, dt.date) else (None if v == "" else v) for k, v in g.items()}
+
+    def sayi_sutunlari(self):
+        return ()
+
+    def sayi_hucresi(self, hucre):
+        """Yazı kabul etmeyen hücre mi"""
+        m = re.match(r"([A-Z]+)(\d+)$", hucre)
+        return m.group(1) in self.sayi_sutunlari() and int(m.group(2)) >= self.tanim.get("ilk_satir", 1)
+
+    def canli_sakla(self):
+        return {a: getattr(self, a) for a in self.CANLI_KORU}
+
+    def canli_yerine_koy(self, durum):
+        for a, v in durum.items():
+            if a in self.CANLI_KORU:
+                setattr(self, a, v)
+
+    def canli_engel(self, _durum):
+        """Değişiklik alınamıyorsa nedeni"""
+        return None
+
+    def canli_degisti(self):
+        self.degisti.emit()
+
     def temizle(self):
         """Yeni çalışma: ölçümleri boşaltır (cihaz değerleri gibi kalıcı bilgiler durur)."""
 
@@ -1288,6 +1319,19 @@ class VeriEkrani(EkranIskeleti):
         out.update(self._tablo_girisleri())
         out.update(self._secim_girisleri())
         return out
+
+    CANLI_KORU = ("yedek", "secilenler")      # teyit seçimi satır numarasıyla durur; ölçüm değişince teyit de değişsin
+
+    def sayi_sutunlari(self):
+        return {s["sutun"] for s in self.tanim["sutunlar"] if s["tur"] == "giris"}
+
+    def sayi_hucresi(self, hucre):
+        return super().sayi_hucresi(hucre) or any(hucre in aralik_hucreleri(a) for b in self.bilgiler if b["tur"] == "sayi" for a in b["hucreler"])
+
+    def canli_yerine_koy(self, durum):
+        super().canli_yerine_koy(durum)
+        if self.secim:
+            self._secim_ciz()
 
     def gecerli_girisler(self):
         """Canlı hesap için: sadece geçerli değerler (hatalı hücreler atlanır, tarih gün sayısı olarak)."""

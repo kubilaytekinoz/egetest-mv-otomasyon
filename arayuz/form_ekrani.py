@@ -141,6 +141,9 @@ class FormEkrani(EkranIskeleti):
                 deger[a["id"]] = self.belge.deger(sayfa, a["hucre"])
         return yazilacak, deger
 
+    def sayi_hucresi(self, _hucre):
+        return True
+
     def girisler(self):
         return self._degerler()[0]
 
