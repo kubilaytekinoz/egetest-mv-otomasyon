@@ -69,6 +69,11 @@ def _deneme(pencere, gn):
     try:
         sonuc = {"gorunur": pencere.isVisible(), "font": "IBM Plex Sans" in QFontDatabase.families(),
                  "simge": not pencere.windowIcon().isNull(), "acildi": pencere.property("acildi")}
+        if sys.platform.startswith("win"):        # canlı Excel'in kullandığı COM bağlantısı exe'nin içinde çalışıyor mu
+            from win32com.client.dynamic import Dispatch
+            d = Dispatch("Scripting.Dictionary")
+            d.Add("a", 1.5)
+            sonuc["com"] = d.Count == 1
         if guncellendi:
             sonuc["artik_silindi"] = gn.artiklari_sil()
         else:

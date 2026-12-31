@@ -32,7 +32,7 @@ from .pencere import boyut_bilgisi, one_getir
 from .stil import RENK
 from .tanima_penceresi import tanit
 
-SURUM = "3.29.0"
+SURUM = "3.30.0"
 ESIT_ADI = "Eşitle ve güncelle"
 
 
@@ -571,6 +571,7 @@ class AnaPencere(QMainWindow):
         """Metot diğer bilgisayarda silinmiş"""
         s = self.sayfalar.pop(kod, None)
         if s is not None:
+            s.canli_kapat()
             self.yigin.removeWidget(s)
             s.deleteLater()
         self._listeyi_tazele()
@@ -1108,6 +1109,7 @@ class AnaPencere(QMainWindow):
 
     def _metot_sil(self, kod):
         s = self.sayfalar.pop(kod)
+        s.canli_kapat()
         if self._esitleyici is not None:             # sunucudan da silinsin; eşitlenmemişse hiçbir şey yapmaz
             self._esitleyici.e.silindi(s.metot)
         elif self.ayarlar["esitleme"] and self.ayarlar["sunucu_kodu"]:
@@ -1152,6 +1154,8 @@ class AnaPencere(QMainWindow):
             self._esitlemeyi_bosalt()
         self._nobeti_bitir()
         self._esitleyiciyi_bitir()
+        for s in self.sayfalar.values():
+            s.canli_kapat()
         if self._tepsi is not None:
             self._tepsi.hide()
         e.accept()

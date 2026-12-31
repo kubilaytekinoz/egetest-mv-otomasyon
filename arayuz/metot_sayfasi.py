@@ -18,9 +18,12 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 import datetime as dt
 
 from cekirdek.belge import CalismaBelgesi, metot_kayit_klasoru, metot_adini_degistir
+from cekirdek.canli_excel import CanliExcel, destekli, korumasiz
+from cekirdek.gunluk import hata_yaz
 from cekirdek.rapor import excel_hali
+from motor.xlsx_paket import sifrele
 from cekirdek.metotlar import ROL_ADLARI, ad_kullaniliyor
-from .veri_ekrani import VeriEkrani, EkranIskeleti
+from .veri_ekrani import VeriEkrani, EkranIskeleti, excel_tarihine
 from .form_ekrani import FormEkrani
 from .matris_ekrani import MatrisEkrani
 from .ara_kesinlik_ekrani import AraKesinlikEkrani
@@ -195,6 +198,7 @@ class DosyalarSekmesi(QWidget):
 
 
 class MetotSayfasi(QWidget):
+    CANLI, CANLI_VAR = CanliExcel, destekli()      # canlı Excel sadece Windows'ta; testler sahtesini koyar
     adi_degisti = Signal()
     silindi = Signal()
     kategori_degisti = Signal()
@@ -246,6 +250,12 @@ class MetotSayfasi(QWidget):
         self.klasor_dugme.clicked.connect(self._klasor_ac)
         ul.addWidget(self.klasor_dugme)
         ul.addSpacing(4)
+        self.canli_dugme = QPushButton("Excel'de canlı göster")
+        self.canli_dugme.setObjectName("ikinciDugme")
+        self.canli_dugme.setFixedWidth(172)            # yazısı değişince düğme oynamasın
+        self.canli_dugme.setToolTip("Excel yanda açılır; buraya yazdığınız anında orada görünür.\nBakmak içindir, kaydetmek yine Kaydet düğmesiyle.")
+        self.canli_dugme.clicked.connect(self.canli_ac_kapa)
+        ul.addWidget(self.canli_dugme)
         self.geri_dugme = QPushButton("Geri al")
         self.geri_dugme.setObjectName("ikinciDugme")
         self.geri_dugme.setToolTip("Kaydedilmemiş değişiklikleri at, dosyadaki son hale dön")
@@ -271,7 +281,7 @@ class MetotSayfasi(QWidget):
         m.addAction("Metodu sil", self._sil)
         islem.setMenu(m)
         ul.addWidget(islem)
-        for d in (self.klasor_dugme, self.geri_dugme, self.kaydet_dugme, islem):
+        for d in (self.klasor_dugme, self.canli_dugme, self.geri_dugme, self.kaydet_dugme, islem):
             d.setCursor(Qt.PointingHandCursor)
         kok.addWidget(ust)
 
@@ -284,6 +294,10 @@ class MetotSayfasi(QWidget):
         # durumlar yazarken her tuşta değil, kısa bir aradan sonra yenilensin
         self._durum_zamani = QTimer(self, singleShot=True, interval=120)
         self._durum_zamani.timeout.connect(self._durumlari_yenile)
+
+        self.canli, self._canli_son = None, {}         # rol -> Excel'de şu an görünen hal
+        self._canli_zamani = QTimer(self, singleShot=True, interval=80)
+        self._canli_zamani.timeout.connect(self._canli_guncelle)
 
         self.dosyalar = DosyalarSekmesi(metot, ayarlar)
         self.dosyalar.once_sor = self.kaydedilmemis_sor
@@ -386,6 +400,8 @@ class MetotSayfasi(QWidget):
         if self.ozet:
             self.ozet.yenile([e.durum() for e in self.veri_ekranlari])
         self.durum_degisti.emit()
+        if self.canli:
+            self._canli_zamani.start()
 
     def gezin(self, yon):
         """Önceki (-1) / sonraki (+1) adıma geçer."""
@@ -425,6 +441,100 @@ class MetotSayfasi(QWidget):
             w.sonuclari_yenile()   # başka adımda değişen değerler bu ekranın sonuçlarına da yansısın
         self._baslik_yaz()
         self._durumlari_yenile()
+        x = self._canli_yeri()
+        if self.canli and x and x[0] in self._canli_son:
+            self.canli.git(*x)
+
+    # ------------------------------------------------------------------
+    # Canlı Excel (cekirdek/canli_excel.py)
+    # ------------------------------------------------------------------
+    def canli_ac_kapa(self):
+        if self.canli:
+            self.canli_kapat()
+            return
+        self.girisi_tamamla()
+        self.canli = self.CANLI()
+        self.canli.durum.connect(self._canli_durumu)
+        self.canli.yeniden.connect(self._canli_yeniden)
+        QApplication.instance().aboutToQuit.connect(self.canli_kapat)
+        self._canli_son = {}
+        self.canli_dugme.setText("Excel açılıyor...")
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self._canli_guncelle()
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def canli_kapat(self):
+        self._canli_zamani.stop()
+        c, self.canli, self._canli_son = self.canli, None, {}
+        if c:
+            c.kapat(bekle=3)
+            QApplication.instance().aboutToQuit.disconnect(self.canli_kapat)
+        self.canli_dugme.setText("Excel'de canlı göster")
+
+    def _canli_durumu(self, ne, yazi):
+        if self.sender() is not self.canli:
+            return
+        if ne in ("acildi", "hazir"):
+            self.canli_dugme.setText("Canlı Excel'i kapat")
+        elif ne == "mesgul":
+            self.canli_dugme.setText("Excel bekleniyor...")
+        else:                                       # kullanıcı Excel'i kapattı ya da açılamadı
+            self.canli_kapat()
+            if ne == "hata":
+                uyar(self, "Excel'de gösterilemiyor", yazi)
+
+    def _canli_yeniden(self, rol):
+        self._canli_son.pop(rol, None)
+        self._canli_zamani.start()
+
+    def _canli_yeri(self):
+        """Açık adımın Excel'deki yeri: (rol, sayfa). Özet ve Dosyalar'da None."""
+        w = self.yigin.currentWidget()
+        t = getattr(w, "tanim", None) if w in self.veri_ekranlari else None
+        if not t or t.get("tur") == "word":
+            return None
+        sayfa = t.get("sayfa") or next((b["sayfa"] for b in t.get("butceler", [])), None)
+        return (t["dosya"], sayfa) if sayfa else None
+
+    def _canli_hal(self, rol):
+        """(yazılacak değerler, formüller): Excel'in ekrandaki değerlerle olması gereken hali"""
+        g = {}
+        for e in self.veri_ekranlari:
+            if e.tanim["dosya"] == rol and e.tanim.get("tur") != "word":
+                g.update(e.onizleme_girisleri() if e.hatali else e.girisler())
+        f = self.belgeler[rol].hesap.formuller
+        deger = {k: excel_tarihine(v) if isinstance(v, dt.date) else (None if v == "" else v) for k, v in g.items()}
+        if rol in self._canli_son and any(e.hatali for e in self.veri_ekranlari):      # kırmızı hücre: Excel'de son geçerli değer dursun
+            deger = {**self._canli_son[rol][0], **deger}
+        return g, deger, {k: v for k, v in f.items() if k not in deger}
+
+    def _canli_guncelle(self):
+        """Ekrandaki son hali Excel penceresine gönderir. Sadece değişen hücreler gider; satır / sütun ya da formül
+        değiştiyse (kişi eklenmesi gibi) kopya baştan yazılıp aynı yerde yeniden açılır."""
+        if not self.canli or not self.belgeler:
+            return
+        yer = self._canli_yeri()
+        for rol in ("mv", "kk"):
+            if rol not in self.belgeler or not (rol in self._canli_son or (yer[0] if yer else "mv") == rol):
+                continue
+            try:
+                g, deger, f = self._canli_hal(rol)
+                son = self._canli_son.get(rol)
+                b = self.belgeler[rol]
+                if son is None or son[1] != f or son[0].keys() - deger.keys():
+                    ham = sifrele(korumasiz(excel_hali(b, g)), b.paket.sifre)
+                    self.canli.ac(rol, "%s %s" % (self.metot.ad, ROL_ADLARI[rol]) if rol == "kk" else self.metot.ad, ham, b.paket.sifre,
+                                  yer[1] if yer and yer[0] == rol else None)
+                else:
+                    fark = {k: v for k, v in deger.items() if k not in son[0] or son[0][k] != v}
+                    if not fark:
+                        continue
+                    self.canli.yaz(rol, fark, next((k for k in fark if yer == (rol, k[0])), None))
+                self._canli_son[rol] = (deger, f)
+            except Exception as h:
+                hata_yaz(type(h), h, h.__traceback__)     # yarım girişte hesaplanamadıysa sonraki değişiklikte yeniden denenir
 
     def _baslik_yaz(self):
         a = self.acik_adim()
@@ -456,6 +566,7 @@ class MetotSayfasi(QWidget):
         self.geri_dugme.setVisible(self.degisiklik_var)
         self.kaydet_dugme.setEnabled(self.degisiklik_var)
         self.kaydet_dugme.setVisible(bool(self.veri_ekranlari))
+        self.canli_dugme.setVisible(self.CANLI_VAR and bool(self.veri_ekranlari))
 
     def girisi_tamamla(self):
         """Yazılmakta olan hücre / kutu varsa yazılanı kabul eder (Enter'a basılmamış olsa da)."""

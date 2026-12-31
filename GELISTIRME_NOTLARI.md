@@ -207,6 +207,11 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - Test: `testler/test_tani.py` (MV_AL, MV_AL_KK, MV_NO3, MV_NO3_KK, MV_KK_SIFRE).
 - Sıradaki: tanınan metotlarda Word raporu; titrasyon ve emisyon Excel'i.
 
+### Canlı Excel (3.30.0)
+- `cekirdek/canli_excel.py`: Excel'le ayrı iş parçacığında COM (pywin32) ile konuşur. Kayıt dosyasını değil, geçici klasördeki salt okunur "CANLI ..." kopyasını açar; koruma ve kilit derdi olmaz.
+- `MetotSayfasi._canli_guncelle`: ekranların `girisler()` çıktısını son gönderilenle karşılaştırır, sadece farkı yollar. Formüller değiştiyse (satır / sütun eklenmesi) dosya baştan verilir.
+- Test: `testler/test_canli.py` sahte Excel'le (MV_BAKIR, MV_BAKIR_KK, MV_NO3). Exe denemesi COM bağlantısının exe içinde çalıştığını denetler; gerçek Excel GitHub'da yok, elle denenmeli.
+
 ## Klasör düzeni
 
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)

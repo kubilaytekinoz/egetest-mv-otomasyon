@@ -45,6 +45,12 @@ Daha önce doldurulmuş bir M.V. Excel'iniz varsa metodun **Dosyalar** adımınd
 Kayıt, kayıt klasöründeki kopyaya yapılır, yüklediğiniz dosya değişmez. Bir kişinin yerine başkasını yazmak için adının yanındaki
 **⋯ > Yerine başkasını yaz**'ı kullanın.
 
+## Yazdığını Excel'de canlı görmek
+
+1. Metodu açıp üstteki "Excel'de canlı göster"e basın. Excel ayrı pencerede açılır; iki pencereyi yan yana koyun (Windows tuşu + sağ / sol ok).
+2. Programa yazdığınız değer Excel'de görünür. Kişi ekleyip çıkarınca pencere bir an kapanıp açılır.
+3. Bu pencere bakmak içindir; kaydetmek yine programdaki Kaydet düğmesiyle olur. Excel'de bir hücrenin içinde kalırsanız program bekler, Enter ya da Esc'e basınca devam eder.
+
 ## Cihazdan alma (bakır: LOQ, TA1, TÜ, geri kazanım)
 1. İlgili adımda **Cihazdan al** düğmesine basın, cihazın verdiği .csv dosyasını seçin (TÜ'de birkaç günü birlikte seçebilirsiniz).
 2. Ölçümleri kimin yaptığını seçin. Tarih dosya adından gelir, yanlışsa değiştirin.

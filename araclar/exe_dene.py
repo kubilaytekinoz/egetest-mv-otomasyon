@@ -47,7 +47,7 @@ print("2. açılış (güncellenmiş):", iki)
 time.sleep(8)
 kalan = os.listdir(yer)
 print("klasörde:", kalan)
-tamam = bir["tamam"] and iki.get("tamam") and bir["gorunur"] and bir["font"] and bir["simge"] and p.poll() is not None \
+tamam = bir["tamam"] and iki.get("tamam") and bir["gorunur"] and bir["font"] and bir["simge"] and bir.get("com", True) and p.poll() is not None \
     and open(calisan, "rb").read() == ham
 print("SONUÇ:", "tamam" if tamam else "HATA")
 sys.exit(0 if tamam else 1)
