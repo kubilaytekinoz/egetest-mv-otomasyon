@@ -67,7 +67,7 @@ f0 = next(m for m in M.metotlari_listele() if m.ad == "Florür")
 try:
     f0.sablon_yukle("mv", bozuk); kontrol("tanınmayan Excel alınmıyor", False)
 except ValueError as h:
-    kontrol("tanınmayan Excel alınmıyor", "henüz yok" in str(h) and "TÜ" in str(h) and not f0.sablon_yolu("mv"))
+    kontrol("tanınmayan Excel alınmıyor", "tanınamadı" in str(h) and "TÜ" in str(h) and not f0.sablon_yolu("mv"))
 
 # ---- yeni metot: kendi Excel'iyle, ölçümler boşaltılarak ----
 KLR = baska_derisim(os.path.join(G, "klorur.xlsx"), [.5, 5, 20])

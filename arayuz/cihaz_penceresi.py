@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QFileDialog, QFr
 
 from cekirdek import cihaz
 from .matris_ekrani import kisi_bul
-from .geri_kazanim_kisi import gk_hesapla
 from .parcalar import _Pencere, ikon, stil_yenile, uyar
 from .stil import RENK
 from .veri_ekrani import GirisTablosu, SATIR_YUKSEKLIGI, personel_doldur, sayi_oku, sayi_yazisi, tarih_oku, tarih_yaz
@@ -518,7 +517,7 @@ class GkPenceresi(MatrisCihaz):
             hata = hata or yanlis
             it.setData(Qt.BackgroundRole, QBrush(QColor(RENK["hata_acik"])) if yanlis else None)
             self.spike.append(s)
-            gk = gk_hesapla(v, s, self.numune_deger)
+            gk = self.ekran.gk_hesap(v, s, self.numune_deger)
             self.tablo.item(r, self.GK).setText("%" + sayi_yazisi(gk * 100, 1, sade=False) if gk is not None else "–")
         self.tablo.blockSignals(False)
         self.tablo.viewport().update()

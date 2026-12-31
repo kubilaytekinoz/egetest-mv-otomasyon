@@ -51,8 +51,8 @@ class ToplamEkrani(EkranIskeleti):
             ad = QPushButton(str(self.belge.deger(b["sayfa"], "B%d" % r) or ""))
             ad.setObjectName("metinDugme")
             ad.setStyleSheet("text-align: left; padding: 3px 0;")
-            kaynak = self._kaynak(b["sayfa"], "D%d" % r)
-            adim = self.tanim["adimlar"].get(kaynak)
+            kaynak, sutun = self._kaynak(b["sayfa"], "D%d" % r)
+            adim = self.tanim["adimlar"].get("%s!%s" % (kaynak, sutun)) or self.tanim["adimlar"].get(kaynak)     # aynı sayfada iki tablo olabilir
             ad.setToolTip(("Geldiği adımı aç (%s sayfası)" if adim else "%s sayfasından gelir; programda henüz adımı yok") % kaynak)
             ad.setCursor(Qt.PointingHandCursor if adim else Qt.ArrowCursor)
             ad.clicked.connect(lambda _=False, x=adim: self._adimi_ac(x))
@@ -91,17 +91,17 @@ class ToplamEkrani(EkranIskeleti):
         return kart
 
     def _kaynak(self, sayfa, hucre):
-        """Değerin geldiği asıl sayfa. Bütçe diğer bütçeden okuyorsa (=BELİRSİZLİK!D6) oradan devam edilir."""
+        """Değerin geldiği asıl sayfa ve sütun. Bütçe diğer bütçeden okuyorsa (=BELİRSİZLİK!D6 ya da =D6) oradan devam edilir."""
         butceler = {b["sayfa"] for b in self.tanim["butceler"]}
         for _ in range(4):
             f = self.belge.hesap.formuller.get((sayfa, hucre), "")
-            m = re.match(r"^='?([^'!]+)'?!\$?([A-Z]+)\$?(\d+)$", f)
+            m = re.match(r"^=(?:'?([^'!]+)'?!)?\$?([A-Z]+)\$?(\d+)(?:/100)?$", f)
             if not m:
                 break
-            sayfa, hucre = m.group(1), m.group(2) + m.group(3)
+            sayfa, hucre = m.group(1) or sayfa, m.group(2) + m.group(3)
             if sayfa not in butceler:
                 break
-        return sayfa
+        return sayfa, re.match("[A-Z]+", hucre).group(0)
 
     def _adimi_ac(self, kimlik):
         e = next((x for x in self.onceki_adimlar if x.tanim.get("id") == kimlik), None)

@@ -18,7 +18,7 @@ import unicodedata
 
 from motor.xlsx_paket import XlsxPaket, sifre_coz
 
-from . import duzen
+from . import denetim, duzen, tani
 from .ayarlar import veri_klasoru, program_klasoru, json_yaz
 
 ROL_ADLARI = {"mv": "Metot validasyon Excel'i", "kk": "Kalite kontrol kartı", "word": "Word raporu"}
@@ -87,8 +87,15 @@ class Metot:
     @property
     def tanim_notu(self):
         """Düzenin bütün adımları programda yoksa Dosyalar'da gösterilen açıklama"""
+        return (self.tanim_sozlugu or {}).get("not", "")
+
+    @property
+    def tanim_sozlugu(self):
+        """Metodun düzen tanımı: hazır dosyadan (alanlar/*.json) ya da yüklenen Excel'den tanınıp burada saklanan"""
         t = self.veri.get("tanim")
-        return duzen.tanim_oku(t).get("not", "") if t and t in duzen.tanim_dosyalari() else ""
+        if t == tani.OTOMATIK:
+            return dict(self.veri.get("otomatik") or {}, ekranlar=self.veri.get("ekranlar") or [])
+        return duzen.tanim_oku(t) if t and t in duzen.tanim_dosyalari() else None
 
     def _derisim_yazilari(self, ekranlar):
         """Paneldeki '50 mg/L' gibi notlar bu metodun derişimleriyle yazılsın."""
@@ -133,9 +140,9 @@ class Metot:
     def olcumleri_bosalt(self):
         """Yüklenen Excel'in ve kartın bu metottaki kopyasını boşaltır: ölçümler ve analistler silinir, formüller kalır."""
         self.veri.pop("loq_yedek", None)
-        t = self.veri.get("tanim")
-        tanim = duzen.tanim_oku(t) if t in duzen.tanim_dosyalari() else None
-        for rol, islem in (("mv", duzen.temiz_kopya), ("kk", lambda a, s, b: duzen.temiz_kart(a, s, b, tanim))):
+        tanim = self.tanim_sozlugu
+        oto = tanim if tanim and tanim.get("otomatik") else None
+        for rol, islem in (("mv", lambda a, s, b: duzen.temiz_kopya(a, s, b, oto)), ("kk", lambda a, s, b: duzen.temiz_kart(a, s, b, tanim))):
             yol = self.sablon_yolu(rol)
             if yol:
                 islem(yol, self.sifre(rol), yol)
@@ -146,7 +153,7 @@ class Metot:
         for yol in (calisma_yolu, self.sablon_yolu("mv")):       # önce kullanıcının dosyası: açıksa hiçbir şey değişmesin
             if yol and os.path.exists(yol):
                 p = XlsxPaket(yol, [sifre] if sifre else None)
-                duzen.derisimleri_yaz(p, derisimler)
+                duzen.derisimleri_yaz(p, derisimler, self.tanim_sozlugu if self.veri.get("tanim") == tani.OTOMATIK else None)
                 p.kaydet(yol)
         self.veri["derisimler"] = list(derisimler)
         self.kaydet()
@@ -185,8 +192,10 @@ class Metot:
     def sifre(self, rol):
         return (self.veri.get("sifreler") or {}).get(rol)
 
-    def sablon_yukle(self, rol, kaynak_yol, sifre=None):
-        """Seçilen dosyayı bu metodun klasörüne kopyalar. Bir kez yapılır."""
+    def sablon_yukle(self, rol, kaynak_yol, sifre=None, onay=None):
+        """Seçilen dosyayı bu metodun klasörüne kopyalar. Bir kez yapılır.
+        onay: tanıma penceresinden gelen {"duzeltmeler", "basliklar"}. Formül düzeltmeleri sadece buradaki kopyaya uygulanır."""
+        duzeltmeler, basliklar = (onay or {}).get("duzeltmeler", ()), (onay or {}).get("basliklar", {})
         with open(kaynak_yol, "rb") as f:
             ham = f.read()
         try:
@@ -199,7 +208,14 @@ class Metot:
             tanim, pk = duzeni_denetle(kaynak_yol, kullanilan)
             self.veri["tanim"], self.veri["ekranlar"] = tanim, []
             self.veri.pop("loq_yedek", None)
-            self.veri["derisimler"] = duzen.derisimleri_oku(pk, duzen.tanim_oku(tanim))
+            self.veri.pop("otomatik", None)
+            if tanim == tani.OTOMATIK:                       # hazır tanımı yok: düzen Excel'den çıkarılır, metotla birlikte saklanır
+                t = excelden_tanim(pk)
+                self.veri["ekranlar"] = [dict(e, baslik=basliklar.get(e["id"], e["baslik"])) for e in t.pop("ekranlar")]
+                self.veri["otomatik"] = dict(t, duzeltilen=[y for b in duzeltmeler for y in b["yerler"]])
+                if self.sablon_yolu("kk"):                   # Excel yeniden yüklendi: karttaki satır sayısı da yeniden okunur
+                    tani.kart_araligi(XlsxPaket(self.sablon_yolu("kk"), [self.sifre("kk")] if self.sifre("kk") else None), next(e for e in self.veri["ekranlar"] if e["id"] == "kk"))
+            self.veri["derisimler"] = duzen.derisimleri_oku(pk, self.tanim_sozlugu)
 
         # Bu metodun veri ekranları belli sayfaları istiyorsa, dosyada o sayfalar var mı?
         if rol in ("mv", "kk"):
@@ -209,6 +225,8 @@ class Metot:
             if eksik:
                 raise ValueError("Bu dosyada şu sayfalar yok: %s. %s metodunun dosyası olduğundan emin olun."
                                  % (", ".join(sorted(eksik)), self.ad))
+            if rol == "kk" and self.veri.get("tanim") == tani.OTOMATIK:      # karttaki satır sayısı metottan metoda değişir
+                tani.kart_araligi(pk, next(e for e in self.veri["ekranlar"] if e["id"] == "kk"))
 
         if rol == "word":
             from motor.word_guncelle import WordPaket
@@ -239,6 +257,12 @@ class Metot:
             "yuklenme": dt.datetime.now().strftime("%d.%m.%Y %H:%M")}
         if kullanilan:
             self.veri.setdefault("sifreler", {})[rol] = kullanilan
+        if rol == "mv" and duzeltmeler:
+            yol = self.sablon_yolu(rol)
+            pk = XlsxPaket(yol, [kullanilan] if kullanilan else None)
+            denetim.uygula(pk, duzeltmeler)
+            duzen._onbellegi_yenile(pk)
+            pk.kaydet(yol)
         self.kaydet()
 
     def sablon_kaldir(self, rol):
@@ -283,12 +307,17 @@ def ad_kullaniliyor(ad, haric=None):
 
 
 def duzeni_denetle(yol, sifre=None):
-    """M.V. Excel'inin düzenini tanır: (tanım dosyası, paket). Tanınmıyorsa açıklamalı ValueError."""
+    """M.V. Excel'inin düzenini tanır: (tanım dosyası ya da OTOMATIK, paket). Tanınmıyorsa açıklamalı ValueError."""
     pk = XlsxPaket(yol, [sifre] if sifre else None)
-    tanim, uymayan = duzen.duzen_bul(pk)
-    if not tanim:
-        raise ValueError(duzen.DUZEN_YOK % ", ".join(uymayan))
+    tanim, _uymayan = duzen.duzen_bul(pk)
+    if not tanim:                      # hazır tanımlardan hiçbiri değil: tabloların yerini Excel'in kendisinden bul
+        excelden_tanim(pk)
+        tanim = tani.OTOMATIK
     return tanim, pk
+
+
+def excelden_tanim(pk):
+    return tani.tani(pk, duzen.tanim_oku(tani.KALIP))
 
 
 def metot_olustur(ad, ekranlar=None, kategori="", tanim=None):

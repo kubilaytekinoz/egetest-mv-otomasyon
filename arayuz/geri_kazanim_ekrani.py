@@ -349,13 +349,16 @@ class GeriKazanimEkrani(AraKesinlikEkrani):
             raise ValueError("%s sayfasında 'ORT' satırı bulunamadı; dosya beklenen şablonda değil." % self.sayfa)
         self.ort = ort
         self.satir_sayisi = ort - self.ilk
-        self.bloklar = yapi.dikey_birlesimler(p, self.sayfa, ANALIST, self.ilk, ort - 1)
+        self.bloklar = yapi.dikey_birlesimler(p, self.sayfa, self._no("kisi"), self.ilk, ort - 1)
         for s in self.tanim["sonuclar"]:
             if "ofset" in s:
                 s["hucre"] = "%s%d" % (s["sutun"], ort + s["ofset"])
         self._bicimi_sakla()
 
     BICIM_SUTUNLARI = "BCDEFGH"
+
+    def _no(self, _ad):
+        return ANALIST
 
     def _satir_sahipleri(self):
         return {str(yapi.hucre_metni(self.belge.paket, self.sayfa, "B%d" % a) or "").split("/")[0].strip():

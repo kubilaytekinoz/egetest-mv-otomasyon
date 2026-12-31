@@ -3,12 +3,17 @@
 # GERİ KAZANIM, KİŞİYE GÖRE NUMUNE   (JSON'da "tur": "geri_kazanim_kisi", ör. havuz suyu bakır)
 #
 # AKM'deki geri kazanımdan farkı: her analistin numunesi, numune sonucu ve tarihi ayrıdır.
-#   Geri kazanım = (okunan - numune) / spike   (Excel formülü; dokunulmaz)
-# Excel'deki yerleri: B 'XX 25/NUMUNE-NO' (birleştirilmiş), D spike, E numune, F okunan, H tarih (birleştirilmiş).
-# İlk analistin numune no'su Excel'de E sütununun başlığında durur; program da oraya yazar.
+#   Geri kazanım = (okunan - numune) / spike            "formul": "fark"   (bakır, alüminyum)
+#                = okunan / (numune + spike)             "formul": "teorik" (nitrat; toplam ayrı sütunda durur)
+# Excel formülüne dokunulmaz. Sütunlar tanımdaki 'sutun' bölümünden gelir; yoksa bakırdaki yerler:
+#   B 'XX 25/NUMUNE-NO' (birleştirilmiş), D spike, E numune, F okunan, H tarih (birleştirilmiş).
+# Aynı sayfada yan yana iki tablo olabilir (atık su, kullanım suyu): her biri kendi sütunlarında genişler / daralır.
+# İlk analistin numune no'su Excel'de numune sütununun başlığında durur; program da oraya yazar.
 # ---------------------------------------------------------------------------
 import datetime as dt
+import re
 
+from openpyxl.utils import column_index_from_string
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor, QGuiApplication
 from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QPushButton, QLineEdit, QSpinBox, QAbstractSpinBox,
@@ -16,12 +21,12 @@ from PySide6.QtWidgets import (QLabel, QFrame, QGridLayout, QHBoxLayout, QPushBu
 
 from cekirdek.personel import personel_listesi
 from motor import yapi
-from .geri_kazanim_ekrani import GeriKazanimEkrani, OkumaPenceresi, ANALIST
+from .geri_kazanim_ekrani import GeriKazanimEkrani, OkumaPenceresi
 from .parcalar import ikon, stil_yenile
 from .stil import RENK
 from .veri_ekrani import sayi_yazisi, sayi_oku, excel_tarihinden, excel_tarihine, tarih_yaz, tarih_oku
 
-TARIH = 8          # H sütunu
+BAKIR_SUTUN = {"kisi": "B", "no": "C", "spike": "D", "numune": "E", "teorik": None, "okunan": "F", "gk": "G", "tarih": "H"}
 
 
 class KisiOkumaPenceresi(OkumaPenceresi):
@@ -29,6 +34,11 @@ class KisiOkumaPenceresi(OkumaPenceresi):
     Spiked teorik ve numune çoğunlukla her satırda aynıdır: ilk satıra yazılan, aynı duran alt satırlara da geçer."""
     SUTUNLAR = (("Okuma", 72), ("Spiked teorik (mg/L)", 160), ("Numune (mg/L)", 132), ("Spiked okunan (mg/L)", 166), ("Geri kazanım", 120))
     SPIKE, NUMUNE, OKUNAN, GK = 1, 2, 3, 4
+
+    def __init__(self, ekran, a, parent=None):
+        if ekran.teorik_formul:
+            self.SUTUNLAR = (("Okuma", 72), ("Spike (mg/L)", 130)) + self.SUTUNLAR[2:]
+        super().__init__(ekran, a, parent)
 
     def _ek_alanlar(self, kok):
         e, kisa = self.ekran, self.ekran.analistler[self.a]
@@ -97,7 +107,7 @@ class KisiOkumaPenceresi(OkumaPenceresi):
 
     def _gk(self, v, r):
         x = self._ek_oku()[0]
-        return gk_hesapla(v, x[self.SPIKE][r], x[self.NUMUNE][r])
+        return self.ekran.gk_hesap(v, x[self.SPIKE][r], x[self.NUMUNE][r])
 
     def _yenile(self):
         super()._yenile()
@@ -142,6 +152,18 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
     PENCERE = KisiOkumaPenceresi
     KART_IPUCU = "Karta tıklayıp tarihi, spiked teorik, numune ve okunan değerleri yazın. Noktalar okumaların ortalama çevresindeki dağılımıdır."
     EK_SUTUN = ("Numune no", "Numune")
+
+    def __init__(self, tanim, belge, parent=None):
+        self.sut = dict(BAKIR_SUTUN, **(tanim.get("sutun") or {}))
+        self.teorik_formul = tanim.get("formul") == "teorik"
+        self.BICIM_SUTUNLARI = [v for k, v in self.sut.items() if v]
+        super().__init__(tanim, belge, parent)
+
+    def gk_hesap(self, okunan, spike, numune):
+        """Excel'deki formülün aynısı"""
+        if self.teorik_formul:
+            return okunan / (numune + spike) if None not in (okunan, spike, numune) and spike > 0 else None
+        return gk_hesapla(okunan, spike, numune)
 
     def _bilgi_karti(self):
         kart = QFrame()
@@ -235,10 +257,10 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
                 b["satir"][r] = x
 
     def gk_oku(self, a, v, r=0):
-        return gk_hesapla(v, self.satir_spike(a, r), self.satir_numune(a, r))
+        return self.gk_hesap(v, self.satir_spike(a, r), self.satir_numune(a, r))
 
     def pencere_notu(self):
-        return "Geri kazanım = (okunan − numune) / spiked teorik"
+        return "Geri kazanım = okunan / (numune + spike)" if self.teorik_formul else "Geri kazanım = (okunan − numune) / spiked teorik"
 
     @staticmethod
     def _bos_kisi():
@@ -264,12 +286,21 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
     # ------------------------------------------------------------------
     # Excel'deki yerleşim
     # ------------------------------------------------------------------
+    def _no(self, ad):
+        return column_index_from_string(self.sut[ad])
+
     def _yerlesim(self):
         super()._yerlesim()
-        self.tarih_bloklari = yapi.dikey_birlesimler(self.belge.paket, self.sayfa, TARIH, self.ilk, self.ort - 1)
+        self.tarih_bloklari = yapi.dikey_birlesimler(self.belge.paket, self.sayfa, self._no("tarih"), self.ilk, self.ort - 1)
+
+    @staticmethod
+    def _etiketi_ayir(etiket):
+        """'AB 25/NO-1' ya da 'AB/25/NO-1' -> ('AB', '25/NO-1')"""
+        m = re.match(r"([^\s/]*)[\s/]*(.*)$", etiket, re.S)
+        return m.group(1), m.group(2).strip()
 
     def _satir_sahipleri(self):
-        return {(str(yapi.hucre_metni(self.belge.paket, self.sayfa, "B%d" % a) or "").split() or [""])[0]: list(range(a, b + 1))
+        return {self._etiketi_ayir(str(yapi.hucre_metni(self.belge.paket, self.sayfa, "%s%d" % (self.sut["kisi"], a)) or "").strip())[0]: list(range(a, b + 1))
                 for a, b in self.bloklar}
 
     def _uyumlu(self):
@@ -284,36 +315,69 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
 
         def islem(paket):
             yapi.satirlari_ayarla(paket, self.sayfa, self.ilk, self.ort - 1, n, bant=tuple(self.yapi["bant"]))
-            for c in (ANALIST, TARIH):
+            for c in (self._no("kisi"), self._no("tarih")):
                 yapi.dikey_birlestir(paket, self.sayfa, c, self.ilk, self.ilk + n - 1, self._beklenen_bloklar())
+            self._formul_koy(paket, range(self.ilk, self.ilk + n))       # satırlar yer değiştirdi: elle yazılmış eski sonuçlar kalmasın
         self.belge.yapi_degistir(islem)
         self._yerlesim()
+
+    # Bazı Excel'lerde (alüminyum) geri kazanım yüzdesi formül değil, elle yazılmış sayı. Okuma değişince o sayı eski
+    # okumanın sonucu olarak kalırdı; değişen satıra tablonun kendi formülü konur. Değişmeyen satıra dokunulmaz.
+    def _formul_koy(self, paket, satirlar):
+        from openpyxl.formula.translate import Translator
+        from motor.excel_hesap import Hesaplayici
+        yapi.paylasimli_formulleri_ac(paket, self.sayfa)
+        f, c = Hesaplayici(paket).formuller, self.sut["gk"]
+        k = next((r for r in range(self.ilk, self.ilk + 400) if (self.sayfa, "%s%d" % (c, r)) in f), None)
+        for r in satirlar if k else ():
+            if (self.sayfa, "%s%d" % (c, r)) not in f:
+                paket.formul_yaz(self.sayfa, "%s%d" % (c, r), Translator(f[(self.sayfa, "%s%d" % (c, k))], origin="%s%d" % (c, k)).translate_formula("%s%d" % (c, r)))
+
+    def _elle_yazilan(self):
+        """Yüzdesi formül olmayan satırlar"""
+        f = self.belge.hesap
+        x = [(self.sayfa, "%s%d" % (self.sut["gk"], r)) for r in range(self.ilk, self.ort)]
+        return [self.ilk + i for i, h in enumerate(x) if h not in f.formuller and isinstance(f.sabitler.get(h), (int, float))]
+
+    def _satir_girisleri(self):
+        return {self.ilk + a * self.tekrar + i: (v, self.satir_spike(a, i), self.satir_numune(a, i))
+                for a in range(len(self.analistler)) for i, v in enumerate(self._liste(0, a))}
+
+    def _degisti(self):
+        if not self._yukleniyor and self.analistler and self._uyumlu():
+            x, y = self._satir_girisleri(), self._ilk_girisler
+            d = [r for r in self._elle_yazilan() if x.get(r) != y.get(r)]
+            if d:
+                self.belge.yapi_degistir(lambda p: self._formul_koy(p, d))
+                self._yerlesim()
+        super()._degisti()
 
     def yukle(self):
         self._yukleniyor = True
         self._yerlesim()
         d = lambda h: self.belge.deger(self.sayfa, h)     # noqa: E731
+        h = lambda ad, i: d("%s%d" % (self.sut[ad], i))     # noqa: E731
         sayi = lambda v: v if isinstance(v, (int, float)) else None      # noqa: E731
         self.seviye_adlari = ["Geri kazanım"]
         self.analistler, self.veri, self.ekler, self.kisi, self.kisi_tarih = [], {}, {}, {}, {}
         self._farkli, okunan, r = False, [], self.ilk
         while r < self.ort:                    # birleştirilmiş B hücresi = bir analist
             son = next((b for a, b in self.bloklar if a == r), r)
-            etiket = str(d("B%d" % r) or "").strip()
-            deger = [d("F%d" % i) for i in range(r, son + 1)]
+            etiket = str(h("kisi", r) or "").strip()
+            deger = [h("okunan", i) for i in range(r, son + 1)]
             if etiket or any(v is not None for v in deger):
-                kisa, no = (etiket.split(None, 1) + ["", ""])[:2]
-                if not self.analistler and not no:           # ilk analistin numunesi E başlığında
+                kisa, no = self._etiketi_ayir(etiket)
+                if not self.analistler and not no:           # ilk analistin numunesi sütun başlığında
                     no = str(d(self.tanim["ilk_numune_hucresi"]) or "").strip()
-                e = [sayi(d("E%d" % i)) for i in range(r, son + 1)]
-                q = [sayi(d("D%d" % i)) for i in range(r, son + 1)]
+                e = [sayi(h("numune", i)) for i in range(r, son + 1)]
+                q = [sayi(h("spike", i)) for i in range(r, son + 1)]
                 n0 = next((x for x in e if x is not None), None)
                 self._farkli |= any(None in x and any(v is not None for v in x) for x in (e, q))
                 self.kisi[kisa] = {"no": no, "numune": n0, "yazi": sayi_yazisi(n0, 6) if n0 is not None else "",
                                    "etiket": (no, etiket) if self.analistler else None,
                                    "satir": {i: {k: v for k, v in (("numune", e[i] if e[i] != n0 else None), ("spike", q[i])) if v is not None}
                                              for i in range(len(e))}}
-                t = excel_tarihinden(d("H%d" % r))
+                t = excel_tarihinden(h("tarih", r))
                 if t:
                     self.kisi_tarih[kisa] = t
                 self.analistler.append(kisa)
@@ -322,7 +386,7 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
         self.tekrar = max([2] + [len(x) for x in okunan]) if okunan else 7
         for a, x in enumerate(okunan):
             self.veri[(0, a)] = x + [None] * (self.tekrar - len(x))
-        s = [x for x in (sayi(d("D%d" % i)) for i in range(self.ilk, self.ort)) if x is not None]
+        s = [x for x in (sayi(h("spike", i)) for i in range(self.ilk, self.ort)) if x is not None]
         for b in self.kisi.values():               # ortak spike'tan farklı olan satırlar kalsın
             satir = {i: {k: v for k, v in x.items() if k != "spike" or v != s[0]} for i, x in b["satir"].items()}
             b["satir"] = {i: x for i, x in satir.items() if x}
@@ -332,6 +396,7 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
         stil_yenile(self.spike, hatali=False)
         self.gun.setValue(self.tekrar)
         self.hatali.clear()
+        self._ilk_girisler = self._satir_girisleri()
         self._yukleniyor = False
         self._yeniden_diz()
 
@@ -341,6 +406,12 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
 
     def _uyariyi_yaz(self):
         m = []
+        if self.analistler and self._uyumlu():
+            elle, disi = self._elle_yazilan(), yapi.aralik_disi(self.belge.hesap, self.sayfa, [self.sut["okunan"], self.sut["gk"], self.sut["tarih"]], self.ilk, self.ort)
+            if elle:
+                m.append("Excel'de %d okumanın geri kazanımı formül değil, elle yazılmış; öyle bırakıldı. Bir okumayı değiştirirseniz o satıra formül konur." % len(elle))
+            if disi:
+                m.append(yapi.ARALIK_UYARISI % disi)
         if self._farkli:
             m.append("Excel'de bazı satırların spiked teorik ya da numune değeri boş. Kaydederseniz diğer satırlardaki değer yazılır.")
         if any(v is not None for x in self.veri.values() for v in x or []) and not self._tam():
@@ -361,7 +432,7 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
         return [b["no"] or "–", "farklı" if len(n) > 1 else sayi_yazisi(b["numune"], 4) if b["numune"] is not None else "–"]
 
     def _etiket(self, a):
-        """B hücresi: dokunulmadıysa dosyadaki yazı aynen (satır sonu dahil)"""
+        """Kişi hücresi: dokunulmadıysa dosyadaki yazı aynen (satır sonu dahil)"""
         kisa = self.analistler[a]
         b = self.kisi[kisa]
         if a == 0 or not b["no"]:
@@ -369,9 +440,9 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
         return b["etiket"][1] if b["etiket"] and b["etiket"][0] == b["no"] else "%s\n%s" % (kisa, b["no"])
 
     def _girisler(self, onizleme):
-        out, s, ilk_no = {}, self.sayfa, (self.sayfa, self.tanim["ilk_numune_hucresi"])
+        out, s, k, ilk_no = {}, self.sayfa, self.sut, (self.sayfa, self.tanim["ilk_numune_hucresi"])
         if not self.analistler:
-            out.update({(s, "%s%d" % (c, r)): None for r in range(self.ilk, self.ort) for c in "BDEFH"})
+            out.update({(s, "%s%d" % (k[c], r)): None for r in range(self.ilk, self.ort) for c in ("kisi", "spike", "numune", "teorik", "okunan", "tarih") if k[c]})
             out[ilk_no] = None
             return out
         if not self._uyumlu():
@@ -381,9 +452,15 @@ class GeriKazanimKisiEkrani(GeriKazanimEkrani):
             t = self.kisi_tarih.get(kisa)
             for i, v in enumerate(self._liste(0, a)):
                 r = self.ilk + a * self.tekrar + i
-                for c, x in (("B", self._etiket(a) if i == 0 else None), ("C", i + 1), ("D", self.satir_spike(a, i)), ("E", self.satir_numune(a, i)),
-                             ("F", v), ("H", (excel_tarihine(t) if onizleme else t) if t and i == 0 else None)):
-                    out[(s, "%s%d" % (c, r))] = x
+                sp, n = self.satir_spike(a, i), self.satir_numune(a, i)
+                x = {"kisi": self._etiket(a) if i == 0 else None, "no": i + 1, "spike": sp, "numune": n, "okunan": v,
+                     "tarih": (excel_tarihine(t) if onizleme else t) if t and i == 0 else None}
+                if k["teorik"]:
+                    x["teorik"] = round(n + sp, 10) if None not in (n, sp) else None
+                for c, y in x.items():
+                    h = (s, "%s%d" % (k[c], r))
+                    if h not in self.belge.hesap.formuller:        # toplamı formülle yazılmış Excel'de formül kalsın
+                        out[h] = y
         return out
 
     def kaydetme_engeli(self):

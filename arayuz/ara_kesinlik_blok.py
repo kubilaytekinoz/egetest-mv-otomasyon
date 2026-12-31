@@ -4,7 +4,7 @@
 #
 # Ekran AKM'deki TÜ ile aynıdır; Excel'deki yerleşim farklıdır:
 #   TÜ         : B analist (günleri boyunca birleşik), C tarih, D:F derişimler
-#   HAM VERİLER: aynı tablonun formülsüz kopyası (yeri 'PERSONEL' başlığından bulunur)
+#   HAM VERİLER: aynı tablonun formülsüz kopyası (yeri 'PERSONEL' / 'KİŞİLER' başlığından bulunur)
 #   TÜ-ANOVA   : solda aynı kopya; sağda her derişim için analistler yan yana (I:K, M:O, Q:S) ve
 #                altlarında yan yana üç 'Anova: Tek Etken' çıktısı (I, Q, Y)
 # Analist ya da gün sayısı değişince hepsi birlikte genişler / daralır; ORT, SD, Min, Max aralıkları son ölçümde biter.
@@ -44,13 +44,14 @@ class AraKesinlikBlokEkrani(AraKesinlikEkrani):
         self.tu_kopyalari = []
         for k in self.tanim["tablo_kopyalari"]:
             c = next(c for c in range(1, 200) if str(yapi.hucre_metni(p, k["sayfa"], "%s%d" % (get_column_letter(c), k["baslik_satiri"]))
-                                                     or "").strip() == "PERSONEL")
+                                                     or "").strip() in ("PERSONEL", "KİŞİLER", "KİŞİ"))
             v = k["baslik_satiri"] + 1
             self.tu_kopyalari.append((k["sayfa"], c, v, yapi.dikey_birlesimler(p, k["sayfa"], c, v, v + self.satir_sayisi - 1)))
         self.anova_bloklar = [b for c in a["blok_sutunlari"] for b in yapi.anova_bloklari(p, a["sayfa"], c)]
         n = len(self.anova_bloklar[0]["ozet"])
         c0 = column_index_from_string(a["ilk_sutun"])
-        self.anova_kolonlar = [list(range(c0 + s * (n + 1), c0 + s * (n + 1) + n)) for s in range(self.seviye_sayisi)]
+        ara = n + a.get("ara", 1)                 # derişimler arasında boş sütun (nitratta iki)
+        self.anova_kolonlar = [list(range(c0 + s * ara, c0 + s * ara + n)) for s in range(self.seviye_sayisi)]
         basi = yapi.metin_satiri(p, a["sayfa"], a["blok_sutunlari"][0], "Anova: Tek Etken", a["veri_ilk_satir"])
         self.anova_gun = basi - a["bosluk"] - a["veri_ilk_satir"]
         self._bicimi_sakla()
@@ -160,6 +161,12 @@ class AraKesinlikBlokEkrani(AraKesinlikEkrani):
                 out.update(self._tablo(syf, c, v, False))
             out.update(self._anova_girisleri(None))
         return out
+
+    def sonuclari_yenile(self):
+        super().sonuclari_yenile()
+        n = yapi.aralik_disi(self.belge.hesap, self.sayfa, self.yapi["sutunlar"], self.ilk, self.ort) if self.analistler and self._uyumlu() else 0
+        self.uyari.setText(yapi.ARALIK_UYARISI % n if n else "")
+        self.uyari.setVisible(bool(n))
 
     @staticmethod
     def _grubbs(n):

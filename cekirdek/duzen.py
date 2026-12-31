@@ -72,10 +72,6 @@ def duzen_bul(paket):
     return None, en_yakin or []
 
 
-DUZEN_YOK = ("Bu Excel'in düzeni programda henüz yok, o yüzden yüklenmedi. Farklı olan sayfalar: %s.\n\n"
-             "Düzen programa eklenince güncellemeyle gelir.")
-
-
 def _kart_tanimi():
     return next(e for e in standart_ekranlar() if e["id"] == "kk")
 
@@ -191,16 +187,21 @@ def derisimleri_oku(paket, tanim=None):
     return [float(m.group(1).replace(",", ".")) for m in d] if len(d) == 3 and all(d) else None
 
 
-def derisimleri_yaz(paket, derisimler):
+def derisimleri_yaz(paket, derisimler, tanim=None):
     """TA1, TÜ ve ANOVA sayfalarındaki derişim başlıklarını değiştirir. Başlıklar formüllerde kullanılmıyor."""
-    tanim = _paketin_tanimi(paket)
-    esle = {}
+    tanim = tanim or _paketin_tanimi(paket)
+    esle, sayi = {}, dict(zip(derisimleri_oku(paket, tanim) or [], derisimler))
     for eski, d in zip(derisim_basliklari(paket, tanim), derisimler):       # 'mg/l' yazan dosyada yine 'mg/l' yazılır
         esle[eski] = derisim_yazisi(d).replace("mg/L", "mg/l" if "mg/l" in eski else "mg/L")
     h = Hesaplayici(paket)
     for sayfa in tanim.get("derisim_sayfalari", ["TA1", "TÜ", "TA-ANOVA", "TÜ-ANOVA"]):
         for _c, _r, ref, v in list(_hucreler(h, sayfa)):
-            if isinstance(v, str) and esle.get(v.strip(), v) != v:
+            if tanim.get("otomatik"):          # yazım sayfadan sayfaya değişebiliyor ('0,1mg/l', '0,1 mg/l NO3-N'): sadece sayı değişir
+                m = re.match(r"(\s*)(\d+(?:[.,]\d+)?)(\s*mg/l.*)$", v, re.I | re.S) if isinstance(v, str) else None
+                d = sayi.get(float(m.group(2).replace(",", "."))) if m else None
+                if d is not None:
+                    paket.yaz(sayfa, ref, m.group(1) + derisim_yazisi(d).split()[0] + m.group(3))
+            elif isinstance(v, str) and esle.get(v.strip(), v) != v:
                 paket.yaz(sayfa, ref, esle[v.strip()])
 
 
@@ -249,19 +250,19 @@ def analistleri_bosalt(p, ekranlar):
         p.yaz(s, "B%d" % r, None)
 
 
-def temiz_kopya(kaynak, sifre, hedef):
+def temiz_kopya(kaynak, sifre, hedef, tanim=None):
     """Yüklenen M.V. Excel'inin ölçümleri ve analistleri boşaltılmış halini 'hedef'e yazar."""
     p = XlsxPaket(kaynak, [sifre] if sifre else None)
     h = Hesaplayici(p)
     sil, yaz = [], []
-    tanim = _paketin_tanimi(p)
+    tanim = tanim or _paketin_tanimi(p)
     # 'bosalt' listesi olan düzenlerde LOQ ve TA1 dışındaki sayfalar o listeden, AKM'de kendi kurallarından boşaltılır
     ekranlar = [x for x in tanim["ekranlar"] if "bosalt" not in tanim or x["id"] in ("loq", "ta1")]
     e = {x["id"]: x for x in ekranlar}
 
     # LOQ: okunanlar, gerçek değer, tarih, personel (teyit satırlarıyla birlikte)
     t = e["loq"]
-    for b in (t, t["secim"]):
+    for b in [t] + ([t["secim"]] if "secim" in t else []):
         for s in b["sutunlar"]:
             if s.get("tur") in ("giris", "tarih", "personel", "secim", "secim_tarih", "secim_personel"):
                 sil += [(t["sayfa"], "%s%d" % (s["sutun"], r)) for r in range(b["ilk_satir"], b["son_satir"] + 1)]
@@ -300,7 +301,7 @@ def _tanimdan_bosaltilacaklar(p, h, bolumler):
             son = yapi.metin_satiri(p, b["sayfa"], b["son_yazi"][0], b["son_yazi"][1], b["ilk"]) - 1
         out += [(b["sayfa"], ref) for c, r, ref, v in _hucreler(h, b["sayfa"])
                 if b["ilk"] <= r <= son and get_column_letter(c) in b.get("sutunlar", get_column_letter(c))
-                and (_sayi(v) or not b.get("sadece_sayi"))]
+                and (_sayi(v) or not b.get("sadece_sayi")) and v != b.get("kalsin", "")]
     return out
 
 

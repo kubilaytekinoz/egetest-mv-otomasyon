@@ -400,7 +400,8 @@ class KKEkrani(EkranIskeleti):
             # N sütununda ilk satırlarda kısaltma açıklamaları var; sadece sonraki gözlemlerin satırları bizim
             if i >= len(self.referans) and i < len(satirlar):
                 out[(s, "N%d" % r)] = k["aciklama"]
-        return out
+        # bazı kartlarda gerçek değer =C9 diye üst satırdan gelir; formüllü hücre kendisi güncellenir, yazılmaz
+        return {k: v for k, v in out.items() if k not in self.belge.hesap.formuller}
 
     def _personeli_birlestir(self):
         """Aynı kişinin art arda gelen ilk değerleri L sütununda tek birleşik hücre olur (TÜ'deki kişi ve gün sayısına göre)."""

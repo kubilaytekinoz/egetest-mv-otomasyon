@@ -17,7 +17,7 @@ from cekirdek.personel import personel_listesi, tr_sira
 from cekirdek.esitleme import Esitleme, kimlik, personel_birlestir
 from cekirdek.sunucu import SunucuHatasi, olaylar, parmak_izi
 from cekirdek.metotlar import (ad_kullaniliyor, metotlari_listele, metot_olustur, metot_sil,
-                               eski_surumden_tasi, kategorileri_listele, duzeni_denetle, ROL_ADLARI)
+                               eski_surumden_tasi, kategorileri_listele, ROL_ADLARI)
 from .metot_sayfasi import MetotSayfasi, eski_kayit_sor
 from .ayarlar_ekrani import AyarlarEkrani
 from .esitleme_ekrani import EsitlemeEkrani
@@ -30,8 +30,9 @@ from cekirdek import guncelleme as gn
 from .guncelleme_penceresi import Bakici, GuncellemePenceresi
 from .pencere import boyut_bilgisi, one_getir
 from .stil import RENK
+from .tanima_penceresi import tanit
 
-SURUM = "3.28.0"
+SURUM = "3.29.0"
 ESIT_ADI = "Eşitle ve güncelle"
 
 
@@ -40,6 +41,7 @@ class YeniMetotPenceresi(QDialog):
 
     def __init__(self, parent=None, klasor=""):
         super().__init__(parent)
+        self.onay = None                        # tanıma penceresinde onaylananlar
         self.klasor, self.dosyalar, self._yazilar = klasor, {}, {}      # dosyalar: rol -> (yol, şifre)
         self.setWindowTitle("Yeni metot")
         self.setMinimumWidth(540)
@@ -126,7 +128,9 @@ class YeniMetotPenceresi(QDialog):
             return
         if rol == "mv":                    # programın tanımadığı Excel'i baştan söyle, bütün pencere dolunca değil
             try:
-                duzeni_denetle(*x)
+                devam, self.onay = tanit(self, *x)
+                if not devam:
+                    return
             except Exception as h:
                 uyar(self, "Bu Excel'le başlanamıyor", str(h))
                 return
@@ -1081,7 +1085,7 @@ class AnaPencere(QMainWindow):
         try:
             for rol in ("mv", "kk", "word"):
                 if rol in p.dosyalar:
-                    mt.sablon_yukle(rol, *p.dosyalar[rol])
+                    mt.sablon_yukle(rol, *p.dosyalar[rol], onay=p.onay if rol == "mv" else None)
             if p.bosalsin.isChecked():
                 mt.olcumleri_bosalt()
         except Exception as h:

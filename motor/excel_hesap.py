@@ -180,6 +180,7 @@ FONKSIYONLAR = {
     "MIN": lambda *a: min(list(_sayilar(a)) or [0.0]),
     "MAX": lambda *a: max(list(_sayilar(a)) or [0.0]),
     "COUNT": lambda *a: float(len(list(_sayilar_say(a)))),
+    "COUNTA": lambda *a: float(sum(x is not None for b in a for v in [b()] for x in (v if isinstance(v, list) else [v]))),
     "ABS": lambda x: abs(_tek(x)),
     "IF": _IF, "AND": _AND, "OR": _OR,
     "ROUND": _ROUND,

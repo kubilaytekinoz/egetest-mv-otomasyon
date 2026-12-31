@@ -654,7 +654,9 @@ def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",), bant=None):
     harfler = {s: [sutun_harf(sutun_no(s) + i) for i in range(7)] for s in sutunlar}
     bicim = {(s, i): [[stil_oku(paket, sayfa, "%s%d" % (c, r)) for c in harfler[s]] for r in (b["ozet"][0], b["ozet"][-1])]
              for s in sutunlar for i, b in enumerate(anova_bloklari(paket, sayfa, s)) if len(b["ozet"]) > 1 and len(b["ozet"]) != hedef}
-    for b in reversed(anova_bloklari(paket, sayfa, sutunlar[0])):
+    # yan yana duran bloklar aynı satırları kullanır, bir kez açılır; alttaki blok (nitrat: üçüncü derişim) ayrıca açılır
+    farkli = {tuple(b["ozet"]): b for s in sutunlar for b in anova_bloklari(paket, sayfa, s)}
+    for b in sorted(farkli.values(), key=lambda b: -b["gruplar"]):
         n = len(b["ozet"])
         if n == hedef or n == 0:
             continue
@@ -663,7 +665,7 @@ def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",), bant=None):
             kaydir(paket, sayfa, Islem("satir", son + 1, hedef - n, bant), kaynak=son)
         else:
             kaydir(paket, sayfa, Islem("satir", b["ozet"][hedef], -(n - hedef), bant))
-    for sutun in sutunlar:                         # yan yana duran bloklar aynı satırlardadır; satırlar bir kez açıldı
+    for sutun in sutunlar:
         for no, b in enumerate(anova_bloklari(paket, sayfa, sutun)):
             for i, r in enumerate(b["ozet"]):
                 paket.yaz(sayfa, "%s%d" % (sutun, r), "Sütun %d" % (i + 1))
@@ -675,8 +677,8 @@ def anova_bloklarini_ayarla(paket, sayfa, hedef, sutunlar=("B",), bant=None):
 # Satır havuzu: ölçümler alt alta (TÜ: her satır bir analistin bir günü). Satır sayısı = analist x gün
 # ---------------------------------------------------------------------------
 def satirlari_ayarla(paket, sayfa, ilk, son, hedef, bant=None):
-    """[ilk, son] satırlarındaki veri tablosunu 'hedef' satıra getirir. Ekleme son satırın önüne, silme ilk
-    satırın arkasına yapılır; böylece AVERAGE(C4:C24) gibi aralıklar Excel'deki gibi genişler / daralır.
+    """[ilk, son] satırlarındaki veri tablosunu 'hedef' satıra getirir. Ekleme de silme de son satırın önünde
+    yapılır; AVERAGE(C4:C24) gibi aralıklar Excel'deki gibi genişler / daralır, eklenip çıkarılınca eski haline döner.
     Hücrelerin değerleri sonra baştan yazılır; burada sadece yer açılır."""
     n = son - ilk + 1
     if hedef < 2:
@@ -684,7 +686,22 @@ def satirlari_ayarla(paket, sayfa, ilk, son, hedef, bant=None):
     if hedef > n:
         kaydir(paket, sayfa, Islem("satir", son, hedef - n, bant), kaynak=ilk)
     elif hedef < n:
-        kaydir(paket, sayfa, Islem("satir", ilk + 1, -(n - hedef), bant))
+        kaydir(paket, sayfa, Islem("satir", son - (n - hedef), -(n - hedef), bant))
+
+
+def aralik_disi(hesap, sayfa, sutunlar, ilk, ort):
+    """Tablonun altındaki ortalama / SD formüllerinin (ilk 4 satır) almadığı ölçüm sayısı; hepsi alınıyorsa 0"""
+    en = 0
+    for c in sutunlar:
+        for r in range(ort, ort + 4):
+            m = re.match(r"=[A-ZÇĞİÖŞÜ.]+\(\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)\)$", hesap.formuller.get((sayfa, "%s%d" % (c, r)), ""))
+            if m and m.group(1) == m.group(3):
+                en = max(en, sum(not int(m.group(2)) <= x <= int(m.group(4)) for x in range(ilk, ort)))
+    return en
+
+
+ARALIK_UYARISI = ("Excel'deki ortalama ya da standart sapma formülü %d ölçümü hesaba katmıyor. Formül olduğu gibi bırakıldı; "
+                  "Dosyalar'dan Excel'i yeniden yükleyip bu düzeltmeyi işaretleyebilirsiniz.")
 
 
 def metin_satiri(paket, sayfa, sutun, metin, ilk=1, son=400):

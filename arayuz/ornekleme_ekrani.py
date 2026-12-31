@@ -323,6 +323,9 @@ class OrneklemeEkrani(EkranIskeleti):
         self._yerlesim_belgesi = self.belge
         self.ilk = self.tanim["ilk_satir"]
         ort = yapi.metin_satiri(self.belge.paket, self.sayfa, y["capa_sutunu"], y["capa"], self.ilk)
+        if ort is None and y.get("capa_formul"):       # 'ORTALAMA' yazısı silinmiş olabilir: ilk ortalama formülünün satırı
+            ort = next((r for r in range(self.ilk, self.ilk + 200)
+                        if self.belge.hesap.formuller.get((self.sayfa, "%s%d" % (y["capa_formul"], r)), "").startswith("=AVERAGE(")), None)
         if ort is None:
             raise ValueError("%s sayfasında '%s' satırı bulunamadı; dosya beklenen şablonda değil." % (self.sayfa, y["capa"]))
         self.ort = ort

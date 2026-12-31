@@ -21,6 +21,7 @@ import zipfile
 warnings.filterwarnings("ignore")
 
 from motor.xlsx_paket import XlsxPaket, HataDeger, sifre_coz  # noqa: E402
+from motor import yapi  # noqa: E402
 from motor.excel_hesap import Hesaplayici, onbellekleri_guncelle  # noqa: E402
 
 from .metotlar import ROL_ADLARI  # noqa: E402
@@ -205,6 +206,8 @@ class CalismaBelgesi:
         """Girilen değerleri hücrelere yazar, formül sonuçlarını günceller ve dosyayı kaydeder.
         Kaydedilen dosyanın yolunu döner."""
         for (sayfa, hucre), v in girisler.items():
+            if isinstance(v, str) and str(yapi.hucre_metni(self.paket, sayfa, hucre) or "").strip() == v.strip():
+                continue                             # yazı aynı (sadece sondaki boşluk farklı): hücreye hiç dokunulmaz
             self.paket.yaz(sayfa, hucre, v)  # formüllü hücreye yazmaya kalkarsa hata verir
             self.hesap.formuller.pop((sayfa, hucre), None)      # bağı çözülen tarih / kişi hücresi artık formül değil
         onbellekleri_guncelle(self.paket)

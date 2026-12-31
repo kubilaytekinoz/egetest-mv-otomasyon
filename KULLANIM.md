@@ -23,6 +23,13 @@ Yeni sürüm çıkınca solda **Güncelle** düğmesi görünür; basınca progr
    - *Her kayıtta yeni kopya oluştur*: şablon temiz kalır, her kayıtta tarih-saatli yeni dosya oluşur.
    Her metodun kayıtları, kayıt klasöründe kendi adını taşıyan alt klasöre gider.
 
+## Yeni bir Excel eklemek
+
+1. "Yeni metot"a basıp M.V. Excel'ini seçin. Program ilk kez gördüğü bir düzense "Excel tanındı" penceresi açılır.
+2. Bulunan tabloların yerine bakın; geri kazanım ve örnekleme adımlarının adını değiştirebilirsiniz.
+3. "Formül kontrolü" bölümünde doğru bulduğunuz düzeltmeleri işaretleyin. İşaretlemedikleriniz olduğu gibi kalır. En altta sonucun önceki ve sonraki hali yazar.
+4. "Onayla"ya basın. Seçtiğiniz dosya değişmez.
+
 ## Günlük kullanım
 
 Soldan metodu seçin, altında açılan adımlardan birine tıklayın, sarı hücrelere yazın

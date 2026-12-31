@@ -999,8 +999,11 @@ class VeriEkrani(EkranIskeleti):
             return
         # 2) Yoksa değerleri yukarıdaki satırlarla eşleştirmeye çalış
         kalan, eslesen = list(range(len(ana))), []
-        for v in self.dosyadaki_secim:
-            j = next((k for k in kalan if tutuyor(k, v)), None)
+        per, tar = self._satir_personeli(), self._satir_tarihleri()
+        for i, v in enumerate(self.dosyadaki_secim):
+            # aynı değer birkaç satırda olabilir: önce kişisi ve tarihi de tutan satır
+            uyan = lambda k: (bool(per) and per[k] == str(self.dosyadaki_secim_personel[i] or "").strip()) + (bool(tar) and tar[k] == self.dosyadaki_secim_tarih[i])     # noqa: E731
+            j = max((k for k in kalan if tutuyor(k, v)), key=uyan, default=None)
             if j is None:
                 eslesen = None
                 break

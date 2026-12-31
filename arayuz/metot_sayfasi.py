@@ -30,6 +30,7 @@ from .geri_kazanim_kisi import GeriKazanimKisiEkrani
 from .ornekleme_ekrani import OrneklemeEkrani
 from .toplam_ekrani import ToplamEkrani
 from .kk_ekrani import KKEkrani
+from .tanima_penceresi import tanit
 from .word_ekrani import WordEkrani
 from .ozet_ekrani import OzetEkrani
 from .parcalar import dosya_sec, ikon, sor, uyar, metin_iste, listeden_iste, derisim_iste, kaydetme_sorusu, secenek_sor, stil_yenile
@@ -161,7 +162,12 @@ class DosyalarSekmesi(QWidget):
         if not x:
             return
         try:
-            self.metot.sablon_yukle(rol, *x)
+            onay = None
+            if rol == "mv" and (self.metot.veri.get("tanim") or not self.metot.ekranlar):
+                devam, onay = tanit(self, *x)
+                if not devam:
+                    return
+            self.metot.sablon_yukle(rol, *x, onay=onay)
         except Exception as e:                  # yanlış dosya, tanınmayan düzen vb.
             uyar(self, "Dosya yüklenemedi", str(e))
             return

@@ -2,6 +2,13 @@
 
 Her sürümde en üste yeni bölüm eklenir. Program, güncelleme penceresinde bu maddeleri gösterir.
 
+## 3.29.0
+- Yeni Excel'ler tanınıyor: alüminyum ve nitrat azotu Excel'i seçilince program tabloları kendisi buluyor, "şunları buldum" diye gösteriyor; onaylayınca adımlar açılıyor.
+- Aynı pencerede formül kontrolü var: şüpheli yerler, önerilen düzeltme ve sonucun nasıl değişeceği. İşaretlenmeyen hiçbir formül değişmiyor; seçilen Excel'e hiç dokunulmuyor.
+- Birden çok numune türü: her tür için ayrı geri kazanım ve örnekleme adımı, hepsinin belirsizliği tek ekranda. Yan yana duran geri kazanım tablolarına kişi eklenince öteki tablo yerinden oynamıyor.
+- Geri kazanım yüzdesi elle yazılmış Excel'lerde, okuması değişen satıra formül konuyor.
+- Tanınan metotlarda Word raporu adımı henüz yok.
+
 ## 3.28.0
 - Metotlar yaklaşık iki kat hızlı açılıyor ve kaydediliyor; program açılırken gereksiz yere metot yüklenmiyor.
 - Exe küçüldü, daha çabuk açılıyor ve güncelleme daha çabuk iniyor.

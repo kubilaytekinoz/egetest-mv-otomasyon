@@ -199,6 +199,14 @@ Yeni alan eklemek için `alanlar/KMVO70_AKM.json` içindeki `ekranlar` listesine
 - Word ekranı kişi işaretlerine bakarken sadece `ISARET_SAYFALARI` okunur.
 - Exe `exe.spec` ile üretilir; kullanılmayan Qt parçaları atılır. Yeni bir Qt modülü kullanılırsa oradaki listeye bakın. `araclar/exe_dene.py` açılış süresini yazar.
 
+### Excel'i tanıma (3.29.0)
+- `duzen.duzen_bul` hazır tanım bulamazsa `cekirdek/tani.py` tabloları yazılardan ve formüllerden bulur, tanımı üretir. Kalıp `MVO39_BAKIR.json`'dır; AKM ve bakır eskisi gibi kendi JSON'undan açılır.
+- Üretilen tanım metodun `metot.json`'unda durur (`tanim: "OTOMATIK"`, `ekranlar`, `otomatik`). Koddan `Metot.tanim_sozlugu` ile okunur.
+- `cekirdek/denetim.py` şüpheli formülleri listeler; `duzelt` boşsa sadece bilgidir. Yeni kontrol eklerken doğru Excel'de yanlış alarm vermediğine bakın. Uygulama yalnızca `sablon_yukle(onay=...)` içinde, programın kopyasında.
+- `arayuz/tanima_penceresi.py`: onay penceresi. Geri kazanım sütunları ve formül türü tanımdaki `sutun` ve `formul`'den gelir.
+- Test: `testler/test_tani.py` (MV_AL, MV_AL_KK, MV_NO3, MV_NO3_KK, MV_KK_SIFRE).
+- Sıradaki: tanınan metotlarda Word raporu; titrasyon ve emisyon Excel'i.
+
 ## Klasör düzeni
 
 - `uygulama.py`: başlangıç noktası (VS Code'da F5)
